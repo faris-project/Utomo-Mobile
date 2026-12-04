@@ -198,3 +198,9 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Migrasi 012–017 diterapkan ke Supabase (2026-12-04). Migrasi 017 memperbaiki bug `periksa_lokasi` (`text[] || 'teks'` dibaca sebagai literal array) yang ketahuan saat uji.
 - Uji RLS dengan akun trial sungguhan (transaksi dibatalkan, data tidak tersisa): clock in ganda ditolak, mock ditolak, lompatan lokasi ditandai, sales tidak bisa menambah SKU atau mencatat stok, supervisor hanya melihat absensi timnya, supervisor tidak bisa mengatur harga, BM tidak bisa menurunkan harga di bawah batas bawah atau mengubah batas bawah, stok masuk menambah saldo.
 - Temuan: sales masih bisa membaca 400 customer cabangnya lewat RLS (pembatasan "milik sendiri" hanya di app).
+
+## 2026-12-04 — Seed contoh, customer per tim, deploy
+- `supabase/seed_contoh.sql` (aman diulang) dijalankan ke Supabase: kode/desa/SLS pada 400 customer dummy, 200 titik GPS lapangan, stok awal 5 produk (`[CONTOH]`), absensi 7 hari untuk sales/supervisor/BM trial (2 bertanda), 30 kunjungan `[CONTOH]` (22 valid, 1 bertanda), sales trial memegang 85 customer dan berada di bawah supervisor trial.
+- Migrasi 018 (diterapkan): customer dibatasi per peran. Owner semua; BM satu cabang; supervisor miliknya + sales di bawahnya; sales miliknya; inventory/miles satu cabang (butuh alamat kirim). Customer tanpa sales hanya terlihat owner dan BM. Uji dengan akun trial: owner 400, BM 400, supervisor 85, sales 85; sales tidak bisa menambah customer tanpa `sales_id`. Fungsi analisa memakai security invoker, jadi angkanya ikut terbatas.
+- Aplikasi: supervisor dan sales mengisi `sales_id` dirinya saat menambah customer (sebelumnya kosong untuk supervisor, kini akan ditolak RLS); mode demo mengikuti aturan yang sama.
+- Deploy Cloudflare: https://utomo-mobile.farisofficial22.workers.dev

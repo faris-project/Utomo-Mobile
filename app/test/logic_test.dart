@@ -104,6 +104,21 @@ void main() {
     });
 
     test(
+      'customer dibatasi per peran: supervisor tim, sales miliknya',
+      () async {
+        final semua = (await repo.customers()).length;
+        await repo.login('supervisor', 'x');
+        final spv = await repo.customers();
+        await repo.login('sales', 'x');
+        final sls = await repo.customers();
+        expect(sls, isNotEmpty);
+        expect(sls.every((c) => c.salesId == 's1'), isTrue);
+        expect(sls.length, lessThan(spv.length));
+        expect(spv.length, lessThanOrEqualTo(semua));
+      },
+    );
+
+    test(
       'anti GPS palsu: mock ditolak; jam tidak cocok dan lompatan ditandai',
       () async {
         final c = (await repo.customers()).first;

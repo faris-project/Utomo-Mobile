@@ -101,7 +101,10 @@ class SupabaseRepository implements Repository {
       'status': c.status.kode,
       'produk': c.produk,
       'potensi_omzet': c.potensiOmzet,
-      'sales_id': oleh.role == UserRole.sales ? oleh.id : null,
+      'sales_id':
+          oleh.role == UserRole.branchManager || oleh.role == UserRole.owner
+          ? null
+          : oleh.id,
       if (c.lokasi != null) 'lokasi': ewkt(c.lokasi!),
     });
   }

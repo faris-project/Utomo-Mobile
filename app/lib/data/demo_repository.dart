@@ -210,7 +210,16 @@ class DemoRepository implements Repository {
     final p = _session;
     if (milikSaya) return _customers.where((c) => c.salesId == p?.id).toList();
     if (p?.cabangId == null) return List.of(_customers);
-    return _customers.where((c) => c.cabangId == p!.cabangId).toList();
+    final cabang = _customers.where((c) => c.cabangId == p!.cabangId);
+    // Sama dengan RLS: sales hanya miliknya, supervisor miliknya + timnya; BM, inventory, miles satu cabang.
+    return switch (p!.role) {
+      UserRole.sales => cabang.where((c) => c.salesId == p.id).toList(),
+      UserRole.supervisor => () {
+        final tim = {p.id, ..._sales.map((s) => s.$1)};
+        return cabang.where((c) => tim.contains(c.salesId)).toList();
+      }(),
+      _ => cabang.toList(),
+    };
   }
 
   @override
@@ -233,7 +242,10 @@ class DemoRepository implements Repository {
         status: c.status,
         produk: c.produk,
         potensiOmzet: c.potensiOmzet,
-        salesId: oleh.role == UserRole.sales ? oleh.id : null,
+        salesId:
+            oleh.role == UserRole.branchManager || oleh.role == UserRole.owner
+            ? null
+            : oleh.id,
         lokasi: c.lokasi,
         kecamatan: c.lokasi == null ? null : _kecamatanTerdekat(c.lokasi!),
       ),
