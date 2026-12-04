@@ -16,7 +16,7 @@ create function pg_temp.cab(k text) returns uuid language sql as
 
 -- a0 owner | a1 supervisor TS1 | a2 sales TS1 (di bawah a1) | a3 inventory TS1 | a4 kurir TS1
 -- a5 inventory TS2 | a6 kurir TS2 | a7 BM TS1 | a8 kurir TS1 (kedua) | a9 sales TS1 (tanpa atasan)
--- a10 sales TS2 | a11 BM TS2 | a12 tanpa profil | a13 RM ('manajemen', tanpa cabang)
+-- a10 sales TS2 | a11 BM TS2 | a12 tanpa profil | a13 RM ('manajemen', tanpa cabang; ditugaskan ke TS1 saja)
 insert into auth.users (id) select pg_temp.u(n)::uuid from generate_series(0, 13) n;
 insert into profiles (id, nama, role, cabang_id) values
   (pg_temp.u(0)::uuid, 'Owner', 'owner', null),
@@ -30,6 +30,7 @@ insert into profiles (id, nama, role, cabang_id) values
   (pg_temp.u(9)::uuid, 'Sales9', 'sales', pg_temp.cab('TS1')),
   (pg_temp.u(11)::uuid, 'BM2', 'branch_manager', pg_temp.cab('TS2')),
   (pg_temp.u(13)::uuid, 'RM', 'manajemen', null);
+insert into rm_cabang values (pg_temp.u(13)::uuid, pg_temp.cab('TS1'));
 insert into profiles (id, nama, role, cabang_id, atasan_id) values
   (pg_temp.u(2)::uuid, 'Sales2', 'sales', pg_temp.cab('TS1'), pg_temp.u(1)::uuid),
   (pg_temp.u(10)::uuid, 'Sales10', 'sales', pg_temp.cab('TS2'), null);
@@ -92,6 +93,7 @@ create function pg_temp.kode(pid uuid) returns text language sql as
 create function pg_temp.setuju_penuh(pid uuid, bm int default 7) returns text language plpgsql as $$
 begin
   perform pg_temp.nilai(pg_temp.u(bm), format('select setujui_pesanan(%L, true)', pid));
+  insert into rm_cabang select pg_temp.u(13)::uuid, cabang_id from pesanan where id = pid on conflict do nothing;
   perform pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', pid));
   return pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, true)', pid));
 end $$;
@@ -167,7 +169,7 @@ insert into stok_mutasi (cabang_id, produk_id, jenis, qty, created_by)
   select pg_temp.cab('TS2'), id, 'masuk', 500, pg_temp.u(5)::uuid from produk where kode = 'CTRUSS';
 
 -- ================================================================== G0 persetujuan 3 tingkat
-do $$ declare p uuid; p2 uuid; p3 uuid; p4 uuid; begin
+do $$ declare p uuid; p2 uuid; p3 uuid; p4 uuid; pt2 uuid; begin
   p := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 2)), 'diajukan');
   perform pg_temp.cek('G0', 'supervisor tidak ikut menyetujui', 'ERR%Giliran persetujuan tingkat 1%',
     pg_temp.nilai(pg_temp.u(1), format('select setujui_pesanan(%L, true)', p)));
@@ -254,10 +256,37 @@ do $$ declare p uuid; p2 uuid; p3 uuid; p4 uuid; begin
   perform pg_temp.cek('G0', 'ditolak di tingkat 3', 'ditolak', (select status::text from pesanan where id = p4));
   perform pg_temp.cek('G0', 'pesanan draft belum bisa disetujui', 'ERR%tidak sedang menunggu%',
     pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', pg_temp.psn(5, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft'))));
-  perform pg_temp.cek('G0', 'RM melihat pesanan semua cabang', 'true',
-    pg_temp.nilai(pg_temp.u(13), 'select (count(*) = (select count(*) from pesanan))::text from pesanan'));
-  perform pg_temp.cek('G0', 'penolakan lintas cabang: pesanan TS2 disetujui BM TS2', 'OK%', (
-    select pg_temp.nilai(pg_temp.u(11), format('select setujui_pesanan(%L, true)', pg_temp.psn(20, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 10)))));
+  perform pg_temp.cek('G0', 'RM melihat pesanan cabang tugasnya saja', 'true',
+    pg_temp.nilai(pg_temp.u(13), format('select (count(*) = (select count(*) from pesanan where cabang_id = %L))::text from pesanan', pg_temp.cab('TS1'))));
+
+  -- RM mengelola beberapa BM: hanya cabang yang ditugaskan Owner.
+  pt2 := pg_temp.psn(20, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 10);
+  perform pg_temp.cek('G0', 'BM TS2 menyetujui tingkat 1', 'OK%',
+    pg_temp.nilai(pg_temp.u(11), format('select setujui_pesanan(%L, true)', pt2)));
+  perform pg_temp.cek('G0', 'RM tidak melihat pesanan cabang yang bukan tugasnya', '0 baris',
+    pg_temp.nilai(pg_temp.u(13), format('select id::text from pesanan where id = %L', pt2)));
+  perform pg_temp.cek('G0', 'RM tidak menyetujui cabang yang bukan tugasnya', 'ERR%tingkat 2%',
+    pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', pt2)));
+  perform pg_temp.cek('G0', 'BM tidak mengatur cabang RM', 'ERR%Hanya Owner%',
+    pg_temp.nilai(pg_temp.u(7), format('select atur_cabang_rm(%L, array[%L]::uuid[])', pg_temp.u(13), pg_temp.cab('TS2'))));
+  perform pg_temp.cek('G0', 'RM tidak mengatur cabangnya sendiri', 'ERR%Hanya Owner%',
+    pg_temp.nilai(pg_temp.u(13), format('select atur_cabang_rm(%L, array[%L]::uuid[])', pg_temp.u(13), pg_temp.cab('TS2'))));
+  perform pg_temp.cek('G0', 'cabang RM hanya untuk pengguna RM', 'ERR%bukan RM%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_cabang_rm(%L, array[%L]::uuid[])', pg_temp.u(7), pg_temp.cab('TS2'))));
+  perform pg_temp.cek('G0', 'Owner menambah TS2 ke tugas RM', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_cabang_rm(%L, array[%L, %L]::uuid[])', pg_temp.u(13), pg_temp.cab('TS1'), pg_temp.cab('TS2'))));
+  perform pg_temp.cek('G0', 'RM kini menyetujui pesanan TS2', 'OK%',
+    pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', pt2)));
+  perform pg_temp.cek('G0', 'tugas RM tercatat dua cabang', '2',
+    (select count(*)::text from rm_cabang where rm_id = pg_temp.u(13)::uuid));
+  perform pg_temp.cek('G0', 'RM tidak bisa mengubah tugasnya lewat tabel', 'ERR%permission denied%',
+    pg_temp.nilai(pg_temp.u(13), format('delete from rm_cabang where rm_id = %L', pg_temp.u(13))));
+  perform pg_temp.cek('G0', 'cabang tidak dikenal ditolak', 'ERR%tidak dikenal%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_cabang_rm(%L, array[%L]::uuid[])', pg_temp.u(13), gen_random_uuid())));
+  perform pg_temp.nilai(pg_temp.u(0), format('select atur_cabang_rm(%L, array[]::uuid[])', pg_temp.u(13)));
+  perform pg_temp.cek('G0', 'RM tanpa tugas tidak melihat pesanan apa pun', '0',
+    pg_temp.nilai(pg_temp.u(13), 'select count(*)::text from pesanan'));
+  perform pg_temp.nilai(pg_temp.u(0), format('select atur_cabang_rm(%L, array[%L]::uuid[])', pg_temp.u(13), pg_temp.cab('TS1')));
 end $$;
 
 -- ================================================================== G1 pesanan yang boleh dikirim

@@ -118,7 +118,10 @@ class KelolaUser extends ConsumerWidget {
                   subtitle: Text(
                     [
                       u.role.label,
-                      u.cabangNama ?? 'Semua cabang',
+                      u.cabangNama ??
+                          (u.role == UserRole.regionalManager
+                              ? 'Cabang sesuai penugasan'
+                              : 'Semua cabang'),
                       if (u.username != null) '@${u.username}',
                     ].join(' · '),
                     style: t.bodySmall,
@@ -261,6 +264,19 @@ class _FormUserState extends ConsumerState<_FormUser> {
                   onChanged: (v) => setState(() => _cabang = v),
                 ),
               ],
+              if (!baru &&
+                  owner &&
+                  widget.awal!.role == UserRole.regionalManager) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.account_tree_outlined),
+                  label: const Text('Atur cabang yang dikelola'),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _DialogCabangRm(rm: widget.awal!),
+                  ),
+                ),
+              ],
               if (!baru)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -278,6 +294,82 @@ class _FormUserState extends ConsumerState<_FormUser> {
           child: const Text('Batal'),
         ),
         FilledButton(onPressed: _simpan, child: const Text('Simpan')),
+      ],
+    );
+  }
+}
+
+/// Owner menentukan cabang (BM) yang dikelola seorang RM; tersimpan saat menekan Simpan.
+class _DialogCabangRm extends ConsumerStatefulWidget {
+  const _DialogCabangRm({required this.rm});
+  final Pengguna rm;
+
+  @override
+  ConsumerState<_DialogCabangRm> createState() => _DialogCabangRmState();
+}
+
+class _DialogCabangRmState extends ConsumerState<_DialogCabangRm> {
+  Set<String>? _dipilih;
+  String? _galat;
+
+  @override
+  void initState() {
+    super.initState();
+    ref
+        .read(repositoryProvider)
+        .cabangRm(widget.rm.id)
+        .then((v) => mounted ? setState(() => _dipilih = v.toSet()) : null)
+        .catchError((Object e) {
+          if (mounted) setState(() => _galat = e.toString());
+        });
+  }
+
+  Future<void> _simpan() async {
+    try {
+      await ref
+          .read(repositoryProvider)
+          .aturCabangRm(widget.rm.id, _dipilih!.toList());
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      setState(() => _galat = e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    return AlertDialog(
+      title: Text('Cabang ${widget.rm.nama}'),
+      content: SizedBox(
+        width: 320,
+        child: _dipilih == null
+            ? Text(_galat ?? 'Memuat...')
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final c in cabang)
+                    CheckboxListTile(
+                      value: _dipilih!.contains(c.id),
+                      title: Text(c.nama),
+                      onChanged: (v) => setState(
+                        () => v == true
+                            ? _dipilih!.add(c.id)
+                            : _dipilih!.remove(c.id),
+                      ),
+                    ),
+                  if (_galat != null) Text(_galat!),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _dipilih == null ? null : _simpan,
+          child: const Text('Simpan'),
+        ),
       ],
     );
   }

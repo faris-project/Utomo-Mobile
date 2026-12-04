@@ -388,6 +388,19 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<String>> cabangRm(String rmId) async {
+    final rows = await _db
+        .from('rm_cabang')
+        .select('cabang_id')
+        .eq('rm_id', rmId);
+    return [for (final r in rows) r['cabang_id'] as String];
+  }
+
+  @override
+  Future<void> aturCabangRm(String rmId, List<String> cabangIds) =>
+      _db.rpc('atur_cabang_rm', params: {'p_rm': rmId, 'p_cabang': cabangIds});
+
+  @override
   Future<List<Cabang>> cabangAktif() async {
     final rows = await _db
         .from('cabang')

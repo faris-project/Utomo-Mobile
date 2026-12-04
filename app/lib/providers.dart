@@ -10,7 +10,7 @@ import 'models/models.dart';
 final repositoryProvider = Provider<Repository>(
   (ref) => AppConfig.useSupabase
       ? SupabaseRepository(Supabase.instance.client)
-      : DemoRepository(),
+      : DemoRepository(contoh: true),
 );
 
 /// Sesi login. null = belum login.

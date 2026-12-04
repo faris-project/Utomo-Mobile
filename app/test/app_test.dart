@@ -31,7 +31,13 @@ Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
-  await t.pumpWidget(const ProviderScope(child: UtomoApp()));
+  // Repository kosong: tes mengatur datanya sendiri (data contoh khusus untuk demo langsung).
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [repositoryProvider.overrideWithValue(DemoRepository())],
+      child: const UtomoApp(),
+    ),
+  );
   await t.pumpAndSettle();
 }
 

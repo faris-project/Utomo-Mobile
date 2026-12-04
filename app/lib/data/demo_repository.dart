@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:latlong2/latlong.dart';
@@ -8,8 +9,147 @@ import 'repository.dart';
 /// Data TIRUAN Purbalingga untuk demo. Titik pusat kecamatan hanya perkiraan
 /// kasar (bukan batas resmi), customer dan omzet dibuat acak dengan seed tetap.
 class DemoRepository implements Repository {
-  DemoRepository() {
+  /// [contoh] mengisi pesanan dan pengiriman di berbagai tahap (lihat [isiContoh]).
+  DemoRepository({bool contoh = false}) {
     _generate();
+    if (contoh) unawaited(isiContoh());
+  }
+
+  /// Data contoh alur pesanan lewat API repository yang sama dengan aplikasi, supaya
+  /// tiap kondisi bisa dilihat di demo: draft, menunggu BM/RM/Owner, ditolak (tingkat 1
+  /// dan 3), perlu disiapkan (sebagian cocok, stok kurang), siap angkut, pengiriman
+  /// disiapkan, di jalan (terkirim, gagal, menunggu), dan selesai. Berakhir logout.
+  Future<void> isiContoh() async {
+    _mengisi = true;
+    try {
+      await _isiContoh();
+    } finally {
+      _session = null;
+      _mengisi = false;
+    }
+  }
+
+  Future<void> _isiContoh() async {
+    final sales = await login('sales@demo', 'x');
+    final produk = await this.produk(cabangId: sales.cabangId);
+    final cust = (await customers()).take(14).toList();
+    var hariLalu = 14;
+    Future<String> psn(
+      int ci,
+      List<(int, double)> isi, {
+      bool ajukan = true,
+    }) async {
+      await simpanPesanan(
+        PesananBaru(
+          customerId: cust[ci].id,
+          tanggal: DateTime.now().subtract(Duration(days: hariLalu--)),
+          ajukan: ajukan,
+          items: [
+            for (final (pi, q) in isi)
+              ItemBaru(produk: produk[pi], qty: q, harga: produk[pi].harga),
+          ],
+        ),
+        sales,
+      );
+      return _pesanan.last.id;
+    }
+
+    Future<void> setuju(String akun, List<String> ids, {String? tolak}) async {
+      await login('$akun@demo', 'x');
+      for (final id in ids) {
+        await setujuiPesanan(id, setuju: tolak == null, catatan: tolak);
+      }
+    }
+
+    Future<void> siap(List<String> ids, {bool konfirmasi = true}) async {
+      await login('inventory@demo', 'x');
+      for (final id in ids) {
+        final o = _pesanan.firstWhere((x) => x.id == id);
+        for (final i in o.items) {
+          await siapkanItem(i.id, i.produkKode, i.qty);
+        }
+        if (konfirmasi) await konfirmasiSiap(id);
+      }
+    }
+
+    await psn(0, [(0, 5)], ajukan: false); // draft
+    await psn(1, [(0, 8)]); // menunggu BM
+    final menungguRm = await psn(2, [(1, 6)]);
+    final menungguOwner = await psn(3, [(2, 4)]);
+    final tolakBm = await psn(4, [(0, 3)]);
+    final tolakOwner = await psn(5, [(1, 12)]);
+    final perlu = await psn(6, [(0, 10), (2, 5)]);
+    final sebagian = await psn(7, [(1, 7), (3, 2)]);
+    final stokKurang = await psn(8, [(0, 150)]);
+    final angkut = await psn(9, [(2, 6)]);
+    final kirim = [
+      for (var n = 10; n < 14; n++) await psn(n, [(n % 4, 3.0 + n)]),
+    ];
+
+    await setuju('bm', [
+      menungguRm,
+      menungguOwner,
+      tolakOwner,
+      perlu,
+      sebagian,
+      stokKurang,
+      angkut,
+      ...kirim,
+    ]);
+    await setuju('bm', [tolakBm], tolak: 'Harga di bawah batas cabang');
+    await setuju('rm', [
+      menungguOwner,
+      tolakOwner,
+      perlu,
+      sebagian,
+      stokKurang,
+      angkut,
+      ...kirim,
+    ]);
+    await setuju('owner', [perlu, sebagian, stokKurang, angkut, ...kirim]);
+    await setuju('owner', [
+      tolakOwner,
+    ], tolak: 'Batas kredit customer terlampaui');
+
+    await siap([angkut, ...kirim]);
+    await siap([
+      stokKurang,
+    ], konfirmasi: false); // cocok semua, tetapi stok tidak cukup
+    final o = _pesanan.firstWhere((x) => x.id == sebagian);
+    await login('inventory@demo', 'x');
+    await siapkanItem(
+      o.items.first.id,
+      o.items.first.produkKode,
+      o.items.first.qty,
+    );
+
+    // Pengiriman A: menunggu dimuat. Pengiriman B: di jalan. Pengiriman C: selesai.
+    await buatPengiriman(kurirId: 'u-miles', pesananIds: [angkut]);
+    await buatPengiriman(kurirId: 'u-miles', pesananIds: kirim.sublist(0, 3));
+    await buatPengiriman(kurirId: 'u-miles', pesananIds: [kirim[3]]);
+    await login('miles@demo', 'x');
+    Map<String, double> muatan(PengirimanStop st) => {
+      for (final i in _pesanan.firstWhere((x) => x.id == st.pesananId).items)
+        i.produkId: i.qtySiap!,
+    };
+    final gs = await pengiriman();
+    final b = gs.firstWhere((g) => g.stops.length == 3);
+    final c = gs.firstWhere(
+      (g) => g.stops.length == 1 && g.stops.single.pesananId == kirim[3],
+    );
+    for (final g in [b, c]) {
+      for (final st in g.stops) {
+        await ambilPesanan(g.id, st.kode!, muatan(st));
+      }
+      await berangkatPengiriman(g.id);
+    }
+    await selesaikanStop(c.stops.single.id, terkirim: true);
+    await selesaikanStop(b.stops[0].id, terkirim: true);
+    await selesaikanStop(
+      b.stops[1].id,
+      terkirim: false,
+      catatan: 'Toko tutup, penerima tidak ada',
+    );
   }
 
   static const cabangId = 'pbg';
@@ -62,6 +202,9 @@ class DemoRepository implements Repository {
         })
       >[];
   Profile? _session;
+
+  /// Selama data contoh diisi, sesi sementara (login berganti peran) tidak terlihat aplikasi.
+  bool _mengisi = false;
   final _rnd = Random(42);
 
   void _generate() {
@@ -176,7 +319,7 @@ class DemoRepository implements Repository {
 
   // ------------------------------------------------------------ auth
   @override
-  Future<Profile?> currentProfile() async => _session;
+  Future<Profile?> currentProfile() async => _mengisi ? null : _session;
 
   /// Mode demo: peran ditentukan dari isi email (owner/manajemen/admin/lainnya = sales).
   @override
@@ -789,6 +932,21 @@ class DemoRepository implements Repository {
   Future<List<Pengguna>> pengguna() async => _session?.cabangId == null
       ? List.of(_pengguna)
       : _pengguna.where((u) => u.cabangId == _session!.cabangId).toList();
+
+  final _cabangRm = <String, List<String>>{};
+
+  @override
+  Future<List<String>> cabangRm(String rmId) async =>
+      List.of(_cabangRm[rmId] ?? const []);
+
+  // Demo hanya punya satu cabang, jadi penugasan RM disimpan tanpa membatasi data.
+  @override
+  Future<void> aturCabangRm(String rmId, List<String> cabangIds) async {
+    if (_session?.role != UserRole.owner) {
+      throw Exception('Hanya Owner yang mengatur cabang RM');
+    }
+    _cabangRm[rmId] = List.of(cabangIds);
+  }
 
   @override
   Future<List<Cabang>> cabangAktif() async => const [

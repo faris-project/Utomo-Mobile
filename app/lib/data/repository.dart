@@ -76,6 +76,10 @@ abstract class Repository {
   /// mengikuti [UserRole.peranDikelola]; database menolak sisanya.
   Future<void> simpanPengguna(Pengguna p);
 
+  /// Cabang yang ditugaskan ke seorang RM (hanya Owner yang boleh mengubah).
+  Future<List<String>> cabangRm(String rmId);
+  Future<void> aturCabangRm(String rmId, List<String> cabangIds);
+
   /// Tautkan akun Authentication (dicari lewat email) ke profil baru.
   Future<void> tambahPengguna({
     required String email,

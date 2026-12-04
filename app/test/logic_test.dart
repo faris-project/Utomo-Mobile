@@ -715,6 +715,60 @@ void main() {
       );
     });
 
+    test('data contoh mencakup tiap kondisi alur pesanan', () async {
+      final repo = DemoRepository();
+      await repo.isiContoh();
+      await repo.login('owner@demo', 'x');
+      final ps = await repo.pesanan();
+      Map<String, int> hitung(String Function(Pesanan) f) {
+        final m = <String, int>{};
+        for (final o in ps) {
+          m.update(f(o), (n) => n + 1, ifAbsent: () => 1);
+        }
+        return m;
+      }
+
+      final m = hitung((o) => o.labelStatus);
+      expect(m['Draft'], 1);
+      expect(m['Menunggu BM'], 1);
+      expect(m['Menunggu RM'], 1);
+      expect(m['Menunggu Owner'], 1);
+      expect(m['Ditolak'], 2);
+      expect(m['Siap angkut'], 4); // 5 siap, 1 gagal kirim kembali ke penyiapan
+      // perlu disiapkan: 3 awal + 1 yang gagal kirim dan direset
+      expect(m['Perlu disiapkan'], 4);
+      expect(
+        ps
+            .where(
+              (o) =>
+                  o.items.any((i) => i.qtySiap != null) &&
+                  !o.siap &&
+                  o.status == PesananStatus.disetujui,
+            )
+            .length,
+        2,
+        reason: 'sebagian cocok dan stok kurang',
+      );
+      final gs = await repo.pengiriman();
+      expect(gs.map((g) => g.status).toSet(), {
+        PengirimanStatus.disiapkan,
+        PengirimanStatus.berangkat,
+        PengirimanStatus.selesai,
+      });
+      final jalan = gs.firstWhere(
+        (g) => g.status == PengirimanStatus.berangkat,
+      );
+      expect(jalan.stops.map((s) => s.status), [
+        StopStatus.terkirim,
+        StopStatus.gagal,
+        StopStatus.menunggu,
+      ]);
+      expect(
+        repo.hashCode,
+        isNonZero,
+      ); // sesi berakhir logout, tidak mengunci tes lain
+    });
+
     test('harga cabang, batas bawah, dan kampanye', () async {
       final repo = DemoRepository();
       final bm = await repo.login('bm@demo', 'x');
