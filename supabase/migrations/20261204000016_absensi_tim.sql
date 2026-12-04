@@ -62,10 +62,10 @@ begin
     raise exception 'Lokasi wajib diisi';
   end if;
   if p_akurasi is null or p_akurasi > 100 then
-    tanda := tanda || 'akurasi_buruk';
+    tanda := array_append(tanda, 'akurasi_buruk');
   end if;
   if p_waktu_perangkat is null or abs(extract(epoch from now() - p_waktu_perangkat)) > 120 then
-    tanda := tanda || 'jam_tidak_cocok';
+    tanda := array_append(tanda, 'jam_tidak_cocok');
   end if;
 
   -- Kejadian lokasi terakhir (absensi atau kunjungan) dalam 12 jam terakhir.
@@ -81,7 +81,7 @@ begin
     jarak := st_distance(lalu.lokasi, p_lokasi);
     detik := greatest(extract(epoch from now() - lalu.waktu), 60);
     if jarak > 1000 and (jarak / detik) * 3.6 > 150 then
-      tanda := tanda || 'lompatan_lokasi';
+      tanda := array_append(tanda, 'lompatan_lokasi');
     end if;
   end if;
   return tanda;

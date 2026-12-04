@@ -194,3 +194,7 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Absensi + tim (migrasi 016): clock in/out harian, `profiles.atasan_id`, `tim_saya()`, riwayat absensi dan kunjungan; supervisor melihat sales yang ditugaskan padanya, BM melihat seluruh cabang. Kartu clock in di Beranda; Riwayat dengan tab Saya/Tim.
 - Anti GPS palsu: klien menolak mock location Android (`Position.isMocked`) dan mengirim akurasi + jam HP; server menolak flag mock dan menandai jam tidak cocok, akurasi buruk, lompatan lokasi (>150 km/jam). Check-in dengan jam/lompatan mencurigakan tersimpan tapi tidak dihitung valid. Belum ada Play Integrity (verifikasi perangkat), jadi klien termodifikasi/root masih bisa lolos dari flag mock.
 - Migrasi 012–016 BELUM diterapkan ke Supabase; SQL dan tes SQL (30, 40) belum dijalankan. 41 tes Flutter lulus.
+
+- Migrasi 012–017 diterapkan ke Supabase (2026-12-04). Migrasi 017 memperbaiki bug `periksa_lokasi` (`text[] || 'teks'` dibaca sebagai literal array) yang ketahuan saat uji.
+- Uji RLS dengan akun trial sungguhan (transaksi dibatalkan, data tidak tersisa): clock in ganda ditolak, mock ditolak, lompatan lokasi ditandai, sales tidak bisa menambah SKU atau mencatat stok, supervisor hanya melihat absensi timnya, supervisor tidak bisa mengatur harga, BM tidak bisa menurunkan harga di bawah batas bawah atau mengubah batas bawah, stok masuk menambah saldo.
+- Temuan: sales masih bisa membaca 400 customer cabangnya lewat RLS (pembatasan "milik sendiri" hanya di app).
