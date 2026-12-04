@@ -7,6 +7,7 @@ import '../providers.dart';
 import 'analisa_page.dart';
 import 'customer_page.dart';
 import 'peta_page.dart';
+import 'pesanan_list.dart';
 import 'sales_page.dart';
 
 class NavIndex extends Notifier<int> {
@@ -21,7 +22,7 @@ class _Menu {
   const _Menu(this.label, this.icon, this.page);
   final String label;
   final IconData icon;
-  final Widget page;
+  final Widget Function() page;
 }
 
 class HomeShell extends ConsumerWidget {
@@ -30,24 +31,59 @@ class HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final menus = <_Menu>[
-      const _Menu('Peta', Icons.map_outlined, PetaPage()),
-      const _Menu('Customer', Icons.storefront_outlined, CustomerPage()),
-      if (profile.role.bisaAnalisa) ...const [
-        _Menu('Analisa', Icons.insights_outlined, AnalisaPage()),
-        _Menu('Sales', Icons.groups_outlined, SalesPage()),
-      ],
-    ];
+    final petaMenu = _Menu('Peta', Icons.map_outlined, () => const PetaPage());
+    final menus = profile.role == UserRole.sales
+        ? <_Menu>[
+            _Menu(
+              'Customer',
+              Icons.storefront_outlined,
+              () => const CustomerPage(tombolPesan: true),
+            ),
+            _Menu(
+              'Pesanan',
+              Icons.receipt_long_outlined,
+              () => const PesananList(),
+            ),
+            petaMenu,
+          ]
+        : <_Menu>[
+            petaMenu,
+            _Menu(
+              'Customer',
+              Icons.storefront_outlined,
+              () => const CustomerPage(),
+            ),
+            _Menu(
+              'Pesanan',
+              Icons.receipt_long_outlined,
+              () => PesananList(
+                statusAwal: profile.role.bisaMenyetujui
+                    ? PesananStatus.diajukan
+                    : null,
+              ),
+            ),
+            if (profile.role.bisaAnalisa) ...[
+              _Menu(
+                'Analisa',
+                Icons.insights_outlined,
+                () => const AnalisaPage(),
+              ),
+              _Menu('Sales', Icons.groups_outlined, () => const SalesPage()),
+            ],
+          ];
     final index = ref.watch(navIndexProvider).clamp(0, menus.length - 1);
-    final lebar = MediaQuery.sizeOf(context).width >= 800;
+    final lebar = MediaQuery.sizeOf(context).width >= 600;
 
     final appBar = AppBar(
-      title: Text(AppConfig.namaPerusahaan, overflow: TextOverflow.ellipsis),
+      title: Text(menus[index].label),
       actions: [
         if (!AppConfig.useSupabase)
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Chip(label: Text('DEMO'), visualDensity: VisualDensity.compact),
+            child: Chip(
+              label: Text('DEMO'),
+              visualDensity: VisualDensity.compact,
+            ),
           ),
         PopupMenuButton<String>(
           tooltip: 'Akun',
@@ -59,31 +95,60 @@ class HomeShell extends ConsumerWidget {
             }
           },
           itemBuilder: (_) => [
-            PopupMenuItem(enabled: false, child: Text('${profile.nama}\n${profile.role.label}')),
+            PopupMenuItem(
+              enabled: false,
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      profile.nama,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    Text(profile.role.label),
+                    Text(
+                      AppConfig.namaPerusahaan,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
             const PopupMenuItem(value: 'keluar', child: Text('Keluar')),
           ],
         ),
       ],
     );
 
-    final body = IndexedStack(index: index, children: [for (final m in menus) m.page]);
+    final body = KeyedSubtree(
+      key: ValueKey(menus[index].label),
+      child: menus[index].page(),
+    );
 
     if (lebar) {
       return Scaffold(
         appBar: appBar,
-        body: Row(children: [
-          NavigationRail(
-            selectedIndex: index,
-            labelType: NavigationRailLabelType.all,
-            onDestinationSelected: ref.read(navIndexProvider.notifier).go,
-            destinations: [
-              for (final m in menus)
-                NavigationRailDestination(icon: Icon(m.icon), label: Text(m.label)),
-            ],
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: body),
-        ]),
+        body: Row(
+          children: [
+            NavigationRail(
+              selectedIndex: index,
+              labelType: NavigationRailLabelType.all,
+              onDestinationSelected: ref.read(navIndexProvider.notifier).go,
+              destinations: [
+                for (final m in menus)
+                  NavigationRailDestination(
+                    icon: Icon(m.icon),
+                    label: Text(m.label),
+                  ),
+              ],
+            ),
+            const VerticalDivider(width: 1),
+            Expanded(child: body),
+          ],
+        ),
       );
     }
     return Scaffold(
@@ -93,7 +158,8 @@ class HomeShell extends ConsumerWidget {
         selectedIndex: index,
         onDestinationSelected: ref.read(navIndexProvider.notifier).go,
         destinations: [
-          for (final m in menus) NavigationDestination(icon: Icon(m.icon), label: m.label),
+          for (final m in menus)
+            NavigationDestination(icon: Icon(m.icon), label: m.label),
         ],
       ),
     );

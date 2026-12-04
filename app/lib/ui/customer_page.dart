@@ -1,61 +1,120 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/models.dart';
 import '../providers.dart';
 import 'customer_detail.dart';
 import 'customer_form.dart';
 import 'filter_bar.dart';
 import 'format.dart';
+import 'komponen.dart';
+import 'pesanan_form.dart';
 import 'theme.dart';
 
 class CustomerPage extends ConsumerWidget {
-  const CustomerPage({super.key});
+  const CustomerPage({super.key, this.tombolPesan = false});
+
+  /// Tampilkan tombol buat pesanan di tiap baris (dipakai halaman sales).
+  final bool tombolPesan;
+
+  Future<void> _tambah(BuildContext context, WidgetRef ref) async {
+    final tersimpan = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => const CustomerForm()));
+    if (tersimpan == true) ref.invalidate(customersProvider);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(customersTerfilterProvider);
-    return Scaffold(
-      body: Column(children: [
-        const FilterBar(),
-        Expanded(
-          child: data.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Gagal memuat customer: $e')),
-            data: (list) => list.isEmpty
-                ? const Center(child: Text('Tidak ada customer yang cocok.'))
-                : ListView.separated(
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (_, i) {
-                      final c = list[i];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: warnaKategori(c.kategori),
-                          child: const Icon(Icons.storefront, color: Colors.white, size: 18),
-                        ),
-                        title: Text(c.nama, maxLines: 1, overflow: TextOverflow.ellipsis),
-                        subtitle: Text('${c.kategori.label} · ${c.kecamatan ?? 'kecamatan ?'}'),
-                        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(c.status.label, style: TextStyle(color: warnaStatus(c.status), fontWeight: FontWeight.w600)),
-                          Text(rupiah(c.potensiOmzet), style: Theme.of(context).textTheme.bodySmall),
-                        ]),
-                        onTap: () => tampilkanDetailCustomer(context, c),
-                      );
-                    },
-                  ),
+    final semua = ref.watch(customersProvider).value ?? const [];
+
+    return KolomTengah(
+      child: Column(
+        children: [
+          FilterBar(
+            aksi: IconButton.filled(
+              tooltip: 'Tambah customer',
+              onPressed: () => _tambah(context, ref),
+              icon: const Icon(Icons.add),
+            ),
           ),
-        ),
-      ]),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final tersimpan = await Navigator.of(context).push<bool>(
-            MaterialPageRoute(builder: (_) => const CustomerForm()),
-          );
-          if (tersimpan == true) ref.invalidate(customersProvider);
-        },
-        icon: const Icon(Icons.add),
-        label: const Text('Customer'),
+          const Divider(),
+          Expanded(
+            child: data.when(
+              loading: () => const RangkaDaftar(),
+              error: (e, _) => StatusError(
+                apa: 'daftar customer',
+                error: e,
+                onCoba: () => ref.invalidate(customersProvider),
+              ),
+              data: (list) {
+                if (list.isNotEmpty) {
+                  return ListView.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) => const Divider(),
+                    itemBuilder: (_, i) => _BarisCustomer(
+                      customer: list[i],
+                      tombolPesan: tombolPesan,
+                    ),
+                  );
+                }
+                if (semua.isEmpty) {
+                  return StatusKosong(
+                    judul: 'Belum ada customer',
+                    pesan: tombolPesan
+                        ? 'Customer yang ditugaskan kepada Anda muncul di sini. Anda juga bisa menambah customer baru.'
+                        : 'Tambahkan customer pertama untuk cabang ini.',
+                    aksi: 'Tambah customer',
+                    onAksi: () => _tambah(context, ref),
+                  );
+                }
+                return StatusKosong(
+                  judul: 'Tidak ada yang cocok',
+                  pesan: 'Tidak ada customer yang sesuai dengan pencarian atau filter.',
+                  aksi: 'Hapus pencarian dan filter',
+                  onAksi: ref.read(filterProvider.notifier).reset,
+                );
+              },
+            ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+class _BarisCustomer extends StatelessWidget {
+  const _BarisCustomer({required this.customer, required this.tombolPesan});
+  final Customer customer;
+  final bool tombolPesan;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = customer;
+    return ListTile(
+      title: Text(c.nama, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        '${c.kategori.label} · ${c.kecamatan ?? 'Kecamatan belum diisi'}\n'
+        'Potensi ${rupiah(c.potensiOmzet)}/bln',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      isThreeLine: true,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          LabelStatus(c.status.label, warnaStatus(c.status)),
+          if (tombolPesan)
+            IconButton(
+              tooltip: 'Buat pesanan',
+              icon: const Icon(Icons.add_shopping_cart_outlined),
+              onPressed: () => Navigator.of(context).push<bool>(
+                MaterialPageRoute(builder: (_) => PesananForm(customer: c)),
+              ),
+            ),
+        ],
+      ),
+      onTap: () => tampilkanDetailCustomer(context, c),
     );
   }
 }

@@ -46,57 +46,85 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.roofing, size: 56, color: Theme.of(context).colorScheme.primary),
+                  Image.asset(
+                    'assets/logo/logo_lengkap.png',
+                    height: 150,
+                    semanticLabel: AppConfig.namaPerusahaan,
+                    filterQuality: FilterQuality.medium,
+                  ),
                   const SizedBox(height: 12),
-                  Text(AppConfig.namaPerusahaan,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall),
-                  Text('Sales Distribution Intelligence',
-                      textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+                  Text(
+                    'Customer, kunjungan, dan pesanan cabang',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
                   const SizedBox(height: 28),
                   TextFormField(
                     controller: _email,
                     autocorrect: false,
                     decoration: const InputDecoration(
-                        labelText: 'Username atau email', border: OutlineInputBorder()),
-                    validator: (v) =>
-                        (v == null || v.trim().isEmpty) ? 'Username atau email wajib diisi' : null,
+                      labelText: 'Username atau email',
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Username atau email wajib diisi'
+                        : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
                     controller: _password,
                     obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
-                    validator: (v) => (v == null || v.isEmpty) ? 'Password wajib diisi' : null,
+                    decoration: const InputDecoration(labelText: 'Password'),
+                    validator: (v) => (v == null || v.isEmpty)
+                        ? 'Password wajib diisi'
+                        : null,
                     onFieldSubmitted: (_) => _submit(),
                   ),
                   if (error != null) ...[
                     const SizedBox(height: 12),
-                    Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    Text(
+                      error,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: loading ? null : _submit,
                     child: loading
-                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
                         : const Text('Masuk'),
                   ),
                   if (!AppConfig.useSupabase) ...[
                     const SizedBox(height: 28),
                     const Divider(),
-                    Text('MODE DEMO — data tiruan, tidak terhubung ke server',
-                        textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall),
+                    Text(
+                      'MODE DEMO: data tiruan, tidak terhubung ke server',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
                     const SizedBox(height: 8),
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: 8,
                       children: [
-                        for (final r in const ['owner', 'manajemen', 'admin', 'sales'])
+                        for (final r in const [
+                          'owner',
+                          'manajemen',
+                          'admin',
+                          'sales',
+                        ])
                           ActionChip(
                             label: Text('Masuk sebagai $r'),
                             onPressed: loading
                                 ? null
-                                : () => ref.read(sessionProvider.notifier).login('$r@demo', 'demo'),
+                                : () => ref
+                                      .read(sessionProvider.notifier)
+                                      .login('$r@demo', 'demo'),
                           ),
                       ],
                     ),
@@ -112,7 +140,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   String _pesan(Object e) {
     final s = e.toString();
-    if (s.contains('Invalid login')) return 'Username/email atau password salah.';
+    if (s.contains('Invalid login')) {
+      return 'Username/email atau password salah.';
+    }
     return s.replaceFirst('Exception: ', '');
   }
 }

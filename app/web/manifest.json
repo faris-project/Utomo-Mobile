@@ -1,11 +1,11 @@
 {
-    "name": "utomo_mobile",
-    "short_name": "utomo_mobile",
+    "name": "Juragan Atap – Utomodeck",
+    "short_name": "Utomodeck",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#DD232E",
+    "description": "Pantau customer, kunjungan, dan pesanan cabang Utomodeck.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -13,7 +13,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('id_ID');
   if (AppConfig.useSupabase) {
-    await Supabase.initialize(url: AppConfig.supabaseUrl, publishableKey: AppConfig.supabaseAnonKey);
+    await Supabase.initialize(
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabaseAnonKey,
+    );
   }
   runApp(const ProviderScope(child: UtomoApp()));
 }
@@ -29,7 +32,8 @@ class UtomoApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       home: sesi.when(
-        loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
+        loading: () =>
+            const Scaffold(body: Center(child: CircularProgressIndicator())),
         // Error saat login ditampilkan di LoginPage.
         error: (_, _) => const LoginPage(),
         data: (p) => p == null ? const LoginPage() : HomeShell(profile: p),

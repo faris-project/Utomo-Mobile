@@ -12,6 +12,9 @@ enum UserRole {
   /// Boleh melihat dashboard analisa dan monitoring sales.
   bool get bisaAnalisa => this != sales;
 
+  /// Boleh menyetujui atau menolak pesanan yang diajukan sales.
+  bool get bisaMenyetujui => this == owner || this == admin;
+
   static UserRole parse(String v) =>
       UserRole.values.firstWhere((e) => e.name == v, orElse: () => sales);
 }
@@ -28,8 +31,10 @@ enum Kategori {
   final String kode;
   final String label;
 
-  static Kategori parse(String v) =>
-      Kategori.values.firstWhere((e) => e.kode == v, orElse: () => tokoBangunan);
+  static Kategori parse(String v) => Kategori.values.firstWhere(
+    (e) => e.kode == v,
+    orElse: () => tokoBangunan,
+  );
 }
 
 enum CustomerStatus {
@@ -42,12 +47,19 @@ enum CustomerStatus {
   final String kode;
   final String label;
 
-  static CustomerStatus parse(String v) =>
-      CustomerStatus.values.firstWhere((e) => e.kode == v, orElse: () => prospek);
+  static CustomerStatus parse(String v) => CustomerStatus.values.firstWhere(
+    (e) => e.kode == v,
+    orElse: () => prospek,
+  );
 }
 
 class Profile {
-  const Profile({required this.id, required this.nama, required this.role, this.cabangId});
+  const Profile({
+    required this.id,
+    required this.nama,
+    required this.role,
+    this.cabangId,
+  });
   final String id;
   final String nama;
   final UserRole role;
@@ -142,8 +154,10 @@ enum StatusPenetrasi {
   final String kode;
   final String label;
 
-  static StatusPenetrasi parse(String v) => StatusPenetrasi.values
-      .firstWhere((e) => e.kode == v, orElse: () => tanpaPotensi);
+  static StatusPenetrasi parse(String v) => StatusPenetrasi.values.firstWhere(
+    (e) => e.kode == v,
+    orElse: () => tanpaPotensi,
+  );
 }
 
 /// Satu baris hasil `analisa_wilayah` (per kecamatan).
@@ -173,17 +187,17 @@ class WilayahStat {
   final double? skorPrioritas;
 
   factory WilayahStat.fromJson(Map<String, dynamic> j) => WilayahStat(
-        kecamatanId: j['kecamatan_id'] as String,
-        kecamatan: j['kecamatan'] as String,
-        jumlahCustomer: (j['jumlah_customer'] as num).toInt(),
-        customerAktif: (j['customer_aktif'] as num).toInt(),
-        potensi: (j['potensi'] as num).toInt(),
-        penetrasiPersen: (j['penetrasi_persen'] as num?)?.toDouble(),
-        omzet: (j['omzet'] as num?)?.toDouble() ?? 0,
-        kontribusiPersen: (j['kontribusi_persen'] as num?)?.toDouble(),
-        status: StatusPenetrasi.parse(j['status_penetrasi'] as String),
-        skorPrioritas: (j['skor_prioritas'] as num?)?.toDouble(),
-      );
+    kecamatanId: j['kecamatan_id'] as String,
+    kecamatan: j['kecamatan'] as String,
+    jumlahCustomer: (j['jumlah_customer'] as num).toInt(),
+    customerAktif: (j['customer_aktif'] as num).toInt(),
+    potensi: (j['potensi'] as num).toInt(),
+    penetrasiPersen: (j['penetrasi_persen'] as num?)?.toDouble(),
+    omzet: (j['omzet'] as num?)?.toDouble() ?? 0,
+    kontribusiPersen: (j['kontribusi_persen'] as num?)?.toDouble(),
+    status: StatusPenetrasi.parse(j['status_penetrasi'] as String),
+    skorPrioritas: (j['skor_prioritas'] as num?)?.toDouble(),
+  );
 
   /// Kalimat ringkasan otomatis untuk membantu analisa.
   String get insight {
@@ -226,13 +240,164 @@ class SalesStat {
   final double omzet;
 
   factory SalesStat.fromJson(Map<String, dynamic> j) => SalesStat(
-        salesId: j['sales_id'] as String,
-        sales: j['sales'] as String,
-        jumlahCustomer: (j['jumlah_customer'] as num).toInt(),
-        kunjunganTotal: (j['kunjungan_total'] as num).toInt(),
-        kunjunganValid: (j['kunjungan_valid'] as num).toInt(),
-        customerDikunjungi: (j['customer_dikunjungi'] as num).toInt(),
-        customerBelumDikunjungi: (j['customer_belum_dikunjungi'] as num).toInt(),
-        omzet: (j['omzet'] as num?)?.toDouble() ?? 0,
-      );
+    salesId: j['sales_id'] as String,
+    sales: j['sales'] as String,
+    jumlahCustomer: (j['jumlah_customer'] as num).toInt(),
+    kunjunganTotal: (j['kunjungan_total'] as num).toInt(),
+    kunjunganValid: (j['kunjungan_valid'] as num).toInt(),
+    customerDikunjungi: (j['customer_dikunjungi'] as num).toInt(),
+    customerBelumDikunjungi: (j['customer_belum_dikunjungi'] as num).toInt(),
+    omzet: (j['omzet'] as num?)?.toDouble() ?? 0,
+  );
+}
+
+class Produk {
+  const Produk({
+    required this.id,
+    required this.kode,
+    required this.nama,
+    required this.satuan,
+    required this.hargaDefault,
+  });
+  final String id;
+  final String kode;
+  final String nama;
+  final String satuan;
+  final double hargaDefault;
+
+  factory Produk.fromJson(Map<String, dynamic> j) => Produk(
+    id: j['id'] as String,
+    kode: j['kode'] as String,
+    nama: j['nama'] as String,
+    satuan: j['satuan'] as String,
+    hargaDefault: (j['harga_default'] as num).toDouble(),
+  );
+}
+
+enum PesananStatus {
+  draft('draft', 'Draft'),
+  diajukan('diajukan', 'Diajukan'),
+  disetujui('disetujui', 'Disetujui'),
+  ditolak('ditolak', 'Ditolak');
+
+  const PesananStatus(this.kode, this.label);
+  final String kode;
+  final String label;
+
+  /// Sales masih boleh mengubah isi pesanan.
+  bool get bisaDiedit => this == draft || this == diajukan;
+
+  static PesananStatus parse(String v) =>
+      PesananStatus.values.firstWhere((e) => e.kode == v, orElse: () => draft);
+}
+
+class PesananItem {
+  const PesananItem({
+    required this.produkId,
+    required this.produkNama,
+    required this.satuan,
+    required this.qty,
+    required this.harga,
+  });
+  final String produkId;
+  final String produkNama;
+  final String satuan;
+  final double qty;
+  final double harga;
+
+  double get subtotal => qty * harga;
+
+  factory PesananItem.fromJson(Map<String, dynamic> j) {
+    final produk = (j['produk'] as Map?) ?? const {};
+    return PesananItem(
+      produkId: j['produk_id'] as String,
+      produkNama: (produk['nama'] as String?) ?? '',
+      satuan: (produk['satuan'] as String?) ?? '',
+      qty: (j['qty'] as num).toDouble(),
+      harga: (j['harga'] as num).toDouble(),
+    );
+  }
+}
+
+class Pesanan {
+  const Pesanan({
+    required this.id,
+    required this.customerId,
+    required this.customerNama,
+    required this.salesId,
+    required this.tanggal,
+    required this.status,
+    required this.total,
+    this.salesNama,
+    this.catatan,
+    this.items = const [],
+  });
+  final String id;
+  final String customerId;
+  final String customerNama;
+  final String salesId;
+  final String? salesNama;
+  final DateTime tanggal;
+  final PesananStatus status;
+  final String? catatan;
+  final double total;
+  final List<PesananItem> items;
+
+  Pesanan copyWith({PesananStatus? status}) => Pesanan(
+    id: id,
+    customerId: customerId,
+    customerNama: customerNama,
+    salesId: salesId,
+    salesNama: salesNama,
+    tanggal: tanggal,
+    status: status ?? this.status,
+    catatan: catatan,
+    total: total,
+    items: items,
+  );
+
+  factory Pesanan.fromJson(Map<String, dynamic> j) => Pesanan(
+    id: j['id'] as String,
+    customerId: j['customer_id'] as String,
+    customerNama: ((j['customer'] as Map?)?['nama'] as String?) ?? '',
+    salesId: j['sales_id'] as String,
+    salesNama: (j['sales'] as Map?)?['nama'] as String?,
+    tanggal: DateTime.parse(j['tanggal'] as String),
+    status: PesananStatus.parse(j['status'] as String),
+    catatan: j['catatan'] as String?,
+    total: (j['total'] as num).toDouble(),
+    items: [
+      for (final e in (j['items'] as List?) ?? const [])
+        PesananItem.fromJson(Map<String, dynamic>.from(e as Map)),
+    ],
+  );
+}
+
+class ItemBaru {
+  const ItemBaru({
+    required this.produk,
+    required this.qty,
+    required this.harga,
+  });
+  final Produk produk;
+  final double qty;
+  final double harga;
+}
+
+/// Isi form pesanan. [id] kosong = pesanan baru.
+class PesananBaru {
+  const PesananBaru({
+    required this.customerId,
+    required this.tanggal,
+    required this.items,
+    this.id,
+    this.catatan,
+    this.ajukan = false,
+  });
+  final String? id;
+  final String customerId;
+  final DateTime tanggal;
+  final String? catatan;
+  final List<ItemBaru> items;
+  final bool ajukan;
 }

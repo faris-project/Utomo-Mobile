@@ -44,7 +44,9 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
       final p = await ambilPosisi();
       if (mounted) setState(() => _lokasi = p);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+      messenger.showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
     } finally {
       if (mounted) setState(() => _gps = false);
     }
@@ -58,23 +60,34 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
     final nav = Navigator.of(context);
     setState(() => _simpan = true);
     try {
-      await ref.read(repositoryProvider).addCustomer(
+      await ref
+          .read(repositoryProvider)
+          .addCustomer(
             CustomerBaru(
               nama: _nama.text.trim(),
-              pemilik: _pemilik.text.trim().isEmpty ? null : _pemilik.text.trim(),
+              pemilik: _pemilik.text.trim().isEmpty
+                  ? null
+                  : _pemilik.text.trim(),
               whatsapp: _wa.text.trim().isEmpty ? null : _wa.text.trim(),
               alamat: _alamat.text.trim().isEmpty ? null : _alamat.text.trim(),
               kategori: _kategori,
               status: _status,
               produk: _produk.toList(),
-              potensiOmzet: double.tryParse(_potensi.text.replaceAll('.', '')) ?? 0,
+              potensiOmzet:
+                  double.tryParse(_potensi.text.replaceAll('.', '')) ?? 0,
               lokasi: _lokasi,
             ),
             profile,
           );
       nav.pop(true);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Gagal menyimpan: ${e.toString().replaceFirst('Exception: ', '')}')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal menyimpan: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
       if (mounted) setState(() => _simpan = false);
     }
   }
@@ -86,91 +99,120 @@ class _CustomerFormState extends ConsumerState<CustomerForm> {
       appBar: AppBar(title: const Text('Customer baru')),
       body: Form(
         key: _form,
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          TextFormField(
-            controller: _nama,
-            decoration: const InputDecoration(labelText: 'Nama toko / perusahaan *', border: OutlineInputBorder()),
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Nama wajib diisi' : null,
-          ),
-          gap,
-          TextFormField(
-            controller: _pemilik,
-            decoration: const InputDecoration(labelText: 'Nama pemilik / PIC', border: OutlineInputBorder()),
-          ),
-          gap,
-          TextFormField(
-            controller: _wa,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'No. WhatsApp', border: OutlineInputBorder()),
-            validator: (v) {
-              final s = (v ?? '').trim();
-              if (s.isEmpty) return null;
-              return RegExp(r'^\+?[0-9]{8,15}$').hasMatch(s) ? null : 'Nomor tidak valid (8–15 digit)';
-            },
-          ),
-          gap,
-          TextFormField(
-            controller: _alamat,
-            maxLines: 2,
-            decoration: const InputDecoration(labelText: 'Alamat', border: OutlineInputBorder()),
-          ),
-          gap,
-          DropdownButtonFormField<Kategori>(
-            initialValue: _kategori,
-            decoration: const InputDecoration(labelText: 'Kategori', border: OutlineInputBorder()),
-            items: [for (final k in Kategori.values) DropdownMenuItem(value: k, child: Text(k.label))],
-            onChanged: (v) => setState(() => _kategori = v!),
-          ),
-          gap,
-          DropdownButtonFormField<CustomerStatus>(
-            initialValue: _status,
-            decoration: const InputDecoration(labelText: 'Status', border: OutlineInputBorder()),
-            items: [for (final s in CustomerStatus.values) DropdownMenuItem(value: s, child: Text(s.label))],
-            onChanged: (v) => setState(() => _status = v!),
-          ),
-          gap,
-          Text('Produk', style: Theme.of(context).textTheme.labelLarge),
-          Wrap(spacing: 8, children: [
-            for (final p in daftarProduk)
-              FilterChip(
-                label: Text(p),
-                selected: _produk.contains(p),
-                onSelected: (on) => setState(() => on ? _produk.add(p) : _produk.remove(p)),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextFormField(
+              controller: _nama,
+              decoration: const InputDecoration(
+                labelText: 'Nama toko / perusahaan *',
               ),
-          ]),
-          gap,
-          TextFormField(
-            controller: _potensi,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-              labelText: 'Potensi omzet per bulan (Rp)',
-              border: OutlineInputBorder(),
+              validator: (v) =>
+                  (v == null || v.trim().isEmpty) ? 'Nama wajib diisi' : null,
             ),
-            validator: (v) {
-              final s = (v ?? '').replaceAll('.', '').trim();
-              if (s.isEmpty) return null;
-              final n = double.tryParse(s);
-              return (n == null || n < 0) ? 'Isi angka positif' : null;
-            },
-          ),
-          gap,
-          OutlinedButton.icon(
-            onPressed: _gps ? null : _ambilLokasi,
-            icon: _gps
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.my_location),
-            label: Text(_lokasi == null
-                ? 'Ambil lokasi GPS saat ini'
-                : 'Lokasi: ${_lokasi!.latitude.toStringAsFixed(5)}, ${_lokasi!.longitude.toStringAsFixed(5)}'),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _simpan ? null : _kirim,
-            child: _simpan
-                ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Simpan'),
-          ),
-        ]),
+            gap,
+            TextFormField(
+              controller: _pemilik,
+              decoration: const InputDecoration(
+                labelText: 'Nama pemilik / PIC',
+              ),
+            ),
+            gap,
+            TextFormField(
+              controller: _wa,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'No. WhatsApp'),
+              validator: (v) {
+                final s = (v ?? '').trim();
+                if (s.isEmpty) return null;
+                return RegExp(r'^\+?[0-9]{8,15}$').hasMatch(s)
+                    ? null
+                    : 'Nomor tidak valid (8–15 digit)';
+              },
+            ),
+            gap,
+            TextFormField(
+              controller: _alamat,
+              maxLines: 2,
+              decoration: const InputDecoration(labelText: 'Alamat'),
+            ),
+            gap,
+            DropdownButtonFormField<Kategori>(
+              initialValue: _kategori,
+              decoration: const InputDecoration(labelText: 'Kategori'),
+              items: [
+                for (final k in Kategori.values)
+                  DropdownMenuItem(value: k, child: Text(k.label)),
+              ],
+              onChanged: (v) => setState(() => _kategori = v!),
+            ),
+            gap,
+            DropdownButtonFormField<CustomerStatus>(
+              initialValue: _status,
+              decoration: const InputDecoration(labelText: 'Status'),
+              items: [
+                for (final s in CustomerStatus.values)
+                  DropdownMenuItem(value: s, child: Text(s.label)),
+              ],
+              onChanged: (v) => setState(() => _status = v!),
+            ),
+            gap,
+            Text('Produk', style: Theme.of(context).textTheme.labelLarge),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final p in daftarProduk)
+                  FilterChip(
+                    label: Text(p),
+                    selected: _produk.contains(p),
+                    onSelected: (on) =>
+                        setState(() => on ? _produk.add(p) : _produk.remove(p)),
+                  ),
+              ],
+            ),
+            gap,
+            TextFormField(
+              controller: _potensi,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Potensi omzet per bulan (Rp)',
+              ),
+              validator: (v) {
+                final s = (v ?? '').replaceAll('.', '').trim();
+                if (s.isEmpty) return null;
+                final n = double.tryParse(s);
+                return (n == null || n < 0) ? 'Isi angka positif' : null;
+              },
+            ),
+            gap,
+            OutlinedButton.icon(
+              onPressed: _gps ? null : _ambilLokasi,
+              icon: _gps
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.my_location),
+              label: Text(
+                _lokasi == null
+                    ? 'Ambil lokasi GPS saat ini'
+                    : 'Lokasi: ${_lokasi!.latitude.toStringAsFixed(5)}, ${_lokasi!.longitude.toStringAsFixed(5)}',
+              ),
+            ),
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _simpan ? null : _kirim,
+              child: _simpan
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Simpan'),
+            ),
+          ],
+        ),
       ),
     );
   }

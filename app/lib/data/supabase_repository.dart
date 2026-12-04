@@ -14,14 +14,15 @@ class SupabaseRepository implements Repository {
   static String? _isoDate(DateTime? d) => d?.toIso8601String().substring(0, 10);
 
   /// Format EWKT yang diterima kolom `geography` lewat PostgREST.
-  static String ewkt(LatLng p) => 'SRID=4326;POINT(${p.longitude} ${p.latitude})';
+  static String ewkt(LatLng p) =>
+      'SRID=4326;POINT(${p.longitude} ${p.latitude})';
 
   static Profile profileFromRow(Map<String, dynamic> r) => Profile(
-        id: r['id'] as String,
-        nama: r['nama'] as String,
-        role: UserRole.parse(r['role'] as String),
-        cabangId: r['cabang_id'] as String?,
-      );
+    id: r['id'] as String,
+    nama: r['nama'] as String,
+    role: UserRole.parse(r['role'] as String),
+    cabangId: r['cabang_id'] as String?,
+  );
 
   Future<Profile?> _loadProfile(String uid) async {
     final row = await _db.from('profiles').select().eq('id', uid).maybeSingle();
@@ -39,12 +40,18 @@ class SupabaseRepository implements Repository {
     // Kolom login menerima username atau email.
     var identitas = email.trim();
     if (!identitas.contains('@')) {
-      final hasil = await _db.rpc('email_dari_username', params: {'p_username': identitas});
+      final hasil = await _db.rpc(
+        'email_dari_username',
+        params: {'p_username': identitas},
+      );
       // Pesan sama dengan password salah agar username yang tidak ada tidak terbuka.
       if (hasil == null) throw Exception('Invalid login credentials');
       identitas = hasil as String;
     }
-    final res = await _db.auth.signInWithPassword(email: identitas, password: password);
+    final res = await _db.auth.signInWithPassword(
+      email: identitas,
+      password: password,
+    );
     final p = await _loadProfile(res.user!.id);
     if (p == null) {
       await _db.auth.signOut();
@@ -60,15 +67,23 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<Customer>> customers() async {
-    final rows = await _db.from('customers_lengkap').select().order('nama').limit(5000);
+  Future<List<Customer>> customers({bool milikSaya = false}) async {
+    var q = _db.from('customers_lengkap').select();
+    if (milikSaya) {
+      final uid = _profile?.id ?? _db.auth.currentUser?.id;
+      if (uid == null) return const [];
+      q = q.eq('sales_id', uid);
+    }
+    final rows = await q.order('nama').limit(5000);
     return rows.map<Customer>(Customer.fromJson).toList();
   }
 
   @override
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
     if (oleh.cabangId == null) {
-      throw Exception('Owner/manajemen belum punya cabang aktif untuk menambah customer.');
+      throw Exception(
+        'Owner/manajemen belum punya cabang aktif untuk menambah customer.',
+      );
     }
     await _db.from('customers').insert({
       'cabang_id': oleh.cabangId,
@@ -86,33 +101,124 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<({double jarakM, bool valid})> checkIn(Customer c, LatLng posisi, Profile oleh) async {
+  Future<({double jarakM, bool valid})> checkIn(
+    Customer c,
+    LatLng posisi,
+    Profile oleh,
+  ) async {
     final row = await _db
         .from('kunjungan')
-        .insert({'customer_id': c.id, 'sales_id': oleh.id, 'lokasi': ewkt(posisi)})
+        .insert({
+          'customer_id': c.id,
+          'sales_id': oleh.id,
+          'lokasi': ewkt(posisi),
+        })
         .select('jarak_m, valid')
         .single();
-    return (jarakM: (row['jarak_m'] as num?)?.toDouble() ?? double.infinity, valid: row['valid'] as bool);
+    return (
+      jarakM: (row['jarak_m'] as num?)?.toDouble() ?? double.infinity,
+      valid: row['valid'] as bool,
+    );
   }
 
   @override
-  Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai}) async {
-    final rows = await _db.rpc('analisa_wilayah', params: {
-      if (_profile?.cabangId != null) 'p_cabang': _profile!.cabangId,
-      if (dari != null) 'p_dari': _isoDate(dari),
-      if (sampai != null) 'p_sampai': _isoDate(sampai),
-    }) as List;
-    return rows.map((r) => WilayahStat.fromJson(Map<String, dynamic>.from(r as Map))).toList();
+  Future<List<WilayahStat>> analisaWilayah({
+    DateTime? dari,
+    DateTime? sampai,
+  }) async {
+    final rows = await _db.rpc(
+      'analisa_wilayah',
+      params: {
+        if (_profile?.cabangId != null) 'p_cabang': _profile!.cabangId,
+        if (dari != null) 'p_dari': _isoDate(dari),
+        if (sampai != null) 'p_sampai': _isoDate(sampai),
+      },
+    ) as List;
+    return rows
+        .map((r) => WilayahStat.fromJson(Map<String, dynamic>.from(r as Map)))
+        .toList();
   }
 
   @override
-  Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai}) async {
+  Future<List<SalesStat>> monitoringSales({
+    DateTime? dari,
+    DateTime? sampai,
+  }) async {
     // Parameter null tidak dikirim, supaya default SQL (30 hari terakhir) berlaku.
-    final rows = await _db.rpc('monitoring_sales', params: {
-      if (_profile?.cabangId != null) 'p_cabang': _profile!.cabangId,
-      if (dari != null) 'p_dari': _isoDate(dari),
-      if (sampai != null) 'p_sampai': _isoDate(sampai),
-    }) as List;
-    return rows.map((r) => SalesStat.fromJson(Map<String, dynamic>.from(r as Map))).toList();
+    final rows = await _db.rpc(
+      'monitoring_sales',
+      params: {
+        if (_profile?.cabangId != null) 'p_cabang': _profile!.cabangId,
+        if (dari != null) 'p_dari': _isoDate(dari),
+        if (sampai != null) 'p_sampai': _isoDate(sampai),
+      },
+    ) as List;
+    return rows
+        .map((r) => SalesStat.fromJson(Map<String, dynamic>.from(r as Map)))
+        .toList();
+  }
+
+  @override
+  Future<List<Produk>> produk() async {
+    final rows = await _db
+        .from('produk')
+        .select()
+        .eq('aktif', true)
+        .order('nama');
+    return rows.map<Produk>(Produk.fromJson).toList();
+  }
+
+  static const _kolomPesanan =
+      'id, customer_id, sales_id, tanggal, status, catatan, total, '
+      'customer:customers(nama), sales:profiles(nama), '
+      'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))';
+
+  @override
+  Future<List<Pesanan>> pesanan() async {
+    final rows = await _db
+        .from('pesanan')
+        .select(_kolomPesanan)
+        .order('tanggal', ascending: false)
+        .order('created_at', ascending: false)
+        .limit(300);
+    return rows.map<Pesanan>(Pesanan.fromJson).toList();
+  }
+
+  @override
+  Future<void> simpanPesanan(PesananBaru p, Profile oleh) async {
+    await _db.rpc(
+      'simpan_pesanan',
+      params: {
+        'p_id': p.id,
+        'p_customer': p.customerId,
+        'p_tanggal': _isoDate(p.tanggal),
+        'p_catatan': p.catatan,
+        'p_ajukan': p.ajukan,
+        'p_items': [
+          for (final i in p.items)
+            {'produk_id': i.produk.id, 'qty': i.qty, 'harga': i.harga},
+        ],
+      },
+    );
+  }
+
+  @override
+  Future<void> ubahStatusPesanan(String id, PesananStatus status) async {
+    final rows = await _db
+        .from('pesanan')
+        .update({'status': status.kode})
+        .eq('id', id)
+        .select('id');
+    if (rows.isEmpty) {
+      throw Exception('Status pesanan tidak bisa diubah oleh akun ini.');
+    }
+  }
+
+  @override
+  Future<void> hapusPesanan(String id) async {
+    final rows = await _db.from('pesanan').delete().eq('id', id).select('id');
+    if (rows.isEmpty) {
+      throw Exception('Pesanan tidak bisa dihapus. Hanya draft milik sendiri.');
+    }
   }
 }

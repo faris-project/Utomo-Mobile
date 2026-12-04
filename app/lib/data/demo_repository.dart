@@ -17,28 +17,41 @@ class DemoRepository implements Repository {
 
   // nama, lat, lng, bobot sebaran customer
   static const _kecamatan = <(String, double, double, int)>[
-    ('Purbalingga', -7.388, 109.364, 10), ('Kalimanah', -7.400, 109.310, 8),
-    ('Padamara', -7.430, 109.400, 6), ('Kutasari', -7.350, 109.300, 6),
-    ('Bojongsari', -7.370, 109.330, 5), ('Mrebet', -7.280, 109.330, 4),
-    ('Bobotsari', -7.270, 109.410, 4), ('Karanganyar', -7.340, 109.430, 3),
-    ('Kaligondang', -7.420, 109.250, 3), ('Kemangkon', -7.480, 109.380, 3),
-    ('Bukateja', -7.470, 109.440, 2), ('Kejobong', -7.400, 109.480, 2),
-    ('Pengadegan', -7.380, 109.520, 1), ('Rembang', -7.230, 109.380, 1),
-    ('Karangmoncol', -7.300, 109.480, 1), ('Karangreja', -7.250, 109.280, 0),
-    ('Karangjambu', -7.220, 109.440, 0), ('Kertanegara', -7.320, 109.260, 1),
+    ('Purbalingga', -7.388, 109.364, 10),
+    ('Kalimanah', -7.400, 109.310, 8),
+    ('Padamara', -7.430, 109.400, 6),
+    ('Kutasari', -7.350, 109.300, 6),
+    ('Bojongsari', -7.370, 109.330, 5),
+    ('Mrebet', -7.280, 109.330, 4),
+    ('Bobotsari', -7.270, 109.410, 4),
+    ('Karanganyar', -7.340, 109.430, 3),
+    ('Kaligondang', -7.420, 109.250, 3),
+    ('Kemangkon', -7.480, 109.380, 3),
+    ('Bukateja', -7.470, 109.440, 2),
+    ('Kejobong', -7.400, 109.480, 2),
+    ('Pengadegan', -7.380, 109.520, 1),
+    ('Rembang', -7.230, 109.380, 1),
+    ('Karangmoncol', -7.300, 109.480, 1),
+    ('Karangreja', -7.250, 109.280, 0),
+    ('Karangjambu', -7.220, 109.440, 0),
+    ('Kertanegara', -7.320, 109.260, 1),
   ];
 
   static const _sales = <(String, String)>[
-    ('s1', 'Agus Setiawan'), ('s2', 'Budi Santoso'),
-    ('s3', 'Citra Lestari'), ('s4', 'Dewi Anggraini'),
+    ('s1', 'Agus Setiawan'),
+    ('s2', 'Budi Santoso'),
+    ('s3', 'Citra Lestari'),
+    ('s4', 'Dewi Anggraini'),
   ];
 
   static const _produk = ['C-Truss', 'Spandex', 'Bondex', 'Reng', 'Screw'];
 
   final _customers = <Customer>[];
   final _potensi = <String, int>{}; // kecamatan -> total potensi
-  final _omzetBulanan = <String, List<double>>{}; // customerId -> 6 bulan terakhir
-  final _kunjungan = <({String customerId, String salesId, DateTime waktu, bool valid})>[];
+  final _omzetBulanan =
+      <String, List<double>>{}; // customerId -> 6 bulan terakhir
+  final _kunjungan =
+      <({String customerId, String salesId, DateTime waktu, bool valid})>[];
   Profile? _session;
   final _rnd = Random(42);
 
@@ -48,12 +61,19 @@ class DemoRepository implements Repository {
     }
     final total = _kecamatan.fold<int>(0, (a, k) => a + k.$4);
     const kategori = [
-      Kategori.tokoBangunan, Kategori.tokoBangunan, Kategori.kontraktor,
-      Kategori.aplikator, Kategori.subdistributor, Kategori.proyek,
+      Kategori.tokoBangunan,
+      Kategori.tokoBangunan,
+      Kategori.kontraktor,
+      Kategori.aplikator,
+      Kategori.subdistributor,
+      Kategori.proyek,
     ];
     const status = [
-      CustomerStatus.aktif, CustomerStatus.aktif, CustomerStatus.aktif,
-      CustomerStatus.pasif, CustomerStatus.prospek,
+      CustomerStatus.aktif,
+      CustomerStatus.aktif,
+      CustomerStatus.aktif,
+      CustomerStatus.pasif,
+      CustomerStatus.prospek,
     ];
     for (var g = 1; g <= 400; g++) {
       var pick = _rnd.nextInt(total);
@@ -69,25 +89,32 @@ class DemoRepository implements Repository {
       final st = status[g % status.length];
       final potensi = (5 + g % 20) * 1000000.0;
       final sales = _sales[g % _sales.length].$1;
-      _customers.add(Customer(
-        id: 'c$g',
-        cabangId: cabangId,
-        nama: '[DUMMY] ${kat.label} $g',
-        pemilik: 'Pemilik $g',
-        whatsapp: '08${(1000000000 + g * 7919).toString().padLeft(10, '0')}',
-        alamat: 'Kec. ${kec.$1}, Purbalingga',
-        kecamatan: kec.$1,
-        kategori: kat,
-        status: st,
-        produk: [for (var i = 0; i <= g % 3; i++) _produk[(g + i) % _produk.length]],
-        potensiOmzet: potensi,
-        salesId: sales,
-        lokasi: LatLng(kec.$2 + (_rnd.nextDouble() - 0.5) * 0.04,
-            kec.$3 + (_rnd.nextDouble() - 0.5) * 0.04),
-      ));
+      _customers.add(
+        Customer(
+          id: 'c$g',
+          cabangId: cabangId,
+          nama: '[DUMMY] ${kat.label} $g',
+          pemilik: 'Pemilik $g',
+          whatsapp: '08${(1000000000 + g * 7919).toString().padLeft(10, '0')}',
+          alamat: 'Kec. ${kec.$1}, Purbalingga',
+          kecamatan: kec.$1,
+          kategori: kat,
+          status: st,
+          produk: [
+            for (var i = 0; i <= g % 3; i++) _produk[(g + i) % _produk.length],
+          ],
+          potensiOmzet: potensi,
+          salesId: sales,
+          lokasi: LatLng(
+            kec.$2 + (_rnd.nextDouble() - 0.5) * 0.04,
+            kec.$3 + (_rnd.nextDouble() - 0.5) * 0.04,
+          ),
+        ),
+      );
       if (st == CustomerStatus.aktif) {
         _omzetBulanan['c$g'] = [
-          for (var m = 0; m < 6; m++) (potensi * (0.3 + _rnd.nextDouble() * 0.9) / 1000).round() * 1000.0,
+          for (var m = 0; m < 6; m++)
+            (potensi * (0.3 + _rnd.nextDouble() * 0.9) / 1000).round() * 1000.0,
         ];
       }
     }
@@ -99,7 +126,9 @@ class DemoRepository implements Repository {
       _kunjungan.add((
         customerId: c.id,
         salesId: c.salesId!,
-        waktu: now.subtract(Duration(days: _rnd.nextInt(28), hours: _rnd.nextInt(8))),
+        waktu: now.subtract(
+          Duration(days: _rnd.nextInt(28), hours: _rnd.nextInt(8)),
+        ),
         valid: _rnd.nextDouble() > 0.15,
       ));
     }
@@ -116,15 +145,17 @@ class DemoRepository implements Repository {
     final role = e.contains('owner')
         ? UserRole.owner
         : e.contains('manajemen')
-            ? UserRole.manajemen
-            : e.contains('admin')
-                ? UserRole.admin
-                : UserRole.sales;
+        ? UserRole.manajemen
+        : e.contains('admin')
+        ? UserRole.admin
+        : UserRole.sales;
     return _session = Profile(
       id: role == UserRole.sales ? 's1' : 'u-${role.name}',
       nama: role == UserRole.sales ? _sales.first.$2 : role.label,
       role: role,
-      cabangId: (role == UserRole.owner || role == UserRole.manajemen) ? null : cabangId,
+      cabangId: (role == UserRole.owner || role == UserRole.manajemen)
+          ? null
+          : cabangId,
     );
   }
 
@@ -133,50 +164,70 @@ class DemoRepository implements Repository {
 
   // ------------------------------------------------------------ customer
   @override
-  Future<List<Customer>> customers() async {
+  Future<List<Customer>> customers({bool milikSaya = false}) async {
     final p = _session;
+    if (milikSaya) return _customers.where((c) => c.salesId == p?.id).toList();
     if (p?.cabangId == null) return List.of(_customers);
     return _customers.where((c) => c.cabangId == p!.cabangId).toList();
   }
 
   @override
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
-    _customers.add(Customer(
-      id: 'c${_customers.length + 1}',
-      cabangId: oleh.cabangId ?? cabangId,
-      nama: c.nama,
-      pemilik: c.pemilik,
-      whatsapp: c.whatsapp,
-      alamat: c.alamat,
-      kategori: c.kategori,
-      status: c.status,
-      produk: c.produk,
-      potensiOmzet: c.potensiOmzet,
-      salesId: oleh.role == UserRole.sales ? oleh.id : null,
-      lokasi: c.lokasi,
-      kecamatan: c.lokasi == null ? null : _kecamatanTerdekat(c.lokasi!),
-    ));
+    _customers.add(
+      Customer(
+        id: 'c${_customers.length + 1}',
+        cabangId: oleh.cabangId ?? cabangId,
+        nama: c.nama,
+        pemilik: c.pemilik,
+        whatsapp: c.whatsapp,
+        alamat: c.alamat,
+        kategori: c.kategori,
+        status: c.status,
+        produk: c.produk,
+        potensiOmzet: c.potensiOmzet,
+        salesId: oleh.role == UserRole.sales ? oleh.id : null,
+        lokasi: c.lokasi,
+        kecamatan: c.lokasi == null ? null : _kecamatanTerdekat(c.lokasi!),
+      ),
+    );
   }
 
   String _kecamatanTerdekat(LatLng p) {
     const d = Distance();
     return _kecamatan
-        .reduce((a, b) => d(p, LatLng(a.$2, a.$3)) <= d(p, LatLng(b.$2, b.$3)) ? a : b)
+        .reduce(
+          (a, b) =>
+              d(p, LatLng(a.$2, a.$3)) <= d(p, LatLng(b.$2, b.$3)) ? a : b,
+        )
         .$1;
   }
 
   @override
-  Future<({double jarakM, bool valid})> checkIn(Customer c, LatLng posisi, Profile oleh) async {
-    final jarak = c.lokasi == null ? double.infinity : const Distance()(posisi, c.lokasi!);
+  Future<({double jarakM, bool valid})> checkIn(
+    Customer c,
+    LatLng posisi,
+    Profile oleh,
+  ) async {
+    final jarak = c.lokasi == null
+        ? double.infinity
+        : const Distance()(posisi, c.lokasi!);
     final valid = jarak <= _jarakValidM;
-    _kunjungan.add((customerId: c.id, salesId: oleh.id, waktu: DateTime.now(), valid: valid));
+    _kunjungan.add((
+      customerId: c.id,
+      salesId: oleh.id,
+      waktu: DateTime.now(),
+      valid: valid,
+    ));
     return (jarakM: jarak, valid: valid);
   }
 
   // ------------------------------------------------------------ analisa
   /// Meniru fungsi SQL `analisa_wilayah` (ambang 60% / 25%, skor 60:40).
   @override
-  Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai}) async {
+  Future<List<WilayahStat>> analisaWilayah({
+    DateTime? dari,
+    DateTime? sampai,
+  }) async {
     final list = await customers();
     final maxPotensi = _potensi.values.fold<int>(0, max);
     final omzetKec = <String, double>{};
@@ -188,7 +239,9 @@ class DemoRepository implements Repository {
       var sum = 0.0;
       for (var m = 0; m < bulan.length; m++) {
         final periode = DateTime(now.year, now.month - m);
-        if (dari != null && periode.isBefore(DateTime(dari.year, dari.month))) continue;
+        if (dari != null && periode.isBefore(DateTime(dari.year, dari.month))) {
+          continue;
+        }
         if (sampai != null && periode.isAfter(sampai)) continue;
         sum += bulan[m];
       }
@@ -203,54 +256,198 @@ class DemoRepository implements Repository {
       final potensi = _potensi[k.$1] ?? 0;
       final pen = potensi > 0 ? aktif / potensi * 100 : null;
       final omzet = omzetKec[k.$1] ?? 0;
-      hasil.add(WilayahStat(
-        kecamatanId: k.$1,
-        kecamatan: k.$1,
-        jumlahCustomer: cust.length,
-        customerAktif: aktif,
-        potensi: potensi,
-        penetrasiPersen: pen == null ? null : (pen * 10).round() / 10,
-        omzet: omzet,
-        kontribusiPersen: totalOmzet > 0 ? ((omzet / totalOmzet * 1000).round() / 10) : null,
-        status: pen == null
-            ? StatusPenetrasi.tanpaPotensi
-            : pen >= 60
-                ? StatusPenetrasi.tergarap
-                : pen >= 25
-                    ? StatusPenetrasi.berkembang
-                    : StatusPenetrasi.belumTergarap,
-        skorPrioritas: pen == null
-            ? null
-            : (((0.6 * (1 - min(pen / 100, 1)) + 0.4 * (potensi / maxPotensi)) * 1000).round() / 10),
-      ));
+      hasil.add(
+        WilayahStat(
+          kecamatanId: k.$1,
+          kecamatan: k.$1,
+          jumlahCustomer: cust.length,
+          customerAktif: aktif,
+          potensi: potensi,
+          penetrasiPersen: pen == null ? null : (pen * 10).round() / 10,
+          omzet: omzet,
+          kontribusiPersen: totalOmzet > 0
+              ? ((omzet / totalOmzet * 1000).round() / 10)
+              : null,
+          status: pen == null
+              ? StatusPenetrasi.tanpaPotensi
+              : pen >= 60
+              ? StatusPenetrasi.tergarap
+              : pen >= 25
+              ? StatusPenetrasi.berkembang
+              : StatusPenetrasi.belumTergarap,
+          skorPrioritas: pen == null
+              ? null
+              : (((0.6 * (1 - min(pen / 100, 1)) +
+                                0.4 * (potensi / maxPotensi)) *
+                            1000)
+                        .round() /
+                    10),
+        ),
+      );
     }
-    hasil.sort((a, b) => (b.skorPrioritas ?? -1).compareTo(a.skorPrioritas ?? -1));
+    hasil.sort(
+      (a, b) => (b.skorPrioritas ?? -1).compareTo(a.skorPrioritas ?? -1),
+    );
     return hasil;
   }
 
   @override
-  Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai}) async {
+  Future<List<SalesStat>> monitoringSales({
+    DateTime? dari,
+    DateTime? sampai,
+  }) async {
     final d = dari ?? DateTime.now().subtract(const Duration(days: 30));
     final s = sampai ?? DateTime.now();
     final hasil = <SalesStat>[];
     for (final sales in _sales) {
       final cust = _customers.where((c) => c.salesId == sales.$1).toList();
       final visits = _kunjungan
-          .where((k) => k.salesId == sales.$1 && !k.waktu.isBefore(d) && !k.waktu.isAfter(s.add(const Duration(days: 1))))
+          .where(
+            (k) =>
+                k.salesId == sales.$1 &&
+                !k.waktu.isBefore(d) &&
+                !k.waktu.isAfter(s.add(const Duration(days: 1))),
+          )
           .toList();
       final dikunjungi = visits.map((v) => v.customerId).toSet().length;
-      hasil.add(SalesStat(
-        salesId: sales.$1,
-        sales: sales.$2,
-        jumlahCustomer: cust.length,
-        kunjunganTotal: visits.length,
-        kunjunganValid: visits.where((v) => v.valid).length,
-        customerDikunjungi: dikunjungi,
-        customerBelumDikunjungi: cust.length - dikunjungi,
-        omzet: cust.fold<double>(0, (a, c) => a + (_omzetBulanan[c.id]?.fold<double>(0, (x, y) => x + y) ?? 0)),
-      ));
+      hasil.add(
+        SalesStat(
+          salesId: sales.$1,
+          sales: sales.$2,
+          jumlahCustomer: cust.length,
+          kunjunganTotal: visits.length,
+          kunjunganValid: visits.where((v) => v.valid).length,
+          customerDikunjungi: dikunjungi,
+          customerBelumDikunjungi: cust.length - dikunjungi,
+          omzet: cust.fold<double>(
+            0,
+            (a, c) =>
+                a +
+                (_omzetBulanan[c.id]?.fold<double>(0, (x, y) => x + y) ?? 0),
+          ),
+        ),
+      );
     }
     hasil.sort((a, b) => b.omzet.compareTo(a.omzet));
     return hasil;
+  }
+
+  // ------------------------------------------------------------ pesanan
+  static const _katalog = <Produk>[
+    Produk(
+      id: 'p1',
+      kode: 'CTRUSS',
+      nama: 'C-Truss',
+      satuan: 'batang',
+      hargaDefault: 85000,
+    ),
+    Produk(
+      id: 'p2',
+      kode: 'SPANDEX',
+      nama: 'Spandex',
+      satuan: 'lembar',
+      hargaDefault: 120000,
+    ),
+    Produk(
+      id: 'p3',
+      kode: 'BONDEX',
+      nama: 'Bondex',
+      satuan: 'lembar',
+      hargaDefault: 150000,
+    ),
+    Produk(
+      id: 'p4',
+      kode: 'RENG',
+      nama: 'Reng',
+      satuan: 'batang',
+      hargaDefault: 22000,
+    ),
+    Produk(
+      id: 'p5',
+      kode: 'SCREW',
+      nama: 'Screw',
+      satuan: 'dus',
+      hargaDefault: 65000,
+    ),
+  ];
+  final _pesanan = <Pesanan>[];
+
+  @override
+  Future<List<Produk>> produk() async => _katalog;
+
+  @override
+  Future<List<Pesanan>> pesanan() async {
+    final p = _session;
+    final lihat = p?.role == UserRole.sales
+        ? _pesanan.where((o) => o.salesId == p!.id)
+        : _pesanan.where(
+            (o) =>
+                p?.cabangId == null ||
+                _customerCabang(o.customerId) == p!.cabangId,
+          );
+    return lihat.toList().reversed.toList();
+  }
+
+  String? _customerCabang(String customerId) =>
+      _customers.where((c) => c.id == customerId).firstOrNull?.cabangId;
+
+  @override
+  Future<void> simpanPesanan(PesananBaru p, Profile oleh) async {
+    if (p.items.isEmpty) {
+      throw Exception('Pesanan harus punya minimal satu produk');
+    }
+    final customer = _customers.firstWhere((c) => c.id == p.customerId);
+    final items = [
+      for (final i in p.items)
+        PesananItem(
+          produkId: i.produk.id,
+          produkNama: i.produk.nama,
+          satuan: i.produk.satuan,
+          qty: i.qty,
+          harga: i.harga,
+        ),
+    ];
+    final lama = p.id == null ? null : _pesanan.indexWhere((o) => o.id == p.id);
+    if (lama != null && lama >= 0 && !_pesanan[lama].status.bisaDiedit) {
+      throw Exception('Pesanan tidak ditemukan atau sudah tidak bisa diubah');
+    }
+    final status = p.ajukan
+        ? PesananStatus.diajukan
+        : (lama != null && lama >= 0
+              ? _pesanan[lama].status
+              : PesananStatus.draft);
+    final baru = Pesanan(
+      id: p.id ?? 'o${_pesanan.length + 1}',
+      customerId: customer.id,
+      customerNama: customer.nama,
+      salesId: lama != null && lama >= 0 ? _pesanan[lama].salesId : oleh.id,
+      salesNama: oleh.nama,
+      tanggal: p.tanggal,
+      status: status,
+      catatan: p.catatan,
+      total: items.fold<double>(0, (a, i) => a + i.subtotal),
+      items: items,
+    );
+    if (lama != null && lama >= 0) {
+      _pesanan[lama] = baru;
+    } else {
+      _pesanan.add(baru);
+    }
+  }
+
+  @override
+  Future<void> ubahStatusPesanan(String id, PesananStatus status) async {
+    final i = _pesanan.indexWhere((o) => o.id == id);
+    if (i < 0) throw Exception('Pesanan tidak ditemukan.');
+    _pesanan[i] = _pesanan[i].copyWith(status: status);
+  }
+
+  @override
+  Future<void> hapusPesanan(String id) async {
+    final i = _pesanan.indexWhere((o) => o.id == id);
+    if (i < 0 || _pesanan[i].status != PesananStatus.draft) {
+      throw Exception('Pesanan tidak bisa dihapus. Hanya draft milik sendiri.');
+    }
+    _pesanan.removeAt(i);
   }
 }

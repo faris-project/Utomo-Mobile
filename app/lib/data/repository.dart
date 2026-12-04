@@ -9,12 +9,25 @@ abstract class Repository {
   Future<Profile> login(String email, String password);
   Future<void> logout();
 
-  Future<List<Customer>> customers();
+  /// Sales hanya mendapat customer miliknya; role lain mengikuti cakupan RLS.
+  Future<List<Customer>> customers({bool milikSaya = false});
   Future<void> addCustomer(CustomerBaru c, Profile oleh);
 
   /// Check-in kunjungan. Mengembalikan jarak (meter) dan apakah valid (<= 100 m).
-  Future<({double jarakM, bool valid})> checkIn(Customer c, LatLng posisi, Profile oleh);
+  Future<({double jarakM, bool valid})> checkIn(
+    Customer c,
+    LatLng posisi,
+    Profile oleh,
+  );
 
   Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai});
   Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai});
+
+  Future<List<Produk>> produk();
+
+  /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
+  Future<List<Pesanan>> pesanan();
+  Future<void> simpanPesanan(PesananBaru p, Profile oleh);
+  Future<void> ubahStatusPesanan(String id, PesananStatus status);
+  Future<void> hapusPesanan(String id);
 }

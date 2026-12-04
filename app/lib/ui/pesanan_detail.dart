@@ -1,0 +1,258 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/models.dart';
+import '../providers.dart';
+import 'format.dart';
+import 'komponen.dart';
+import 'pesanan_form.dart';
+import 'theme.dart';
+
+String _jumlah(double v) =>
+    v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+class PesananDetail extends ConsumerWidget {
+  const PesananDetail({super.key, required this.id});
+  final String id;
+
+  Future<bool> _konfirmasi(
+    BuildContext context,
+    String judul,
+    String isi,
+    String aksi,
+  ) async {
+    final ya = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(judul),
+        content: Text(isi),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(aksi),
+          ),
+        ],
+      ),
+    );
+    return ya ?? false;
+  }
+
+  Future<void> _jalankan(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function() kerja,
+    String sukses, {
+    bool tutup = false,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    try {
+      await kerja();
+      ref.invalidate(pesananProvider);
+      // Pesanan disetujui masuk ke omzet, jadi hasil analisa ikut berubah.
+      ref.invalidate(analisaProvider);
+      ref.invalidate(salesStatProvider);
+      messenger.showSnackBar(SnackBar(content: Text(sukses)));
+      if (tutup) nav.pop();
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(sessionProvider).value;
+    final p = ref
+        .watch(pesananProvider)
+        .value
+        ?.where((o) => o.id == id)
+        .firstOrNull;
+    final repo = ref.read(repositoryProvider);
+    final t = Theme.of(context).textTheme;
+
+    if (p == null || profile == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Pesanan')),
+        body: const Center(child: Text('Pesanan tidak ditemukan.')),
+      );
+    }
+
+    final milikSendiri =
+        profile.role == UserRole.sales && profile.id == p.salesId;
+    final bisaMenyetujui =
+        profile.role.bisaMenyetujui && p.status == PesananStatus.diajukan;
+    final aksi = <Widget>[
+      if (milikSendiri && p.status.bisaDiedit)
+        OutlinedButton(
+          onPressed: () => Navigator.of(
+            context,
+          ).push<bool>(MaterialPageRoute(builder: (_) => PesananForm(edit: p))),
+          child: const Text('Ubah'),
+        ),
+      if (milikSendiri && p.status == PesananStatus.draft)
+        FilledButton(
+          onPressed: () => _jalankan(
+            context,
+            ref,
+            () => repo.ubahStatusPesanan(p.id, PesananStatus.diajukan),
+            'Pesanan diajukan.',
+          ),
+          child: const Text('Ajukan'),
+        ),
+      if (bisaMenyetujui)
+        OutlinedButton(
+          onPressed: () async {
+            if (await _konfirmasi(
+                  context,
+                  'Tolak pesanan?',
+                  'Pesanan ${p.customerNama} ditolak dan tidak bisa diubah lagi.',
+                  'Tolak',
+                ) &&
+                context.mounted) {
+              await _jalankan(
+                context,
+                ref,
+                () => repo.ubahStatusPesanan(p.id, PesananStatus.ditolak),
+                'Pesanan ditolak.',
+              );
+            }
+          },
+          child: const Text('Tolak'),
+        ),
+      if (bisaMenyetujui)
+        FilledButton(
+          onPressed: () async {
+            if (await _konfirmasi(
+                  context,
+                  'Setujui pesanan?',
+                  '${rupiahPenuh(p.total)} untuk ${p.customerNama} masuk ke omzet bulan ini dan pesanan tidak bisa diubah lagi.',
+                  'Setujui',
+                ) &&
+                context.mounted) {
+              await _jalankan(
+                context,
+                ref,
+                () => repo.ubahStatusPesanan(p.id, PesananStatus.disetujui),
+                'Pesanan disetujui.',
+              );
+            }
+          },
+          child: const Text('Setujui'),
+        ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pesanan'),
+        actions: [
+          if (milikSendiri && p.status == PesananStatus.draft)
+            IconButton(
+              tooltip: 'Hapus draft',
+              icon: Icon(
+                Icons.delete_outline,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: () async {
+                if (await _konfirmasi(
+                      context,
+                      'Hapus draft?',
+                      'Draft untuk ${p.customerNama} akan dihapus.',
+                      'Hapus',
+                    ) &&
+                    context.mounted) {
+                  await _jalankan(
+                    context,
+                    ref,
+                    () => repo.hapusPesanan(p.id),
+                    'Draft dihapus.',
+                    tutup: true,
+                  );
+                }
+              },
+            ),
+        ],
+      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Text(p.customerNama, style: t.titleLarge),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  LabelStatus(
+                    p.status.label,
+                    warnaPesanan(p.status),
+                    tebal: true,
+                  ),
+                  Text(
+                    [
+                      tanggalPendek(p.tanggal),
+                      if (!milikSendiri && p.salesNama != null)
+                        'Sales ${p.salesNama}',
+                    ].join(' · '),
+                    style: t.bodyMedium?.copyWith(
+                      color: warnaTeksSekunder(context),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              for (final i in p.items)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(i.produkNama),
+                  subtitle: Text(
+                    '${_jumlah(i.qty)} ${i.satuan} × ${rupiahPenuh(i.harga)}',
+                  ),
+                  trailing: Text(rupiahPenuh(i.subtotal)),
+                ),
+              const Divider(),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('Total', style: t.titleMedium)),
+                    Text(rupiahPenuh(p.total), style: t.titleMedium),
+                  ],
+                ),
+              ),
+              if (p.catatan != null && p.catatan!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('Catatan', style: t.labelMedium),
+                Text(p.catatan!),
+              ],
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: aksi.isEmpty
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < aksi.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      aksi[i],
+                    ],
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}

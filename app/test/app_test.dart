@@ -1,9 +1,12 @@
 import 'dart:ui' show Size;
 
-import 'package:material_ui/material_ui.dart' show NavigationBar, NavigationRail;
+import 'package:material_ui/material_ui.dart'
+    show AppBar, Icons, NavigationBar, NavigationRail, TextFormField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:utomo_mobile/main.dart';
+import 'package:utomo_mobile/ui/format.dart';
 
 Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
   t.view.physicalSize = size;
@@ -14,6 +17,8 @@ Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('id_ID'));
+
   testWidgets('mulai di halaman login (mode demo)', (t) async {
     await _app(t);
     expect(find.text('Masuk'), findsOneWidget);
@@ -28,24 +33,61 @@ void main() {
     expect(find.text('Password wajib diisi'), findsOneWidget);
   });
 
-  testWidgets('owner melihat 4 menu; sales hanya 2', (t) async {
-    await _app(t);
-    await t.tap(find.text('Masuk sebagai owner'));
-    await t.pumpAndSettle();
-    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Analisa')), findsOneWidget);
-    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Sales')), findsOneWidget);
+  testWidgets(
+    'owner melihat menu analisa; sales hanya Customer, Pesanan, dan Peta',
+    (t) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai owner'));
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Analisa'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Sales'),
+        ),
+        findsOneWidget,
+      );
 
-    // keluar lalu masuk sebagai sales
-    await t.tap(find.byTooltip('Akun'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Keluar'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Masuk sebagai sales'));
-    await t.pumpAndSettle();
-    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Customer')), findsOneWidget);
-    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Analisa')), findsNothing);
-    expect(find.descendant(of: find.byType(NavigationRail), matching: find.text('Sales')), findsNothing);
-  });
+      // keluar lalu masuk sebagai sales
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Keluar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Masuk sebagai sales'));
+      await t.pumpAndSettle();
+      final rail = find.byType(NavigationRail);
+      expect(
+        find.descendant(of: rail, matching: find.text('Pesanan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: rail, matching: find.text('Beranda')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: rail, matching: find.text('Peta')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: rail, matching: find.text('Analisa')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: rail, matching: find.text('Sales')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: rail, matching: find.text('Customer')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('layar sempit memakai bottom navigation', (t) async {
     await _app(t, size: const Size(400, 800));
@@ -55,11 +97,18 @@ void main() {
     expect(find.byType(NavigationRail), findsNothing);
   });
 
-  testWidgets('dashboard analisa menampilkan prioritas dan tabel kecamatan', (t) async {
+  testWidgets('dashboard analisa menampilkan prioritas dan tabel kecamatan', (
+    t,
+  ) async {
     await _app(t);
     await t.tap(find.text('Masuk sebagai owner'));
     await t.pumpAndSettle();
-    await t.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Analisa')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Analisa'),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.text('Prioritas ekspansi'), findsOneWidget);
     expect(find.text('Omzet per kecamatan'), findsOneWidget);
@@ -69,14 +118,151 @@ void main() {
     await _app(t);
     await t.tap(find.text('Masuk sebagai admin'));
     await t.pumpAndSettle();
-    await t.tap(find.descendant(of: find.byType(NavigationRail), matching: find.text('Customer')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Customer'),
+      ),
+    );
     await t.pumpAndSettle();
     expect(find.textContaining('[DUMMY]'), findsWidgets);
-    await t.tap(find.text('Customer').last); // FAB "+ Customer"
+    await t.tap(find.byTooltip('Tambah customer'));
     await t.pumpAndSettle();
     expect(find.text('Customer baru'), findsOneWidget);
     await t.tap(find.text('Simpan'));
     await t.pumpAndSettle();
     expect(find.text('Nama wajib diisi'), findsOneWidget);
+  });
+
+  testWidgets('sales mendarat di daftar customer miliknya', (t) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai sales'));
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('Customer')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('[DUMMY]'), findsWidgets);
+    expect(find.byTooltip('Buat pesanan'), findsWidgets);
+    expect(find.text('Analisa'), findsNothing);
+  });
+
+  testWidgets('sales buat pesanan, admin menyetujui', (t) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai sales'));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byTooltip('Buat pesanan').first);
+    await t.pumpAndSettle();
+    expect(find.text('Pesanan baru'), findsOneWidget);
+
+    await t.tap(find.text('Ajukan'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Pilih produk'),
+      findsOneWidget,
+    ); // belum ada produk dipilih
+
+    await t.tap(find.text('Produk').last);
+    await t.pumpAndSettle();
+    await t.tap(find.text('C-Truss (batang)').last);
+    await t.pumpAndSettle();
+    await t.enterText(
+      find.widgetWithText(TextFormField, 'Jumlah (batang)'),
+      '10',
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Rp 850.000'), findsWidgets); // 10 x 85.000
+
+    await t.tap(find.text('Ajukan'));
+    await t.pumpAndSettle();
+    expect(find.text('Pesanan diajukan.'), findsOneWidget);
+
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Pesanan'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Diajukan'), findsWidgets);
+    expect(find.text('Rp 850.000'), findsOneWidget);
+
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keluar'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Masuk sebagai admin'));
+    await t.pumpAndSettle();
+
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Pesanan'),
+      ),
+    );
+    await t.pumpAndSettle();
+    expect(find.text('Rp 850.000'), findsOneWidget);
+    await t.tap(find.text('Rp 850.000'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Setujui'));
+    await t.pumpAndSettle();
+    expect(find.text('Setujui pesanan?'), findsOneWidget);
+    await t.tap(find.text('Setujui').last);
+    await t.pumpAndSettle();
+    expect(find.text('Pesanan disetujui.'), findsOneWidget);
+    expect(find.text('Setujui'), findsNothing); // terkunci setelah disetujui
+    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+  });
+
+  testWidgets('ponsel 360: semua halaman admin tampil tanpa overflow', (
+    t,
+  ) async {
+    await _app(t, size: const Size(360, 740));
+    await t.tap(find.text('Masuk sebagai owner'));
+    await t.pumpAndSettle();
+    for (final menu in ['Peta', 'Customer', 'Pesanan', 'Analisa', 'Sales']) {
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(menu),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text(menu)),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets(
+    'ponsel 360: sales melihat bottom nav dan filter membuka lembar pilihan',
+    (t) async {
+      await _app(t, size: const Size(360, 740));
+      await t.tap(find.text('Masuk sebagai sales'));
+      await t.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsOneWidget);
+      await t.tap(find.text('Filter'));
+      await t.pumpAndSettle();
+      expect(find.text('Kategori'), findsOneWidget);
+      await t.tap(find.text('Distributor'));
+      await t.pumpAndSettle();
+      expect(find.text('Filter (1)'), findsOneWidget);
+      await t.tap(find.text('Reset'));
+      await t.pumpAndSettle();
+      expect(find.text('Filter (1)'), findsNothing);
+    },
+  );
+
+  test('linkWhatsapp mengubah nomor lokal ke format internasional', () {
+    expect(
+      linkWhatsapp('0812-3456-789').toString(),
+      'https://wa.me/628123456789',
+    );
+    expect(
+      linkWhatsapp('+62 812 3456 789').toString(),
+      'https://wa.me/628123456789',
+    );
   });
 }

@@ -1,0 +1,125 @@
+# Progress Proyek: Utomo Mobile
+
+Diperbarui: 2026-12-04 (malam). Branch: `main`.
+
+Aplikasi **Sales Distribution Intelligence** untuk **Juragan Atap – Utomodeck** (distribusi atap:
+C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
+
+## 1. Keputusan yang sudah disepakati
+
+| Topik | Keputusan |
+|---|---|
+| Framework | Flutter (Android, iOS, web dari satu codebase) |
+| Backend | Supabase (Postgres + PostGIS, Auth, RLS) |
+| Hosting web | Cloudflare (service `utomo-mobile`, upload langsung dari build) |
+| Model deployment | 1 perusahaan = 1 project Supabase |
+| Multi-cabang | Data dibatasi per cabang lewat RLS |
+| Uji coba | Cabang Purbalingga (18 kecamatan) |
+| Login | Username atau email + password (owner uji: username `sudo`) |
+| Navigasi sales | Customer (miliknya), Pesanan, Peta; tanpa halaman Beranda dan tab |
+| Tampilan | Minimalis: satu warna merek (merah logo), titik berwarna + teks gelap untuk status, kartu datar, filter satu baris |
+| Pesanan | Berisi daftar produk. Alur draft → diajukan → disetujui/ditolak. Admin cabang yang menyetujui |
+| Offline | Diinginkan, belum dibangun |
+| SAP | Ditunda |
+
+## 2. Yang sudah ada
+
+### Database (`supabase/migrations`, semua sudah dijalankan di Supabase uji coba)
+1. `01_schema`: cabang, wilayah, profiles, customers (PostGIS), potensi, penjualan, kunjungan.
+2. `02_rls`: role owner / manajemen / admin / sales dan pembatasan per cabang.
+3. `03_analisa`: fungsi analisa wilayah, monitoring sales, customer perlu kunjungan.
+4. `04_customers_lengkap`: view customer untuk app.
+5. `05_grants`: hak dasar role `authenticated` (tanpa ini login gagal error 42501).
+6. `06_username`: kolom `username` dan fungsi `email_dari_username`.
+7. `07_pesanan`: tabel produk, pesanan, pesanan_item; trigger total otomatis, aturan transisi status, catat ke `penjualan` saat disetujui; RLS; seed 5 produk (harga tiruan).
+8. `08_simpan_pesanan`: fungsi `simpan_pesanan`, menyimpan pesanan beserta itemnya dalam satu transaksi.
+
+`seed.sql`: 400 customer dummy Purbalingga (`is_dummy = true`) dan omzet 6 bulan.
+
+### Aplikasi Flutter (`app/`)
+- Login dengan username atau email.
+- **Sales**: menu Customer, Pesanan, dan Peta. Customer yang dimuat hanya milik sales itu.
+- **Pesanan**: buat dari baris customer atau tombol Pesanan baru; pilih produk, jumlah, harga; total otomatis; simpan draft atau ajukan; ubah selama draft/diajukan; hapus draft.
+- **Admin/owner**: menu Pesanan (awal: yang diajukan), setujui atau tolak dengan konfirmasi. Pesanan disetujui terkunci.
+- Peta, Customer, Analisa, Sales untuk role lain. Halaman dibangun hanya saat dibuka (sebelumnya semua dibangun sekaligus saat login).
+- Izin lokasi dan internet untuk Android/iOS sudah ditambahkan.
+
+### Online
+- Web: https://utomo-mobile.farisofficial22.workers.dev/ (akun Cloudflare Farisofficial22). Versi online sudah memuat fitur pesanan (dicek: `main.dart.js` 3.833.786 byte berisi `simpan_pesanan` dan "Customer saya"). Alur login dan pesanan di versi online belum dicoba.
+
+## 3. Hasil pengujian
+
+| Pengujian | Hasil |
+|---|---|
+| `flutter analyze` | Bersih |
+| `flutter test` | 23 tes lulus, termasuk alur sales buat pesanan lalu admin menyetujui |
+| SQL pesanan (`supabase/tests/20_pesanan.sql`) | Lulus di Supabase uji coba, dalam transaksi yang di-rollback |
+| Uji `simpan_pesanan` (buat, ubah, item kosong, sales lain) | Lulus di Supabase uji coba, di-rollback; data uji tidak tersisa |
+| Login nyata ke Supabase dengan username | Berhasil (dicoba pemilik proyek) |
+
+## 4. Yang belum terbukti atau belum ada
+
+- **Performa belum diukur.** Penyebab berat di bagian 5 berasal dari membaca kode. Belum ada angka sebelum/sesudah.
+- Fitur pesanan belum dicoba dengan akun sales dan admin sungguhan. Akun itu harus dibuat pemilik proyek di Authentication (password tidak dibuat Claude).
+- Skrip `supabase/tests/run_local.sh` belum dijalankan ulang (tidak ada `psql` di mesin pengembangan ini). Stub `auth.users` sudah ditambah kolom `email`.
+- Belum dicoba di Android/iOS, hanya web dan tes.
+- Belum dibangun: peta choropleth (butuh GeoJSON kecamatan), mode offline, kelola cabang dan user, import Excel, notifikasi, ekspor, SAP.
+
+## 5. Catatan teknis dan risiko
+
+- Penyebab berat yang ditemukan: semua halaman dibangun sekaligus (diperbaiki), semua customer cabang dimuat untuk sales (diperbaiki), mesin render CanvasKit sekitar 7 MB dari CDN Google (belum diubah), `main.dart.js` 3,66 MB sebelum fitur pesanan dan 3,83 MB sesudahnya.
+- Pemisahan bundel dengan `deferred` pernah dicoba lalu dicabut: di mesin tes `loadLibrary` yang dipanggil ulang tidak selesai sehingga tes tidak andal, dan manfaatnya belum terukur. Bisa dicoba lagi bila ukuran bundel terbukti masalah.
+- `email_dari_username` bisa dipanggil sebelum login, jadi siapa pun yang tahu sebuah username bisa mengetahui emailnya. Cukup untuk uji coba; untuk produksi ganti dengan email sintetis per username.
+- Pesanan disetujui menambah omzet bulan itu di `penjualan`. Data omzet dummy dari seed tetap ada dan ikut terhitung.
+- File `secreat` di folder proyek berisi teks mirip password. Sudah masuk `.gitignore` dan tidak pernah di-push, tapi sebaiknya dipindah keluar dari folder proyek.
+- Tile OpenStreetMap publik hanya untuk uji coba. Produksi butuh penyedia tile sesuai kebijakan.
+
+## 6. Cara menjalankan
+
+```bash
+cd app
+flutter pub get
+flutter run -d chrome          # mode demo
+flutter test && flutter analyze
+```
+
+Mode nyata: tambahkan `--dart-define=SUPABASE_URL=...` dan `--dart-define=SUPABASE_ANON_KEY=<publishable key>`.
+Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web/canvaskit` tidak perlu diunggah ke Cloudflare (aplikasi memuatnya dari CDN Google); zip upload dibuat tanpa folder itu supaya muat di alat upload.
+
+## 7. Langkah berikutnya
+
+1. Uji pesanan di versi online dengan akun sales dan admin.
+2. Pemilik proyek membuat user sales dan admin uji; Claude membuat baris `profiles` dan username-nya.
+3. Ukur performa nyata (waktu muat, ukuran unduhan) sebelum dan sesudah.
+4. Layar kelola cabang dan user, import Excel.
+5. Offline dan sinkronisasi.
+
+## 8. Pertanyaan terbuka
+
+- Daftar produk dan harga asli dari klien (seed sekarang harga tiruan).
+- Bobot skor prioritas dan ambang penetrasi, sesuai klien atau tidak.
+- Format data potensi per kecamatan dari klien.
+- Cabang apa saja setelah Purbalingga, dan berapa user.
+- Kapan integrasi SAP dibutuhkan.
+
+---
+
+## Catatan update
+
+### 2026-12-04: pesanan sales, halaman awal sales, perbaikan login
+- Perbaiki login: tambah migrasi 5 (hak dasar `authenticated`), karena Supabase baru tidak memberinya otomatis.
+- Login memakai username (migrasi 6). Owner uji memakai username `sudo`.
+- Tambah izin lokasi dan internet Android/iOS.
+- Tambah fitur pesanan (migrasi 7 dan 8) dan halaman awal sales (Beranda).
+- Kurangi beban awal: halaman dibangun saat dibuka, sales hanya memuat customer miliknya.
+- Tes: 23 tes Flutter lulus, SQL pesanan lulus di Supabase uji coba.
+- Build web baru sudah di-deploy ke Cloudflare dan dicek isinya.
+- Belum selesai: uji dengan akun sales dan admin sungguhan, pengukuran performa, commit perubahan ini.
+
+### 2026-12-04 (malam): audit tampilan antislop dan logo
+- Audit tampilan (mode after) menghasilkan 26 temuan; semuanya dikerjakan. Daftar dan status per nomor: `anti-slop/audit-001-2026-12-04.md` dan `anti-slop/audit-001-tindak-lanjut-2026-12-04.md`.
+- Logo Utomodeck dari pemilik dipakai di login, ikon Android/iOS/web, favicon, manifest, dan splash. Tema mengikuti merah logo.
+- Navigasi sales jadi Customer, Pesanan, Peta. Filter jadi lembar bawah. Analisa tanpa grafik dan tabel (paket `fl_chart` dibuang). Tambah `url_launcher` (WhatsApp).
+- `main.dart.js` 3.833.786 -> 3.585.078 byte (gzip 1.117.274 -> 1.038.505). Waktu muat belum diukur.
+- Tes: `flutter analyze` bersih, 26 tes lulus. Dicek di Chrome (mode demo): login dan daftar customer sales.
+- Belum: deploy build baru ke Cloudflare, commit, uji tampilan di Android/iOS, font lokal (butuh berkas font), berkas logo vektor dari klien.

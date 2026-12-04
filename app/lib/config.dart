@@ -6,8 +6,15 @@
 class AppConfig {
   static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
   static const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
-  static const namaPerusahaan =
-      String.fromEnvironment('COMPANY_NAME', defaultValue: 'Juragan Atap – Utomodeck');
+  static const namaPerusahaan = String.fromEnvironment(
+    'COMPANY_NAME',
+    defaultValue: 'Juragan Atap – Utomodeck',
+  );
 
-  static bool get useSupabase => supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
+  /// Selama uji coba, angka ringkasan masih memuat data dummy. Matikan saat data nyata:
+  /// --dart-define=DATA_UJI=false
+  static const dataUji = bool.fromEnvironment('DATA_UJI', defaultValue: true);
+
+  static bool get useSupabase =>
+      supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty;
 }
