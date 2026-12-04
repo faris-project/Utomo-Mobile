@@ -26,25 +26,23 @@ Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
 
-  testWidgets('mulai di halaman login (mode demo)', (t) async {
+  testWidgets('mode demo: login lewat tombol peran, tanpa form password', (
+    t,
+  ) async {
     await _app(t);
-    expect(find.text('Masuk'), findsOneWidget);
-    expect(find.textContaining('MODE DEMO'), findsOneWidget);
-  });
-
-  testWidgets('validasi form login', (t) async {
-    await _app(t);
-    await t.tap(find.text('Masuk'));
-    await t.pumpAndSettle();
-    expect(find.text('Username atau email wajib diisi'), findsOneWidget);
-    expect(find.text('Password wajib diisi'), findsOneWidget);
+    for (final r in ['Owner', 'Branch Manager (BM)', 'Supervisor', 'Sales']) {
+      expect(find.text('Masuk sebagai $r'), findsOneWidget);
+    }
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Password'), findsNothing);
+    expect(find.textContaining('Mode uji coba'), findsOneWidget);
   });
 
   testWidgets(
     'BM melihat menu analisa; sales hanya Customer, Pesanan, dan Peta',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai owner'));
+      await t.tap(find.text('Masuk sebagai Owner'));
       await t.pumpAndSettle();
       expect(
         find.descendant(
@@ -66,7 +64,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.text('Keluar'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Masuk sebagai sales'));
+      await t.tap(find.text('Masuk sebagai Sales'));
       await t.pumpAndSettle();
       final rail = find.byType(NavigationRail);
       expect(
@@ -98,7 +96,7 @@ void main() {
 
   testWidgets('layar sempit memakai bottom navigation', (t) async {
     await _app(t, size: const Size(400, 800));
-    await t.tap(find.text('Masuk sebagai bm'));
+    await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
     await t.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
@@ -108,7 +106,7 @@ void main() {
     t,
   ) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai owner'));
+    await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
     await t.tap(
       find.descendant(
@@ -123,7 +121,7 @@ void main() {
 
   testWidgets('daftar customer + form validasi nama wajib', (t) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai supervisor'));
+    await t.tap(find.text('Masuk sebagai Supervisor'));
     await t.pumpAndSettle();
     await t.tap(
       find.descendant(
@@ -145,7 +143,7 @@ void main() {
     'sales mendarat di Beranda, daftar customer miliknya di tab Customer',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai sales'));
+      await t.tap(find.text('Masuk sebagai Sales'));
       await t.pumpAndSettle();
       expect(
         find.descendant(
@@ -173,7 +171,7 @@ void main() {
 
   testWidgets('sales buat pesanan, admin menyetujui', (t) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai sales'));
+    await t.tap(find.text('Masuk sebagai Sales'));
     await t.pumpAndSettle();
     await t.tap(
       find.descendant(
@@ -223,7 +221,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Masuk sebagai supervisor'));
+    await t.tap(find.text('Masuk sebagai Supervisor'));
     await t.pumpAndSettle();
 
     await t.tap(
@@ -250,7 +248,7 @@ void main() {
     t,
   ) async {
     await _app(t, size: const Size(360, 740));
-    await t.tap(find.text('Masuk sebagai owner'));
+    await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
     for (final menu in ['Beranda', 'Peta', 'Customer', 'Pesanan', 'Analisa']) {
       await t.tap(
@@ -271,7 +269,7 @@ void main() {
     'ponsel 360: sales melihat bottom nav dan filter membuka lembar pilihan',
     (t) async {
       await _app(t, size: const Size(360, 740));
-      await t.tap(find.text('Masuk sebagai sales'));
+      await t.tap(find.text('Masuk sebagai Sales'));
       await t.pumpAndSettle();
       expect(find.byType(NavigationBar), findsOneWidget);
       await t.tap(
@@ -315,7 +313,7 @@ void main() {
     'detail customer menampilkan customer lain di kecamatan yang sama',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai supervisor'));
+      await t.tap(find.text('Masuk sebagai Supervisor'));
       await t.pumpAndSettle();
       await t.tap(
         find.descendant(
@@ -335,7 +333,7 @@ void main() {
     'Beranda admin: angka bisa diketuk ke daftar dan halaman analisa',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai supervisor'));
+      await t.tap(find.text('Masuk sebagai Supervisor'));
       await t.pumpAndSettle();
       expect(find.text('Kinerja cabang'), findsOneWidget);
       await t.scrollUntilVisible(
@@ -374,7 +372,7 @@ void main() {
     t,
   ) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai owner'));
+    await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
     await t.tap(
       find.descendant(
@@ -418,7 +416,7 @@ void main() {
 
   testWidgets('Pengaturan produk hanya untuk owner dan BM', (t) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai bm'));
+    await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Akun'));
     await t.pumpAndSettle();
@@ -442,7 +440,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Masuk sebagai supervisor'));
+    await t.tap(find.text('Masuk sebagai Supervisor'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Akun'));
     await t.pumpAndSettle();

@@ -2,7 +2,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
+import '../models/models.dart';
 import '../providers.dart';
+
+/// Kata kunci email demo yang dikenali DemoRepository.login untuk tiap peran.
+const _akunDemo = {
+  UserRole.owner: 'owner',
+  UserRole.branchManager: 'bm',
+  UserRole.supervisor: 'supervisor',
+  UserRole.sales: 'sales',
+};
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -58,76 +67,68 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
-                  const SizedBox(height: 28),
-                  TextFormField(
-                    controller: _email,
-                    autocorrect: false,
-                    decoration: const InputDecoration(
-                      labelText: 'Username atau email',
-                    ),
-                    validator: (v) => (v == null || v.trim().isEmpty)
-                        ? 'Username atau email wajib diisi'
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password'),
-                    validator: (v) => (v == null || v.isEmpty)
-                        ? 'Password wajib diisi'
-                        : null,
-                    onFieldSubmitted: (_) => _submit(),
-                  ),
-                  if (error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      error,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
+                  if (AppConfig.useSupabase) ...[
+                    const SizedBox(height: 28),
+                    TextFormField(
+                      controller: _email,
+                      autocorrect: false,
+                      decoration: const InputDecoration(
+                        labelText: 'Username atau email',
                       ),
+                      validator: (v) => (v == null || v.trim().isEmpty)
+                          ? 'Username atau email wajib diisi'
+                          : null,
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _password,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Password'),
+                      validator: (v) => (v == null || v.isEmpty)
+                          ? 'Password wajib diisi'
+                          : null,
+                      onFieldSubmitted: (_) => _submit(),
+                    ),
+                    if (error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        error,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 20),
+                    FilledButton(
+                      onPressed: loading ? null : _submit,
+                      child: loading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Masuk'),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: loading ? null : _submit,
-                    child: loading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Masuk'),
-                  ),
                   if (!AppConfig.useSupabase) ...[
                     const SizedBox(height: 28),
-                    const Divider(),
                     Text(
-                      'MODE DEMO: data tiruan, tidak terhubung ke server',
+                      'Mode uji coba: pilih peran untuk masuk. Data tiruan, tidak terhubung ke server.',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.labelSmall,
+                      style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 8,
-                      children: [
-                        for (final r in const [
-                          'owner',
-                          'bm',
-                          'supervisor',
-                          'sales',
-                        ])
-                          ActionChip(
-                            label: Text('Masuk sebagai $r'),
-                            onPressed: loading
-                                ? null
-                                : () => ref
-                                      .read(sessionProvider.notifier)
-                                      .login('$r@demo', 'demo'),
-                          ),
-                      ],
-                    ),
+                    const SizedBox(height: 12),
+                    for (final r in UserRole.values) ...[
+                      OutlinedButton(
+                        onPressed: loading
+                            ? null
+                            : () => ref
+                                  .read(sessionProvider.notifier)
+                                  .login('${_akunDemo[r]}@demo', 'demo'),
+                        child: Text('Masuk sebagai ${r.label}'),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   ],
                 ],
               ),

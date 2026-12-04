@@ -159,3 +159,8 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Remote sudah berisi skema 001–008 tanpa riwayat; riwayat dicatat dengan `migration repair`, lalu 009 dan 010 didorong dengan `db push` (dijalankan pengguna).
 - Terverifikasi baca-saja: enum `owner, manajemen, branch_manager, supervisor, sales`; kebijakan `profiles_bm_write` dan `profiles_supervisor_write` ada, `profiles_admin_write` hilang; 400 customer dan 1 owner utuh.
 - Belum diuji: perilaku RLS per peran (tes SQL belum dijalankan), akun BM/supervisor/sales sungguhan belum ada.
+
+## 2026-12-04 — Login uji coba lewat tombol peran
+- Mode demo (tanpa `SUPABASE_URL`/`SUPABASE_ANON_KEY`): form username/password disembunyikan; layar login hanya menampilkan empat tombol "Masuk sebagai Owner / Branch Manager (BM) / Supervisor / Sales". Form password tetap muncul bila build memakai Supabase.
+- Tes "validasi form login" dihapus (form tidak ada di mode demo, dan `AppConfig` konstanta saat kompilasi). 33 tes lulus.
+- Akun trial Supabase (`akun-trial.txt`, tidak di git) tetap ada untuk menguji RLS sungguhan.
