@@ -154,3 +154,8 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - App: layar "Pengaturan produk" (menu akun, owner dan BM), `Repository.simpanProduk`, `UserRole.bisaAtur`.
 - Belum: stock (tabel belum ada), pengaturan wilayah/potensi untuk BM (tetap owner), layar kelola user.
 - **SQL belum dijalankan** (tidak ada psql di mesin ini); tes SQL diperbarui. 34 tes Flutter lulus. Belum commit.
+
+## 2026-12-04 — Migrasi 001–010 diterapkan ke Supabase (utomo-mobile)
+- Remote sudah berisi skema 001–008 tanpa riwayat; riwayat dicatat dengan `migration repair`, lalu 009 dan 010 didorong dengan `db push` (dijalankan pengguna).
+- Terverifikasi baca-saja: enum `owner, manajemen, branch_manager, supervisor, sales`; kebijakan `profiles_bm_write` dan `profiles_supervisor_write` ada, `profiles_admin_write` hilang; 400 customer dan 1 owner utuh.
+- Belum diuji: perilaku RLS per peran (tes SQL belum dijalankan), akun BM/supervisor/sales sungguhan belum ada.
