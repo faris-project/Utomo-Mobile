@@ -255,3 +255,6 @@ Belum dikerjakan, urut yang disarankan:
 - Keputusan: stok boleh negatif saat tujuan ditutup Terkirim (barang sudah di customer); selisih terlihat di hitung stok.
 - App: tombol "Ganti kurir" (hanya saat Disiapkan) dan "Batalkan pengiriman" di detail pengiriman untuk peran pengatur pengiriman; demo ikut aturan stok, ganti kurir, batal (tambah kurir demo "Kurir 2"). 59 tes lulus. Belum ada tes widget untuk dua tombol itu dan belum dilihat di Chrome.
 - Belum ada: pembatalan pesanan yang sudah disetujui (perlu menarik omzet). Belum di-commit dan belum di-deploy web.
+
+- Deploy Cloudflare (2026-12-04, mode demo): versi `7e894587-e7b8-409f-959b-47ea5f4ba411`, asal commit `e7ec5c3`; sebelumnya live `715d4d77` (tercatat). `main.dart.js` live identik dengan build.
+- Dicek di Chrome (demo): QR + kode PSN di detail pesanan; supervisor melihat Ganti kurir/Batalkan, kurir tidak; Ganti kurir berfungsi dan bisa dikembalikan; kurir ketik kode huruf kecil diterima, berangkat; pengiriman kedua ditolak "Stok C-Truss kurang: butuh 60, tersedia 40". Dialog Batalkan belum dicoba di Chrome (hanya tes logika).
