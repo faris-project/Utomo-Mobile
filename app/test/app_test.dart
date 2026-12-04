@@ -24,7 +24,7 @@ void main() {
     await _app(t);
     await t.tap(find.text('Masuk'));
     await t.pumpAndSettle();
-    expect(find.text('Email wajib diisi'), findsOneWidget);
+    expect(find.text('Username atau email wajib diisi'), findsOneWidget);
     expect(find.text('Password wajib diisi'), findsOneWidget);
   });
 

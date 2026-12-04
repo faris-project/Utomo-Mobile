@@ -36,7 +36,15 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<Profile> login(String email, String password) async {
-    final res = await _db.auth.signInWithPassword(email: email.trim(), password: password);
+    // Kolom login menerima username atau email.
+    var identitas = email.trim();
+    if (!identitas.contains('@')) {
+      final hasil = await _db.rpc('email_dari_username', params: {'p_username': identitas});
+      // Pesan sama dengan password salah agar username yang tidak ada tidak terbuka.
+      if (hasil == null) throw Exception('Invalid login credentials');
+      identitas = hasil as String;
+    }
+    final res = await _db.auth.signInWithPassword(email: identitas, password: password);
     final p = await _loadProfile(res.user!.id);
     if (p == null) {
       await _db.auth.signOut();

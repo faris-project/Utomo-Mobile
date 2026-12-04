@@ -56,9 +56,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   const SizedBox(height: 28),
                   TextFormField(
                     controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Email wajib diisi' : null,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                        labelText: 'Username atau email', border: OutlineInputBorder()),
+                    validator: (v) =>
+                        (v == null || v.trim().isEmpty) ? 'Username atau email wajib diisi' : null,
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -110,7 +112,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   String _pesan(Object e) {
     final s = e.toString();
-    if (s.contains('Invalid login')) return 'Email atau password salah.';
+    if (s.contains('Invalid login')) return 'Username/email atau password salah.';
     return s.replaceFirst('Exception: ', '');
   }
 }
