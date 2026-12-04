@@ -1,6 +1,6 @@
 # Progress Proyek: Utomo Mobile
 
-Diperbarui: 2026-12-04 (malam). Branch: `main`.
+Diperbarui: 2026-12-04 (setelah clone; ringkasan di atas disesuaikan dengan catatan update di bawah). Branch: `main`.
 
 Aplikasi **Sales Distribution Intelligence** untuk **Juragan Atap – Utomodeck** (distribusi atap:
 C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
@@ -15,8 +15,10 @@ C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
 | Model deployment | 1 perusahaan = 1 project Supabase |
 | Multi-cabang | Data dibatasi per cabang lewat RLS |
 | Uji coba | Cabang Purbalingga (18 kecamatan) |
-| Login | Username atau email + password (owner uji: username `sudo`) |
-| Navigasi sales | Customer (miliknya), Pesanan, Peta; tanpa halaman Beranda dan tab |
+| Login | Username atau email + password (owner uji: username `sudo`). Mode demo: tombol per peran |
+| Peran | Owner > Branch Manager > Supervisor > Sales |
+| Harga | Batas bawah per produk (Owner), harga per cabang (BM), kampanye boleh di bawah batas |
+| Navigasi | Beranda, Customer, Pesanan, Analisa (tab Sales di dalamnya); peta dihapus |
 | Tampilan | Minimalis: satu warna merek (merah logo), titik berwarna + teks gelap untuk status, kartu datar, filter satu baris |
 | Pesanan | Berisi daftar produk. Alur draft → diajukan → disetujui/ditolak. Admin cabang yang menyetujui |
 | Offline | Diinginkan, belum dibangun |
@@ -33,6 +35,10 @@ C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
 6. `06_username`: kolom `username` dan fungsi `email_dari_username`.
 7. `07_pesanan`: tabel produk, pesanan, pesanan_item; trigger total otomatis, aturan transisi status, catat ke `penjualan` saat disetujui; RLS; seed 5 produk (harga tiruan).
 8. `08_simpan_pesanan`: fungsi `simpan_pesanan`, menyimpan pesanan beserta itemnya dalam satu transaksi.
+9. `09_role_enum` dan 10. `10_role_hirarki`: peran `branch_manager` dan `supervisor` (ganti nama `admin`).
+11. `11_harga_cabang`: `produk.harga_minimum`, tabel `harga_cabang` dan `kampanye`, trigger cek harga pesanan.
+
+Migrasi 001-011 sudah diterapkan ke Supabase uji coba.
 
 `seed.sql`: 400 customer dummy Purbalingga (`is_dummy = true`) dan omzet 6 bulan.
 
@@ -41,7 +47,7 @@ C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
 - **Sales**: menu Customer, Pesanan, dan Peta. Customer yang dimuat hanya milik sales itu.
 - **Pesanan**: buat dari baris customer atau tombol Pesanan baru; pilih produk, jumlah, harga; total otomatis; simpan draft atau ajukan; ubah selama draft/diajukan; hapus draft.
 - **Admin/owner**: menu Pesanan (awal: yang diajukan), setujui atau tolak dengan konfirmasi. Pesanan disetujui terkunci.
-- Peta, Customer, Analisa, Sales untuk role lain. Halaman dibangun hanya saat dibuka (sebelumnya semua dibangun sekaligus saat login).
+- Beranda dashboard, Customer, Analisa (termasuk tab Sales) untuk peran analisa. Peta sudah dihapus. Halaman dibangun hanya saat dibuka (sebelumnya semua dibangun sekaligus saat login).
 - Izin lokasi dan internet untuk Android/iOS sudah ditambahkan.
 
 ### Online
@@ -52,7 +58,7 @@ C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
 | Pengujian | Hasil |
 |---|---|
 | `flutter analyze` | Bersih |
-| `flutter test` | 23 tes lulus, termasuk alur sales buat pesanan lalu admin menyetujui |
+| `flutter test` | 34 tes lulus (dijalankan ulang 2026-12-04 setelah clone), termasuk alur sales buat pesanan lalu admin menyetujui |
 | SQL pesanan (`supabase/tests/20_pesanan.sql`) | Lulus di Supabase uji coba, dalam transaksi yang di-rollback |
 | Uji `simpan_pesanan` (buat, ubah, item kosong, sales lain) | Lulus di Supabase uji coba, di-rollback; data uji tidak tersisa |
 | Login nyata ke Supabase dengan username | Berhasil (dicoba pemilik proyek) |
@@ -63,7 +69,7 @@ C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
 - Fitur pesanan belum dicoba dengan akun sales dan admin sungguhan. Akun itu harus dibuat pemilik proyek di Authentication (password tidak dibuat Claude).
 - Skrip `supabase/tests/run_local.sh` belum dijalankan ulang (tidak ada `psql` di mesin pengembangan ini). Stub `auth.users` sudah ditambah kolom `email`.
 - Belum dicoba di Android/iOS, hanya web dan tes.
-- Belum dibangun: peta choropleth (butuh GeoJSON kecamatan), mode offline, kelola cabang dan user, import Excel, notifikasi, ekspor, SAP.
+- Belum dibangun: mode offline, stok, peran Miles (pengiriman), kelola cabang dan user, import Excel, notifikasi, ekspor, SAP.
 
 ## 5. Catatan teknis dan risiko
 
@@ -72,7 +78,6 @@ C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
 - `email_dari_username` bisa dipanggil sebelum login, jadi siapa pun yang tahu sebuah username bisa mengetahui emailnya. Cukup untuk uji coba; untuk produksi ganti dengan email sintetis per username.
 - Pesanan disetujui menambah omzet bulan itu di `penjualan`. Data omzet dummy dari seed tetap ada dan ikut terhitung.
 - File `secreat` di folder proyek berisi teks mirip password. Sudah masuk `.gitignore` dan tidak pernah di-push, tapi sebaiknya dipindah keluar dari folder proyek.
-- Tile OpenStreetMap publik hanya untuk uji coba. Produksi butuh penyedia tile sesuai kebijakan.
 
 ## 6. Cara menjalankan
 
@@ -83,13 +88,13 @@ flutter run -d chrome          # mode demo
 flutter test && flutter analyze
 ```
 
-Mode nyata: tambahkan `--dart-define=SUPABASE_URL=...` dan `--dart-define=SUPABASE_ANON_KEY=<publishable key>`.
+Peta dan `flutter_map` sudah dihapus. Mode nyata: tambahkan `--dart-define=SUPABASE_URL=...` dan `--dart-define=SUPABASE_ANON_KEY=<publishable key>`.
 Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web/canvaskit` tidak perlu diunggah ke Cloudflare (aplikasi memuatnya dari CDN Google); zip upload dibuat tanpa folder itu supaya muat di alat upload.
 
 ## 7. Langkah berikutnya
 
-1. Uji pesanan di versi online dengan akun sales dan admin.
-2. Pemilik proyek membuat user sales dan admin uji; Claude membuat baris `profiles` dan username-nya.
+1. Uji pesanan dan RLS per peran dengan login sungguhan (BM, supervisor, sales). Versi online masih mode demo.
+2. Pemilik proyek membuat user uji; Claude membuat baris `profiles` dan username-nya.
 3. Ukur performa nyata (waktu muat, ukuran unduhan) sebelum dan sesudah.
 4. Layar kelola cabang dan user, import Excel.
 5. Offline dan sinkronisasi.
