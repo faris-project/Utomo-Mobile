@@ -698,7 +698,9 @@ class DemoRepository implements Repository {
   @override
   Future<List<StokItem>> stok(String cabangId) async {
     double dipesan(String produkId) => _pesanan
-        .where((o) => o.status == PesananStatus.disetujui)
+        .where(
+          (o) => o.status == PesananStatus.disetujui && !_dimuat.contains(o.id),
+        )
         .expand((o) => o.items)
         .where((i) => i.produkId == produkId)
         .fold<double>(0, (a, i) => a + i.qty);
@@ -749,6 +751,14 @@ class DemoRepository implements Repository {
       id: 'u-supervisor',
       nama: 'Supervisor',
       role: UserRole.supervisor,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      aktif: true,
+    ),
+    const Pengguna(
+      id: 'u-miles',
+      nama: 'Kurir',
+      role: UserRole.miles,
       cabangId: cabangId,
       cabangNama: 'Purbalingga',
       aktif: true,
@@ -819,6 +829,132 @@ class DemoRepository implements Repository {
     } else {
       _kampanye.add(baru);
     }
+  }
+
+  // Pengiriman demo. Stok keluar dicatat saat stop terkirim, sama seperti database.
+  final _pengiriman = <Pengiriman>[];
+  final _dimuat = <String>{};
+
+  @override
+  Future<List<Pengiriman>> pengiriman() async {
+    final p = _session;
+    return p?.role == UserRole.miles
+        ? _pengiriman.where((x) => x.kurirId == p!.id).toList()
+        : List.of(_pengiriman);
+  }
+
+  @override
+  Future<void> buatPengiriman({
+    required String kurirId,
+    required List<String> pesananIds,
+    String? catatan,
+  }) async {
+    final kurir = _pengguna
+        .where((u) => u.id == kurirId && u.role == UserRole.miles && u.aktif)
+        .firstOrNull;
+    if (kurir == null) {
+      throw Exception('Kurir tidak ditemukan atau tidak aktif');
+    }
+    if (pesananIds.isEmpty) throw Exception('Pilih minimal satu pesanan');
+    final terpakai = {
+      for (final g in _pengiriman)
+        for (final s in g.stops)
+          if (s.status != StopStatus.gagal) s.pesananId,
+    };
+    final stops = <PengirimanStop>[];
+    for (final (i, id) in pesananIds.indexed) {
+      final o = _pesanan
+          .where((x) => x.id == id && x.status == PesananStatus.disetujui)
+          .firstOrNull;
+      if (o == null || terpakai.contains(id)) {
+        throw Exception(
+          'Hanya pesanan disetujui yang belum dikirim bisa dipilih',
+        );
+      }
+      final c = _customers.firstWhere((c) => c.id == o.customerId);
+      stops.add(
+        PengirimanStop(
+          id: 'st${_pengiriman.length + 1}-$i',
+          pesananId: id,
+          urutan: i + 1,
+          status: StopStatus.menunggu,
+          customerNama: o.customerNama,
+          alamat: c.alamat,
+          whatsapp: c.whatsapp,
+          total: o.total,
+          items: o.items,
+        ),
+      );
+    }
+    _pengiriman.insert(
+      0,
+      Pengiriman(
+        id: 'pg${_pengiriman.length + 1}',
+        kurirId: kurirId,
+        kurirNama: kurir.nama,
+        status: PengirimanStatus.disiapkan,
+        dibuat: DateTime.now(),
+        catatan: catatan,
+        stops: stops,
+      ),
+    );
+  }
+
+  int _cariPengiriman(String id) => _pengiriman.indexWhere((g) => g.id == id);
+
+  @override
+  Future<void> berangkatPengiriman(String id) async {
+    final i = _cariPengiriman(id);
+    if (i < 0) throw Exception('Pengiriman tidak ditemukan');
+    if (_pengiriman[i].status != PengirimanStatus.disiapkan) {
+      throw Exception('Pengiriman sudah berangkat');
+    }
+    _pengiriman[i] = _pengiriman[i].copyWith(
+      status: PengirimanStatus.berangkat,
+    );
+  }
+
+  @override
+  Future<void> selesaikanStop(
+    String stopId, {
+    required bool terkirim,
+    String? catatan,
+  }) async {
+    final i = _pengiriman.indexWhere((g) => g.stops.any((s) => s.id == stopId));
+    if (i < 0 || _pengiriman[i].kurirId != _session?.id) {
+      throw Exception('Tujuan ini bukan tugas Anda');
+    }
+    final g = _pengiriman[i];
+    if (g.status != PengirimanStatus.berangkat) {
+      throw Exception('Pengiriman belum berangkat');
+    }
+    final stop = g.stops.firstWhere((s) => s.id == stopId);
+    if (stop.status != StopStatus.menunggu) {
+      throw Exception('Tujuan ini sudah diselesaikan');
+    }
+    if (!terkirim && (catatan ?? '').trim().isEmpty) {
+      throw Exception('Isi alasan bila gagal dikirim');
+    }
+    if (terkirim) {
+      _dimuat.add(stop.pesananId);
+      for (final it in stop.items) {
+        _saldo[it.produkId] = (_saldo[it.produkId] ?? 0) - it.qty;
+      }
+    }
+    final stops = [
+      for (final s in g.stops)
+        s.id == stopId
+            ? s.copyWith(
+                status: terkirim ? StopStatus.terkirim : StopStatus.gagal,
+                catatan: catatan?.trim(),
+              )
+            : s,
+    ];
+    final habis = stops.every((s) => s.status != StopStatus.menunggu);
+    _pengiriman[i] = g.copyWith(
+      stops: stops,
+      status: habis ? PengirimanStatus.selesai : g.status,
+    );
   }
 
   @override

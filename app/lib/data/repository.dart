@@ -85,6 +85,25 @@ abstract class Repository {
     required String cabangId,
   });
 
+  /// Pengiriman yang boleh dilihat: kurir miliknya, gudang dan manajemen cabangnya.
+  Future<List<Pengiriman>> pengiriman();
+
+  /// Susun pengiriman dari pesanan disetujui; urutan daftar = urutan tujuan.
+  Future<void> buatPengiriman({
+    required String kurirId,
+    required List<String> pesananIds,
+    String? catatan,
+  });
+
+  Future<void> berangkatPengiriman(String id);
+
+  /// Kurir menutup satu tujuan. Terkirim mengeluarkan stok; gagal wajib beralasan.
+  Future<void> selesaikanStop(
+    String stopId, {
+    required bool terkirim,
+    String? catatan,
+  });
+
   /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
   Future<List<Pesanan>> pesanan();
   Future<void> simpanPesanan(PesananBaru p, Profile oleh);

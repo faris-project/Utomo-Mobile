@@ -459,6 +459,46 @@ class SupabaseRepository implements Repository {
       'customer:customers(nama), sales:profiles(nama), '
       'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))';
 
+  static const _kolomPengiriman =
+      'id, kurir_id, status, catatan, created_at, kurir:profiles!kurir_id(nama), '
+      'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, '
+      'pesanan(total, customer:customers(nama, alamat, whatsapp), '
+      'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))))';
+
+  @override
+  Future<List<Pengiriman>> pengiriman() async {
+    final rows = await _db
+        .from('pengiriman')
+        .select(_kolomPengiriman)
+        .order('created_at', ascending: false)
+        .limit(100);
+    return rows.map<Pengiriman>(Pengiriman.fromJson).toList();
+  }
+
+  @override
+  Future<void> buatPengiriman({
+    required String kurirId,
+    required List<String> pesananIds,
+    String? catatan,
+  }) => _db.rpc(
+    'buat_pengiriman',
+    params: {'p_kurir': kurirId, 'p_pesanan': pesananIds, 'p_catatan': catatan},
+  );
+
+  @override
+  Future<void> berangkatPengiriman(String id) =>
+      _db.rpc('berangkat_pengiriman', params: {'p_id': id});
+
+  @override
+  Future<void> selesaikanStop(
+    String stopId, {
+    required bool terkirim,
+    String? catatan,
+  }) => _db.rpc(
+    'selesaikan_stop',
+    params: {'p_stop': stopId, 'p_terkirim': terkirim, 'p_catatan': catatan},
+  );
+
   @override
   Future<List<Pesanan>> pesanan() async {
     final rows = await _db

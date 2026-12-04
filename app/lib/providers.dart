@@ -78,6 +78,26 @@ final cabangProvider = FutureProvider<List<Cabang>>(
   (ref) => ref.read(repositoryProvider).cabangAktif(),
 );
 
+final pengirimanProvider = FutureProvider<List<Pengiriman>>((ref) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).pengiriman();
+});
+
+/// Pesanan disetujui yang belum masuk pengiriman mana pun (stop gagal dihitung bebas).
+final siapKirimProvider = FutureProvider<List<Pesanan>>((ref) async {
+  final pesanan = await ref.watch(pesananProvider.future);
+  final pengiriman = await ref.watch(pengirimanProvider.future);
+  final terpakai = {
+    for (final p in pengiriman)
+      for (final s in p.stops)
+        if (s.status != StopStatus.gagal) s.pesananId,
+  };
+  return [
+    for (final o in pesanan)
+      if (o.status == PesananStatus.disetujui && !terpakai.contains(o.id)) o,
+  ];
+});
+
 final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).pesanan();

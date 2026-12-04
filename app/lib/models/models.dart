@@ -41,6 +41,16 @@ enum UserRole {
   /// Melihat riwayat absensi dan kunjungan tim di bawahnya.
   bool get lihatTim => this == supervisor || this == branchManager;
 
+  /// Melihat menu Pengiriman: kurir (tugasnya) dan semua peran gudang/manajemen.
+  bool get lihatPengiriman => this != sales;
+
+  /// Menyusun pengiriman dan memberangkatkannya. Kurir hanya menjalankan.
+  bool get bisaAturPengiriman =>
+      this == owner ||
+      this == branchManager ||
+      this == supervisor ||
+      this == inventory;
+
   /// Katalog global (SKU, harga dasar, batas bawah): hanya owner.
   bool get bisaAturSku => this == owner;
 
@@ -693,6 +703,141 @@ class Pesanan {
       for (final e in (j['items'] as List?) ?? const [])
         PesananItem.fromJson(Map<String, dynamic>.from(e as Map)),
     ],
+  );
+}
+
+enum PengirimanStatus {
+  disiapkan('disiapkan', 'Disiapkan'),
+  berangkat('berangkat', 'Dalam perjalanan'),
+  selesai('selesai', 'Selesai');
+
+  const PengirimanStatus(this.kode, this.label);
+  final String kode;
+  final String label;
+
+  static PengirimanStatus parse(String v) => PengirimanStatus.values.firstWhere(
+    (e) => e.kode == v,
+    orElse: () => disiapkan,
+  );
+}
+
+enum StopStatus {
+  menunggu('menunggu', 'Menunggu'),
+  terkirim('terkirim', 'Terkirim'),
+  gagal('gagal', 'Gagal');
+
+  const StopStatus(this.kode, this.label);
+  final String kode;
+  final String label;
+
+  static StopStatus parse(String v) =>
+      StopStatus.values.firstWhere((e) => e.kode == v, orElse: () => menunggu);
+}
+
+/// Satu tujuan dalam pengiriman: satu pesanan untuk satu customer.
+class PengirimanStop {
+  const PengirimanStop({
+    required this.id,
+    required this.pesananId,
+    required this.urutan,
+    required this.status,
+    required this.customerNama,
+    required this.total,
+    this.alamat,
+    this.whatsapp,
+    this.catatan,
+    this.items = const [],
+  });
+  final String id;
+  final String pesananId;
+  final int urutan;
+  final StopStatus status;
+  final String customerNama;
+  final String? alamat;
+  final String? whatsapp;
+  final String? catatan;
+  final double total;
+  final List<PesananItem> items;
+
+  PengirimanStop copyWith({StopStatus? status, String? catatan}) =>
+      PengirimanStop(
+        id: id,
+        pesananId: pesananId,
+        urutan: urutan,
+        status: status ?? this.status,
+        customerNama: customerNama,
+        alamat: alamat,
+        whatsapp: whatsapp,
+        catatan: catatan ?? this.catatan,
+        total: total,
+        items: items,
+      );
+
+  factory PengirimanStop.fromJson(Map<String, dynamic> j) {
+    final pesanan = (j['pesanan'] as Map?) ?? const {};
+    final customer = (pesanan['customer'] as Map?) ?? const {};
+    return PengirimanStop(
+      id: j['id'] as String,
+      pesananId: j['pesanan_id'] as String,
+      urutan: j['urutan'] as int,
+      status: StopStatus.parse(j['status'] as String),
+      catatan: j['catatan'] as String?,
+      customerNama: (customer['nama'] as String?) ?? '',
+      alamat: customer['alamat'] as String?,
+      whatsapp: customer['whatsapp'] as String?,
+      total: ((pesanan['total'] as num?) ?? 0).toDouble(),
+      items: [
+        for (final e in (pesanan['items'] as List?) ?? const [])
+          PesananItem.fromJson(Map<String, dynamic>.from(e as Map)),
+      ],
+    );
+  }
+}
+
+class Pengiriman {
+  const Pengiriman({
+    required this.id,
+    required this.kurirId,
+    required this.kurirNama,
+    required this.status,
+    required this.dibuat,
+    required this.stops,
+    this.catatan,
+  });
+  final String id;
+  final String kurirId;
+  final String kurirNama;
+  final PengirimanStatus status;
+  final DateTime dibuat;
+  final String? catatan;
+  final List<PengirimanStop> stops;
+
+  int get selesai => stops.where((s) => s.status != StopStatus.menunggu).length;
+
+  Pengiriman copyWith({
+    PengirimanStatus? status,
+    List<PengirimanStop>? stops,
+  }) => Pengiriman(
+    id: id,
+    kurirId: kurirId,
+    kurirNama: kurirNama,
+    status: status ?? this.status,
+    dibuat: dibuat,
+    catatan: catatan,
+    stops: stops ?? this.stops,
+  );
+
+  factory Pengiriman.fromJson(Map<String, dynamic> j) => Pengiriman(
+    id: j['id'] as String,
+    kurirId: j['kurir_id'] as String,
+    kurirNama: ((j['kurir'] as Map?)?['nama'] as String?) ?? '',
+    status: PengirimanStatus.parse(j['status'] as String),
+    dibuat: DateTime.parse(j['created_at'] as String).toLocal(),
+    catatan: j['catatan'] as String?,
+    stops: [
+      for (final e in (j['stops'] as List?) ?? const [])
+        PengirimanStop.fromJson(Map<String, dynamic>.from(e as Map)),
+    ]..sort((a, b) => a.urutan.compareTo(b.urutan)),
   );
 }
 

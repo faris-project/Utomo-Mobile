@@ -9,6 +9,7 @@ import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'kelola_user.dart';
 import 'pengaturan_produk.dart';
+import 'pengiriman_page.dart';
 import 'penugasan_tim.dart';
 import 'pesanan_list.dart';
 import 'stok_page.dart';
@@ -73,6 +74,12 @@ class HomeShell extends ConsumerWidget {
                     : null,
               ),
             ),
+            if (profile.role.lihatPengiriman)
+              _Menu(
+                'Pengiriman',
+                Icons.local_shipping_outlined,
+                () => const PengirimanPage(),
+              ),
             if (profile.role.bisaAnalisa)
               _Menu(
                 'Analisa',

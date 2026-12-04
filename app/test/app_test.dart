@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart'
         Icons,
         NavigationBar,
         NavigationRail,
+        FilledButton,
         Scrollable,
         Tab,
         TextFormField;
@@ -597,31 +598,31 @@ void main() {
     final kasus = <(String, List<String>, List<String>, List<String>)>[
       (
         'Owner',
-        ['Beranda', 'Customer', 'Pesanan', 'Analisa'],
+        ['Beranda', 'Customer', 'Pengiriman', 'Pesanan', 'Analisa'],
         ['Pengaturan produk', 'Tim sales', 'Kelola user', 'Keluar'],
         ['Stok'],
       ),
       (
         'Branch Manager (BM)',
-        ['Beranda', 'Customer', 'Stok', 'Pesanan', 'Analisa'],
+        ['Beranda', 'Customer', 'Stok', 'Pengiriman', 'Pesanan', 'Analisa'],
         ['Harga cabang', 'Tim sales', 'Kelola user', 'Keluar'],
         [],
       ),
       (
         'Supervisor',
-        ['Beranda', 'Customer', 'Stok', 'Pesanan', 'Analisa'],
+        ['Beranda', 'Customer', 'Stok', 'Pengiriman', 'Pesanan', 'Analisa'],
         ['Kelola user', 'Keluar'],
         [],
       ),
       (
         'Inventory',
-        ['Beranda', 'Customer', 'Stok', 'Pesanan'],
+        ['Beranda', 'Customer', 'Stok', 'Pengiriman', 'Pesanan'],
         ['Keluar'],
         ['Analisa'],
       ),
       (
         'Kurir',
-        ['Beranda', 'Customer', 'Pesanan'],
+        ['Beranda', 'Customer', 'Pengiriman', 'Pesanan'],
         ['Keluar'],
         ['Analisa', 'Stok'],
       ),
@@ -629,7 +630,7 @@ void main() {
         'Sales',
         ['Beranda', 'Customer', 'Pesanan'],
         ['Keluar'],
-        ['Analisa', 'Stok'],
+        ['Analisa', 'Stok', 'Pengiriman'],
       ),
     ];
     for (final (peran, nav, akun, tanpa) in kasus) {
@@ -672,6 +673,47 @@ void main() {
       await t.tap(find.text('Customer').last);
       await t.pumpAndSettle();
       expect(find.byTooltip('Tambah customer'), findsNothing);
+    });
+  });
+
+  group('pengiriman', () {
+    Future<void> buka(WidgetTester t, String peran) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai $peran'));
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Pengiriman'),
+        ),
+      );
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('Kurir: tanpa tombol buat, hanya tugasnya', (t) async {
+      await buka(t, 'Kurir');
+      expect(find.text('Buat pengiriman'), findsNothing);
+      expect(find.text('Belum ada pengiriman'), findsOneWidget);
+      expect(
+        find.textContaining('Tugas pengiriman dari gudang'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('Inventory: buat pengiriman butuh kurir dan pesanan', (
+      t,
+    ) async {
+      await buka(t, 'Inventory');
+      expect(find.text('Belum ada pengiriman'), findsOneWidget);
+      await t.tap(find.text('Buat pengiriman'));
+      await t.pumpAndSettle();
+      expect(find.text('Pesanan siap kirim'), findsOneWidget);
+      expect(
+        find.textContaining('Tidak ada pesanan disetujui'),
+        findsOneWidget,
+      );
+      final tombol = find.widgetWithText(FilledButton, 'Buat pengiriman');
+      expect(t.widget<FilledButton>(tombol).onPressed, isNull);
     });
   });
 
