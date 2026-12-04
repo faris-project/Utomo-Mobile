@@ -22,7 +22,7 @@ Color _warnaStop(StopStatus s) => switch (s) {
   StopStatus.gagal => warnaBuruk,
 };
 
-/// Jalankan aksi lalu muat ulang pengiriman, pesanan, dan stok (stok keluar saat terkirim).
+/// Jalankan aksi lalu muat ulang pengiriman, pesanan, dan stok (stok kembali bila gagal kirim).
 Future<void> _aksi(
   BuildContext context,
   WidgetRef ref,
@@ -85,7 +85,7 @@ class PengirimanPage extends ConsumerWidget {
                       judul: 'Belum ada pengiriman',
                       pesan: kurir
                           ? 'Tugas pengiriman dari gudang akan muncul di sini.'
-                          : 'Susun pengiriman dari pesanan yang sudah disetujui.',
+                          : 'Susun pengiriman dari pesanan yang sudah siap angkut.',
                     )
                   : ListView(
                       children: [
@@ -123,15 +123,142 @@ class PengirimanPage extends ConsumerWidget {
   }
 }
 
-/// Cocokkan satu pesanan dengan kodenya; mengembalikan pesan hasil untuk snackbar.
-Future<String> _ambil(WidgetRef ref, String pengirimanId, String raw) async {
+/// Memuat satu pesanan: cari tujuannya dari kode, minta checklist barang dan jumlah yang
+/// terangkut, lalu kirim ke server. Mengembalikan pesan untuk snackbar, atau null bila
+/// kurir membatalkan dialog.
+Future<String?> _muat(
+  BuildContext context,
+  WidgetRef ref,
+  String pengirimanId,
+  String raw,
+) async {
   final kode = kodePesananDariIsi(raw);
+  final g = ref
+      .read(pengirimanProvider)
+      .value
+      ?.where((x) => x.id == pengirimanId)
+      .firstOrNull;
+  final stop = g?.stops
+      .where((s) => s.kode == kode && s.status == StopStatus.menunggu)
+      .firstOrNull;
+  if (stop == null) return 'Kode $kode tidak ada di pengiriman ini';
+  if (stop.diambil) return 'Pesanan $kode sudah dimuat';
+  final muatan = await showDialog<Map<String, double>>(
+    context: context,
+    builder: (_) => DialogMuatan(stop: stop),
+  );
+  if (muatan == null) return null;
   try {
-    await ref.read(repositoryProvider).ambilPesanan(pengirimanId, kode);
+    await ref.read(repositoryProvider).ambilPesanan(pengirimanId, kode, muatan);
     ref.invalidate(pengirimanProvider);
-    return '$kode diambil.';
+    return '$kode dimuat.';
   } catch (e) {
     return e.toString().replaceFirst('Exception: ', '');
+  }
+}
+
+/// Checklist muatan satu pesanan: kurir mencentang tiap barang dan mengisi jumlah yang
+/// benar-benar naik ke truk. Jumlah sengaja tidak diisi dulu supaya dihitung, bukan disalin.
+class DialogMuatan extends StatefulWidget {
+  const DialogMuatan({super.key, required this.stop});
+  final PengirimanStop stop;
+
+  @override
+  State<DialogMuatan> createState() => _DialogMuatanState();
+}
+
+class _DialogMuatanState extends State<DialogMuatan> {
+  late final _centang = List<bool>.filled(widget.stop.items.length, false);
+  late final _qty = [
+    for (final _ in widget.stop.items) TextEditingController(),
+  ];
+
+  @override
+  void dispose() {
+    for (final c in _qty) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double? _angka(int i) =>
+      double.tryParse(_qty[i].text.trim().replaceAll(',', '.'));
+
+  bool get _lengkap => [
+    for (var i = 0; i < _centang.length; i++)
+      _centang[i] && (_angka(i) ?? 0) > 0,
+  ].every((x) => x);
+
+  void _kirim() {
+    final hasil = <String, double>{};
+    for (var i = 0; i < widget.stop.items.length; i++) {
+      final id = widget.stop.items[i].produkId;
+      hasil[id] = (hasil[id] ?? 0) + _angka(i)!;
+    }
+    Navigator.of(context).pop(hasil);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return AlertDialog(
+      title: Text('Muatan ${widget.stop.kode ?? ''}'),
+      content: SizedBox(
+        width: 360,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Centang tiap barang yang naik ke truk dan isi jumlahnya.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < widget.stop.items.length; i++)
+                Row(
+                  children: [
+                    Checkbox(
+                      value: _centang[i],
+                      onChanged: (v) =>
+                          setState(() => _centang[i] = v ?? false),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${widget.stop.items[i].produkNama} (${widget.stop.items[i].satuan})',
+                      ),
+                    ),
+                    SizedBox(
+                      width: 84,
+                      child: TextField(
+                        controller: _qty[i],
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Jumlah',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _lengkap ? _kirim : null,
+          child: const Text('Konfirmasi muatan'),
+        ),
+      ],
+    );
   }
 }
 
@@ -143,81 +270,22 @@ Future<void> ketikKodeAmbil(
 ) async {
   final hasil = await showDialog<String>(
     context: context,
-    builder: (_) => const _DialogTeks(
+    builder: (_) => const DialogTeks(
       judul: 'Ketik kode pesanan',
       label: 'Kode, mis. PSN-0042',
-      aksi: 'Ambil',
+      aksi: 'Lanjut',
       kapital: true,
     ),
   );
   if (hasil == null || !context.mounted) return;
-  final pesan = await _ambil(ref, pengirimanId, hasil);
-  if (!context.mounted) return;
+  final pesan = await _muat(context, ref, pengirimanId, hasil);
+  if (pesan == null || !context.mounted) return;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(content: Text(pesan)));
 }
 
-/// Dialog satu isian teks. Controller dimiliki State supaya baru dibuang setelah
-/// animasi tutup selesai.
-class _DialogTeks extends StatefulWidget {
-  const _DialogTeks({
-    required this.judul,
-    required this.label,
-    required this.aksi,
-    this.kapital = false,
-  });
-  final String judul;
-  final String label;
-  final String aksi;
-  final bool kapital;
-
-  @override
-  State<_DialogTeks> createState() => _DialogTeksState();
-}
-
-class _DialogTeksState extends State<_DialogTeks> {
-  final _teks = TextEditingController();
-
-  @override
-  void dispose() {
-    _teks.dispose();
-    super.dispose();
-  }
-
-  void _kirim() {
-    if (_teks.text.trim().isNotEmpty) {
-      Navigator.of(context).pop(_teks.text.trim());
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.judul),
-    content: TextField(
-      controller: _teks,
-      autofocus: true,
-      textCapitalization: widget.kapital
-          ? TextCapitalization.characters
-          : TextCapitalization.sentences,
-      decoration: InputDecoration(labelText: widget.label),
-      onChanged: (_) => setState(() {}),
-      onSubmitted: (_) => _kirim(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Batal'),
-      ),
-      FilledButton(
-        onPressed: _teks.text.trim().isEmpty ? null : _kirim,
-        child: Text(widget.aksi),
-      ),
-    ],
-  );
-}
-
-/// Scan QR pesanan saat ambil barang. Tiap kode yang cocok menandai satu tujuan diambil.
+/// Scan QR pesanan saat memuat barang. Tiap kode yang cocok membuka checklist muatan.
 class ScanAmbilPage extends ConsumerStatefulWidget {
   const ScanAmbilPage({super.key, required this.id});
   final String id;
@@ -228,8 +296,11 @@ class ScanAmbilPage extends ConsumerStatefulWidget {
 
 class _ScanAmbilPageState extends ConsumerState<ScanAmbilPage> {
   final _terakhir = <String, DateTime>{};
+  bool _sedang =
+      false; // dialog muatan terbuka: abaikan bacaan kamera berikutnya
 
   Future<void> _proses(String raw) async {
+    if (_sedang) return;
     final sekarang = DateTime.now();
     final lalu = _terakhir[raw];
     if (lalu != null &&
@@ -237,8 +308,10 @@ class _ScanAmbilPageState extends ConsumerState<ScanAmbilPage> {
       return; // kamera membaca QR yang sama berkali-kali
     }
     _terakhir[raw] = sekarang;
-    final pesan = await _ambil(ref, widget.id, raw);
-    if (!mounted) return;
+    _sedang = true;
+    final pesan = await _muat(context, ref, widget.id, raw);
+    _sedang = false;
+    if (pesan == null || !mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(pesan)));
@@ -280,7 +353,7 @@ class _ScanAmbilPageState extends ConsumerState<ScanAmbilPage> {
                 children: [
                   Expanded(
                     child: Text(
-                      '$diambil dari $total pesanan diambil',
+                      '$diambil dari $total pesanan dimuat',
                       style: t.titleSmall,
                     ),
                   ),
@@ -313,7 +386,7 @@ class _ScanAmbilPageState extends ConsumerState<ScanAmbilPage> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Semua pesanan sudah diambil. Kembali untuk menekan Berangkat.',
+                  'Semua pesanan sudah dimuat. Kembali untuk menekan Berangkat.',
                   style: t.bodyMedium,
                 ),
               ),
@@ -335,7 +408,7 @@ class PengirimanDetail extends ConsumerWidget {
   ) async {
     final hasil = await showDialog<String>(
       context: context,
-      builder: (_) => _DialogTeks(
+      builder: (_) => DialogTeks(
         judul: 'Gagal kirim ke ${s.customerNama}',
         label: 'Alasan',
         aksi: 'Simpan',
@@ -385,7 +458,7 @@ class PengirimanDetail extends ConsumerWidget {
   Future<void> _batal(BuildContext context, WidgetRef ref, Pengiriman g) async {
     final alasan = await showDialog<String>(
       context: context,
-      builder: (_) => const _DialogTeks(
+      builder: (_) => const DialogTeks(
         judul: 'Batalkan pengiriman',
         label: 'Alasan',
         aksi: 'Batalkan',
@@ -502,7 +575,7 @@ class PengirimanDetail extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Ambil barang: ${g.stops.where((s) => s.diambil).length} dari ${g.stops.length} pesanan sudah dicocokkan.'
+                      'Muatan: ${g.stops.where((s) => s.diambil).length} dari ${g.stops.length} pesanan sudah dimuat.'
                       '${milikKurir ? '' : ' Menunggu kurir.'}',
                       style: t.bodySmall,
                     ),
@@ -551,7 +624,7 @@ class PengirimanDetail extends ConsumerWidget {
                         ),
                         LabelStatus(
                           g.status == PengirimanStatus.disiapkan
-                              ? (s.diambil ? 'Sudah diambil' : 'Belum diambil')
+                              ? (s.diambil ? 'Sudah dimuat' : 'Belum dimuat')
                               : s.status.label,
                           g.status == PengirimanStatus.disiapkan
                               ? (s.diambil ? warnaBaik : warnaPerhatian)
@@ -622,7 +695,7 @@ class PengirimanDetail extends ConsumerWidget {
   }
 }
 
-/// Pilih kurir dan pesanan disetujui; urutan tap = urutan tujuan.
+/// Pilih kurir dan pesanan siap angkut; urutan tap = urutan tujuan.
 class FormPengiriman extends ConsumerStatefulWidget {
   const FormPengiriman({super.key});
 
@@ -707,7 +780,7 @@ class _FormPengirimanState extends ConsumerState<FormPengiriman> {
                   ? Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text(
-                        'Tidak ada pesanan disetujui yang belum dikirim.',
+                        'Tidak ada pesanan siap angkut yang belum dikirim.',
                         style: t.bodyMedium,
                       ),
                     )

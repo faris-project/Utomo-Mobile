@@ -72,6 +72,8 @@ class HomeShell extends ConsumerWidget {
                 statusAwal: profile.role.bisaMenyetujui
                     ? PesananStatus.diajukan
                     : null,
+                perluSiapAwal:
+                    !profile.role.bisaMenyetujui && profile.role.bisaSiapkan,
               ),
             ),
             if (profile.role.lihatPengiriman)

@@ -8,6 +8,7 @@ import '../providers.dart';
 /// Kata kunci email demo yang dikenali DemoRepository.login untuk tiap peran.
 const _akunDemo = {
   UserRole.owner: 'owner',
+  UserRole.regionalManager: 'rm',
   UserRole.branchManager: 'bm',
   UserRole.supervisor: 'supervisor',
   UserRole.inventory: 'inventory',

@@ -212,3 +212,63 @@ class CatatanDataUji extends StatelessWidget {
         )
       : const SizedBox.shrink();
 }
+
+/// Dialog satu isian teks. Controller dimiliki State supaya baru dibuang setelah
+/// animasi tutup selesai.
+class DialogTeks extends StatefulWidget {
+  const DialogTeks({
+    super.key,
+    required this.judul,
+    required this.label,
+    required this.aksi,
+    this.kapital = false,
+  });
+  final String judul;
+  final String label;
+  final String aksi;
+  final bool kapital;
+
+  @override
+  State<DialogTeks> createState() => _DialogTeksState();
+}
+
+class _DialogTeksState extends State<DialogTeks> {
+  final _teks = TextEditingController();
+
+  @override
+  void dispose() {
+    _teks.dispose();
+    super.dispose();
+  }
+
+  void _kirim() {
+    if (_teks.text.trim().isNotEmpty) {
+      Navigator.of(context).pop(_teks.text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.judul),
+    content: TextField(
+      controller: _teks,
+      autofocus: true,
+      textCapitalization: widget.kapital
+          ? TextCapitalization.characters
+          : TextCapitalization.sentences,
+      decoration: InputDecoration(labelText: widget.label),
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _kirim(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: _teks.text.trim().isEmpty ? null : _kirim,
+        child: Text(widget.aksi),
+      ),
+    ],
+  );
+}

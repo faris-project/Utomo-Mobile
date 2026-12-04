@@ -82,7 +82,7 @@ abstract class Repository {
     required String nama,
     String? username,
     required UserRole role,
-    required String cabangId,
+    String? cabangId,
   });
 
   /// Pengiriman yang boleh dilihat: kurir miliknya, gudang dan manajemen cabangnya.
@@ -95,9 +95,14 @@ abstract class Repository {
     String? catatan,
   });
 
-  /// Kurir mencocokkan satu pesanan lewat kodenya (scan QR atau diketik).
-  /// Berangkat baru boleh setelah semua tujuan diambil.
-  Future<void> ambilPesanan(String pengirimanId, String kode);
+  /// Kurir memuat satu pesanan: kodenya (scan QR atau diketik) beserta checklist
+  /// barang. [muatan] = jumlah terangkut per produkId; harus sama persis dengan
+  /// yang dikonfirmasi inventory. Berangkat baru boleh setelah semua tujuan dimuat.
+  Future<void> ambilPesanan(
+    String pengirimanId,
+    String kode,
+    Map<String, double> muatan,
+  );
 
   Future<void> berangkatPengiriman(String id);
 
@@ -118,6 +123,25 @@ abstract class Repository {
   /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
   Future<List<Pesanan>> pesanan();
   Future<void> simpanPesanan(PesananBaru p, Profile oleh);
+
+  /// Draft <-> Diajukan oleh sales. Persetujuan lewat [setujuiPesanan].
   Future<void> ubahStatusPesanan(String id, PesananStatus status);
+
+  /// Giliran persetujuan: BM, lalu RM, lalu Owner. Menolak wajib beralasan.
+  Future<void> setujuiPesanan(
+    String id, {
+    required bool setuju,
+    String? catatan,
+  });
+
+  /// Inventory mencocokkan satu barang: kode dari QR rak (atau diketik) dan jumlah.
+  /// Jumlah harus sama dengan pesanan.
+  Future<void> siapkanItem(String itemId, String kodeProduk, double qty);
+
+  /// Semua barang cocok: stok gudang berkurang, pesanan siap masuk pengiriman.
+  Future<void> konfirmasiSiap(String pesananId);
+
+  /// Barang rusak atau salah ambil: stok kembali, pesanan harus disiapkan ulang.
+  Future<void> batalkanSiap(String pesananId, String alasan);
   Future<void> hapusPesanan(String id);
 }

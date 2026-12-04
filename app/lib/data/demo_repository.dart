@@ -182,7 +182,9 @@ class DemoRepository implements Repository {
   @override
   Future<Profile> login(String email, String password) async {
     final e = email.toLowerCase();
-    final role = e.contains('owner')
+    final role = e.startsWith('rm@')
+        ? UserRole.regionalManager
+        : e.contains('owner')
         ? UserRole.owner
         : e.contains('bm')
         ? UserRole.branchManager
@@ -197,7 +199,9 @@ class DemoRepository implements Repository {
       id: role == UserRole.sales ? 's1' : 'u-${role.kode}',
       nama: role == UserRole.sales ? _sales.first.$2 : role.label,
       role: role,
-      cabangId: role == UserRole.owner ? null : cabangId,
+      cabangId: role == UserRole.owner || role == UserRole.regionalManager
+          ? null
+          : cabangId,
     );
   }
 
@@ -699,9 +703,7 @@ class DemoRepository implements Repository {
   @override
   Future<List<StokItem>> stok(String cabangId) async {
     double dipesan(String produkId) => _pesanan
-        .where(
-          (o) => o.status == PesananStatus.disetujui && !_dimuat.contains(o.id),
-        )
+        .where((o) => o.status == PesananStatus.disetujui && !o.siap)
         .expand((o) => o.items)
         .where((i) => i.produkId == produkId)
         .fold<double>(0, (a, i) => a + i.qty);
@@ -805,7 +807,7 @@ class DemoRepository implements Repository {
     required String nama,
     String? username,
     required UserRole role,
-    required String cabangId,
+    String? cabangId,
   }) async {
     _pengguna.add(
       Pengguna(
@@ -813,8 +815,8 @@ class DemoRepository implements Repository {
         nama: nama,
         username: username,
         role: role,
-        cabangId: cabangId,
-        cabangNama: 'Purbalingga',
+        cabangId: role == UserRole.regionalManager ? null : cabangId,
+        cabangNama: role == UserRole.regionalManager ? null : 'Purbalingga',
         aktif: true,
       ),
     );
@@ -840,9 +842,9 @@ class DemoRepository implements Repository {
     }
   }
 
-  // Pengiriman demo. Stok keluar dicatat saat stop terkirim, sama seperti database.
+  // Pengiriman demo. Stok keluar saat inventory konfirmasi siap angkut dan kembali bila
+  // gagal kirim setelah berangkat, sama seperti database.
   final _pengiriman = <Pengiriman>[];
-  final _dimuat = <String>{};
 
   @override
   Future<List<Pengiriman>> pengiriman() async {
@@ -880,6 +882,11 @@ class DemoRepository implements Repository {
           'Hanya pesanan disetujui yang belum dikirim bisa dipilih',
         );
       }
+      if (!o.siap) {
+        throw Exception(
+          'Ada pesanan yang belum dikonfirmasi siap angkut oleh inventory',
+        );
+      }
       final c = _customers.firstWhere((c) => c.id == o.customerId);
       stops.add(
         PengirimanStop(
@@ -913,7 +920,11 @@ class DemoRepository implements Repository {
   int _cariPengiriman(String id) => _pengiriman.indexWhere((g) => g.id == id);
 
   @override
-  Future<void> ambilPesanan(String pengirimanId, String kode) async {
+  Future<void> ambilPesanan(
+    String pengirimanId,
+    String kode,
+    Map<String, double> muatan,
+  ) async {
     final i = _cariPengiriman(pengirimanId);
     if (i < 0 || _pengiriman[i].kurirId != _session?.id) {
       throw Exception('Pengiriman ini bukan tugas Anda');
@@ -928,6 +939,24 @@ class DemoRepository implements Repository {
         .firstOrNull;
     if (stop == null) throw Exception('Kode $k tidak ada di pengiriman ini');
     if (stop.diambil) throw Exception('Pesanan $k sudah diambil');
+    if (muatan.isEmpty) {
+      throw Exception('Centang barang dan isi jumlah yang dimuat');
+    }
+    final o = _pesanan.firstWhere((x) => x.id == stop.pesananId);
+    final harap = <String, double>{};
+    for (final it in o.items) {
+      harap[it.produkId] = (harap[it.produkId] ?? 0) + (it.qtySiap ?? 0);
+    }
+    for (final id in {...harap.keys, ...muatan.keys}) {
+      if ((harap[id] ?? 0) != (muatan[id] ?? 0)) {
+        final nama =
+            _katalog.where((p) => p.id == id).firstOrNull?.nama ??
+            'tak dikenal';
+        throw Exception(
+          'Muatan $nama tidak cocok: seharusnya ${harap[id] ?? 0}, Anda isi ${muatan[id] ?? 0}',
+        );
+      }
+    }
     _pengiriman[i] = g.copyWith(
       stops: [
         for (final s in g.stops)
@@ -944,32 +973,7 @@ class DemoRepository implements Repository {
       throw Exception('Pengiriman sudah berangkat');
     }
     if (_pengiriman[i].stops.any((s) => !s.diambil)) {
-      throw Exception('Masih ada pesanan yang belum diambil');
-    }
-    // Stok tersedia = saldo dikurangi muatan pengiriman lain yang masih di jalan.
-    final butuh = <String, double>{};
-    for (final s in _pengiriman[i].stops) {
-      for (final it in s.items) {
-        butuh[it.produkId] = (butuh[it.produkId] ?? 0) + it.qty;
-      }
-    }
-    final dijalan = <String, double>{};
-    for (final g in _pengiriman) {
-      if (g.id == id || g.status != PengirimanStatus.berangkat) continue;
-      for (final s in g.stops.where((s) => s.status == StopStatus.menunggu)) {
-        for (final it in s.items) {
-          dijalan[it.produkId] = (dijalan[it.produkId] ?? 0) + it.qty;
-        }
-      }
-    }
-    for (final e in butuh.entries) {
-      final ada = (_saldo[e.key] ?? 0) - (dijalan[e.key] ?? 0);
-      if (e.value > ada) {
-        final nama = _katalog.firstWhere((p) => p.id == e.key).nama;
-        throw Exception(
-          'Stok $nama kurang: butuh ${e.value}, tersedia ${ada < 0 ? 0 : ada}',
-        );
-      }
+      throw Exception('Masih ada pesanan yang belum dimuat');
     }
     _pengiriman[i] = _pengiriman[i].copyWith(
       status: PengirimanStatus.berangkat,
@@ -1008,6 +1012,11 @@ class DemoRepository implements Repository {
       throw Exception('Pengiriman sudah selesai');
     }
     if (alasan.trim().isEmpty) throw Exception('Isi alasan pembatalan');
+    if (g.status == PengirimanStatus.berangkat) {
+      for (final s in g.stops.where((s) => s.status == StopStatus.menunggu)) {
+        _kembalikanStok(s.pesananId);
+      }
+    }
     _pengiriman[i] = g.copyWith(
       status: PengirimanStatus.selesai,
       stops: [
@@ -1043,12 +1052,7 @@ class DemoRepository implements Repository {
     if (!terkirim && (catatan ?? '').trim().isEmpty) {
       throw Exception('Isi alasan bila gagal dikirim');
     }
-    if (terkirim) {
-      _dimuat.add(stop.pesananId);
-      for (final it in stop.items) {
-        _saldo[it.produkId] = (_saldo[it.produkId] ?? 0) - it.qty;
-      }
-    }
+    if (!terkirim) _kembalikanStok(stop.pesananId);
     final stops = [
       for (final s in g.stops)
         s.id == stopId
@@ -1099,9 +1103,12 @@ class DemoRepository implements Repository {
         throw Exception('Harga ${asli.nama} mengikuti harga cabang.');
       }
     }
+    final pid = p.id ?? 'o${_pesanan.length + 1}';
     final items = [
-      for (final i in p.items)
+      for (final (n, i) in p.items.indexed)
         PesananItem(
+          id: '$pid-i$n',
+          produkKode: i.produk.kode,
           produkId: i.produk.id,
           produkNama: i.produk.nama,
           satuan: i.produk.satuan,
@@ -1119,7 +1126,7 @@ class DemoRepository implements Repository {
               ? _pesanan[lama].status
               : PesananStatus.draft);
     final baru = Pesanan(
-      id: p.id ?? 'o${_pesanan.length + 1}',
+      id: pid,
       kode: lama != null && lama >= 0
           ? _pesanan[lama].kode
           : 'PSN-${(++_noKode).toString().padLeft(4, '0')}',
@@ -1144,7 +1151,148 @@ class DemoRepository implements Repository {
   Future<void> ubahStatusPesanan(String id, PesananStatus status) async {
     final i = _pesanan.indexWhere((o) => o.id == id);
     if (i < 0) throw Exception('Pesanan tidak ditemukan.');
+    if (status != PesananStatus.draft && status != PesananStatus.diajukan) {
+      throw Exception('Persetujuan lewat setujuiPesanan.');
+    }
+    if (_pesanan[i].tahapSetuju > 0) {
+      throw Exception('Pesanan sudah mulai disetujui, tidak bisa ditarik');
+    }
     _pesanan[i] = _pesanan[i].copyWith(status: status);
+  }
+
+  @override
+  Future<void> setujuiPesanan(
+    String id, {
+    required bool setuju,
+    String? catatan,
+  }) async {
+    final i = _pesanan.indexWhere((o) => o.id == id);
+    final me = _session;
+    if (i < 0 || me == null) throw Exception('Pesanan tidak ditemukan');
+    final o = _pesanan[i];
+    if (o.status != PesananStatus.diajukan) {
+      throw Exception(
+        'Pesanan ${o.status.label.toLowerCase()} tidak sedang menunggu persetujuan',
+      );
+    }
+    final giliran = o.giliranSetuju!;
+    if (me.role != giliran) {
+      throw Exception(
+        'Giliran persetujuan tingkat ${o.tahapSetuju + 1} (${giliran == UserRole.branchManager
+            ? 'BM'
+            : giliran == UserRole.regionalManager
+            ? 'RM'
+            : 'Owner'}), bukan peran Anda',
+      );
+    }
+    if (!setuju) {
+      if ((catatan ?? '').trim().isEmpty) {
+        throw Exception('Isi alasan penolakan');
+      }
+      _pesanan[i] = o.copyWith(status: PesananStatus.ditolak);
+    } else if (o.tahapSetuju < 2) {
+      _pesanan[i] = o.copyWith(tahapSetuju: o.tahapSetuju + 1);
+    } else {
+      _pesanan[i] = o.copyWith(status: PesananStatus.disetujui);
+    }
+  }
+
+  @override
+  Future<void> siapkanItem(String itemId, String kodeProduk, double qty) async {
+    final i = _pesanan.indexWhere((o) => o.items.any((x) => x.id == itemId));
+    if (i < 0 || !(_session?.role.bisaSiapkan ?? false)) {
+      throw Exception('Barang tidak ditemukan');
+    }
+    final o = _pesanan[i];
+    if (o.status != PesananStatus.disetujui) {
+      throw Exception('Pesanan belum disetujui penuh');
+    }
+    if (o.siap) throw Exception('Pesanan sudah dikonfirmasi siap angkut');
+    final item = o.items.firstWhere((x) => x.id == itemId);
+    final k = kodeProduk.trim().toUpperCase();
+    if (k.isEmpty) throw Exception('Scan QR di rak dulu');
+    if (k != item.produkKode.toUpperCase()) {
+      throw Exception('Yang discan $k bukan ${item.produkNama}');
+    }
+    if (qty <= 0) throw Exception('Isi jumlah barang');
+    if (qty != item.qty) {
+      throw Exception('Jumlah $qty harus sama dengan pesanan (${item.qty})');
+    }
+    _pesanan[i] = o.copyWith(
+      items: [
+        for (final x in o.items) x.id == itemId ? x.copyWith(qtySiap: qty) : x,
+      ],
+    );
+  }
+
+  @override
+  Future<void> konfirmasiSiap(String pesananId) async {
+    final i = _pesanan.indexWhere((o) => o.id == pesananId);
+    if (i < 0 || !(_session?.role.bisaSiapkan ?? false)) {
+      throw Exception('Pesanan tidak ditemukan');
+    }
+    final o = _pesanan[i];
+    if (o.status != PesananStatus.disetujui) {
+      throw Exception('Pesanan belum disetujui penuh');
+    }
+    if (o.siap) throw Exception('Pesanan sudah dikonfirmasi siap angkut');
+    if (o.items.isEmpty) throw Exception('Pesanan tidak punya barang');
+    if (o.items.any((x) => x.qtySiap != x.qty)) {
+      throw Exception('Masih ada barang yang belum dicocokkan');
+    }
+    final butuh = <String, double>{};
+    for (final it in o.items) {
+      butuh[it.produkId] = (butuh[it.produkId] ?? 0) + it.qty;
+    }
+    for (final e in butuh.entries) {
+      final ada = _saldo[e.key] ?? 0;
+      if (e.value > ada) {
+        final nama = _katalog.firstWhere((p) => p.id == e.key).nama;
+        throw Exception(
+          'Stok $nama kurang: butuh ${e.value}, tersedia ${ada < 0 ? 0 : ada}',
+        );
+      }
+    }
+    for (final e in butuh.entries) {
+      _saldo[e.key] = (_saldo[e.key] ?? 0) - e.value;
+    }
+    _pesanan[i] = o.copyWith(siapAt: DateTime.now());
+  }
+
+  @override
+  Future<void> batalkanSiap(String pesananId, String alasan) async {
+    final i = _pesanan.indexWhere((o) => o.id == pesananId);
+    if (i < 0 || !(_session?.role.bisaSiapkan ?? false)) {
+      throw Exception('Pesanan tidak ditemukan');
+    }
+    if (!_pesanan[i].siap) {
+      throw Exception('Pesanan belum dikonfirmasi siap angkut');
+    }
+    if (_pengiriman.any(
+      (g) => g.stops.any(
+        (s) => s.pesananId == pesananId && s.status != StopStatus.gagal,
+      ),
+    )) {
+      throw Exception(
+        'Pesanan sudah masuk pengiriman; batalkan pengirimannya dulu',
+      );
+    }
+    if (alasan.trim().isEmpty) throw Exception('Isi alasan');
+    _kembalikanStok(pesananId);
+  }
+
+  /// Barang kembali ke gudang dan penyiapan direset (gagal kirim, batal siap).
+  void _kembalikanStok(String pesananId) {
+    final i = _pesanan.indexWhere((o) => o.id == pesananId);
+    if (i < 0 || !_pesanan[i].siap) return;
+    final o = _pesanan[i];
+    for (final it in o.items) {
+      _saldo[it.produkId] = (_saldo[it.produkId] ?? 0) + (it.qtySiap ?? 0);
+    }
+    _pesanan[i] = o.copyWith(
+      hapusSiap: true,
+      items: [for (final x in o.items) x.copyWith(hapusQtySiap: true)],
+    );
   }
 
   @override

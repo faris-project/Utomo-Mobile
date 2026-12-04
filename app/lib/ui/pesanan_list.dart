@@ -11,8 +11,11 @@ import 'theme.dart';
 
 /// Daftar pesanan dengan saringan status. Sales melihat miliknya, admin melihat cabangnya.
 class PesananList extends ConsumerStatefulWidget {
-  const PesananList({super.key, this.statusAwal});
+  const PesananList({super.key, this.statusAwal, this.perluSiapAwal = false});
   final PesananStatus? statusAwal;
+
+  /// Awal di saringan "Perlu disiapkan" (untuk inventory).
+  final bool perluSiapAwal;
 
   @override
   ConsumerState<PesananList> createState() => _PesananListState();
@@ -20,6 +23,7 @@ class PesananList extends ConsumerStatefulWidget {
 
 class _PesananListState extends ConsumerState<PesananList> {
   late PesananStatus? _filter = widget.statusAwal;
+  late bool _perluSiap = widget.perluSiapAwal;
 
   void _baru() =>
       Navigator.of(context)
@@ -31,7 +35,11 @@ class _PesananListState extends ConsumerState<PesananList> {
     final data = ref.watch(pesananProvider);
     final sales = profile?.role == UserRole.sales;
     final semua = data.value ?? const <Pesanan>[];
-    final tampil = _filter == null
+    bool perlu(Pesanan o) => o.status == PesananStatus.disetujui && !o.siap;
+    final bisaSiapkan = profile?.role.bisaSiapkan ?? false;
+    final tampil = _perluSiap
+        ? semua.where(perlu).toList()
+        : _filter == null
         ? semua
         : semua.where((o) => o.status == _filter).toList();
 
@@ -50,15 +58,31 @@ class _PesananListState extends ConsumerState<PesananList> {
                       children: [
                         _Saringan(
                           label: 'Semua (${semua.length})',
-                          dipilih: _filter == null,
-                          onTap: () => setState(() => _filter = null),
+                          dipilih: _filter == null && !_perluSiap,
+                          onTap: () => setState(() {
+                            _filter = null;
+                            _perluSiap = false;
+                          }),
                         ),
+                        if (bisaSiapkan)
+                          _Saringan(
+                            label:
+                                'Perlu disiapkan (${semua.where(perlu).length})',
+                            dipilih: _perluSiap,
+                            onTap: () => setState(() {
+                              _filter = null;
+                              _perluSiap = true;
+                            }),
+                          ),
                         for (final s in PesananStatus.values)
                           _Saringan(
                             label:
                                 '${s.label} (${semua.where((o) => o.status == s).length})',
-                            dipilih: _filter == s,
-                            onTap: () => setState(() => _filter = s),
+                            dipilih: _filter == s && !_perluSiap,
+                            onTap: () => setState(() {
+                              _filter = s;
+                              _perluSiap = false;
+                            }),
                           ),
                       ],
                     ),
@@ -109,10 +133,15 @@ class _PesananListState extends ConsumerState<PesananList> {
                   );
                 }
                 return StatusKosong(
-                  judul: 'Tidak ada pesanan ${_filter!.label.toLowerCase()}',
+                  judul: _perluSiap
+                      ? 'Tidak ada pesanan yang perlu disiapkan'
+                      : 'Tidak ada pesanan ${_filter!.label.toLowerCase()}',
                   pesan: 'Pesanan dengan status lain masih ada.',
                   aksi: 'Tampilkan semua',
-                  onAksi: () => setState(() => _filter = null),
+                  onAksi: () => setState(() {
+                    _filter = null;
+                    _perluSiap = false;
+                  }),
                 );
               },
             ),
@@ -170,7 +199,7 @@ class _BarisPesanan extends StatelessWidget {
             rupiahPenuh(p.total),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          LabelStatus(p.status.label, warnaPesanan(p.status)),
+          LabelStatus(p.labelStatus, warnaPesanan(p.status)),
         ],
       ),
       onTap: () => Navigator.of(

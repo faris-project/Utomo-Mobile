@@ -83,7 +83,8 @@ final pengirimanProvider = FutureProvider<List<Pengiriman>>((ref) async {
   return ref.read(repositoryProvider).pengiriman();
 });
 
-/// Pesanan disetujui yang belum masuk pengiriman mana pun (stop gagal dihitung bebas).
+/// Pesanan siap angkut (disetujui penuh dan dikonfirmasi inventory) yang belum masuk
+/// pengiriman mana pun (stop gagal dihitung bebas).
 final siapKirimProvider = FutureProvider<List<Pesanan>>((ref) async {
   final pesanan = await ref.watch(pesananProvider.future);
   final pengiriman = await ref.watch(pengirimanProvider.future);
@@ -94,7 +95,10 @@ final siapKirimProvider = FutureProvider<List<Pesanan>>((ref) async {
   };
   return [
     for (final o in pesanan)
-      if (o.status == PesananStatus.disetujui && !terpakai.contains(o.id)) o,
+      if (o.status == PesananStatus.disetujui &&
+          o.siap &&
+          !terpakai.contains(o.id))
+        o,
   ];
 });
 

@@ -8,6 +8,7 @@ import '../models/models.dart';
 import '../providers.dart';
 import 'format.dart';
 import 'komponen.dart';
+import 'penyiapan_page.dart';
 import 'pesanan_form.dart';
 import 'theme.dart';
 
@@ -88,8 +89,13 @@ class PesananDetail extends ConsumerWidget {
 
     final milikSendiri =
         profile.role == UserRole.sales && profile.id == p.salesId;
-    final bisaMenyetujui =
-        profile.role.bisaMenyetujui && p.status == PesananStatus.diajukan;
+    final giliran = p.giliranSetuju;
+    final bisaMenyetujui = giliran != null && profile.role == giliran;
+    final lanjutKe = switch (p.tahapSetuju) {
+      0 => 'RM',
+      1 => 'Owner',
+      _ => null,
+    };
     final aksi = <Widget>[
       if (milikSendiri && p.status.bisaDiedit)
         OutlinedButton(
@@ -111,20 +117,21 @@ class PesananDetail extends ConsumerWidget {
       if (bisaMenyetujui)
         OutlinedButton(
           onPressed: () async {
-            if (await _konfirmasi(
-                  context,
-                  'Tolak pesanan?',
-                  'Pesanan ${p.customerNama} ditolak dan tidak bisa diubah lagi.',
-                  'Tolak',
-                ) &&
-                context.mounted) {
-              await _jalankan(
-                context,
-                ref,
-                () => repo.ubahStatusPesanan(p.id, PesananStatus.ditolak),
-                'Pesanan ditolak.',
-              );
-            }
+            final alasan = await showDialog<String>(
+              context: context,
+              builder: (_) => DialogTeks(
+                judul: 'Tolak pesanan ${p.customerNama}?',
+                label: 'Alasan penolakan',
+                aksi: 'Tolak',
+              ),
+            );
+            if (alasan == null || !context.mounted) return;
+            await _jalankan(
+              context,
+              ref,
+              () => repo.setujuiPesanan(p.id, setuju: false, catatan: alasan),
+              'Pesanan ditolak.',
+            );
           },
           child: const Text('Tolak'),
         ),
@@ -134,19 +141,30 @@ class PesananDetail extends ConsumerWidget {
             if (await _konfirmasi(
                   context,
                   'Setujui pesanan?',
-                  '${rupiahPenuh(p.total)} untuk ${p.customerNama} masuk ke omzet bulan ini dan pesanan tidak bisa diubah lagi.',
+                  lanjutKe != null
+                      ? '${rupiahPenuh(p.total)} untuk ${p.customerNama} diteruskan ke $lanjutKe. Pesanan tidak bisa diubah lagi.'
+                      : '${rupiahPenuh(p.total)} untuk ${p.customerNama} masuk ke omzet bulan ini dan diteruskan ke inventory untuk disiapkan.',
                   'Setujui',
                 ) &&
                 context.mounted) {
               await _jalankan(
                 context,
                 ref,
-                () => repo.ubahStatusPesanan(p.id, PesananStatus.disetujui),
-                'Pesanan disetujui.',
+                () => repo.setujuiPesanan(p.id, setuju: true),
+                lanjutKe != null
+                    ? 'Disetujui, menunggu $lanjutKe.'
+                    : 'Pesanan disetujui penuh.',
               );
             }
           },
           child: const Text('Setujui'),
+        ),
+      if (p.status == PesananStatus.disetujui && profile.role.bisaSiapkan)
+        FilledButton(
+          onPressed: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => PenyiapanPage(id: p.id)),
+          ),
+          child: Text(p.siap ? 'Penyiapan' : 'Siapkan barang'),
         ),
     ];
 
@@ -195,7 +213,7 @@ class PesananDetail extends ConsumerWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   LabelStatus(
-                    p.status.label,
+                    p.labelStatus,
                     warnaPesanan(p.status),
                     tebal: true,
                   ),
@@ -231,7 +249,17 @@ class PesananDetail extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (p.status == PesananStatus.disetujui && p.kode != null)
+              if (p.status == PesananStatus.disetujui && !p.siap)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Menunggu inventory menyiapkan barang. Kode QR pesanan muncul setelah siap angkut.',
+                    style: t.bodySmall,
+                  ),
+                ),
+              if (p.status == PesananStatus.disetujui &&
+                  p.siap &&
+                  p.kode != null)
                 _KodePesanan(kode: p.kode!, customer: p.customerNama),
               if (p.catatan != null && p.catatan!.isNotEmpty) ...[
                 const SizedBox(height: 8),
@@ -330,7 +358,7 @@ class _KodePesanan extends StatelessWidget {
                 SelectableText(kode, style: t.titleLarge),
                 const SizedBox(height: 4),
                 Text(
-                  'Kurir mencocokkan kode ini saat mengambil barang di gudang.',
+                  'Kurir memindai atau mengetik kode ini, lalu mencentang barang yang dimuat.',
                   style: t.bodySmall,
                 ),
                 TextButton.icon(

@@ -1,7 +1,7 @@
--- Simulasi skenario operasional pengiriman: kegagalan, stok habis, penerima tidak ada,
--- kurir bermasalah, hak akses, dan data tepi. Dijalankan sebagai superuser; semua
--- perubahan di-rollback. Tiap skenario dicatat ke tabel hasil, laporan keluar di akhir
--- lewat exception (kalau ada yang gagal, atau bila uji.laporan = 'penuh').
+-- Simulasi alur operasional pesanan: persetujuan 3 tingkat (BM -> RM -> Owner), penyiapan
+-- inventory (scan rak + jumlah), stok, pengiriman, muatan kurir, gagal kirim, pembatalan,
+-- hak akses, dan data tepi. Dijalankan sebagai superuser; semua perubahan di-rollback.
+-- Laporan keluar lewat exception di akhir (baris XX = gagal).
 --   select set_config('uji.laporan', 'penuh', true);   -- tampilkan semua baris
 begin;
 
@@ -16,9 +16,8 @@ create function pg_temp.cab(k text) returns uuid language sql as
 
 -- a0 owner | a1 supervisor TS1 | a2 sales TS1 (di bawah a1) | a3 inventory TS1 | a4 kurir TS1
 -- a5 inventory TS2 | a6 kurir TS2 | a7 BM TS1 | a8 kurir TS1 (kedua) | a9 sales TS1 (tanpa atasan)
--- a10 sales TS2 | a11 BM TS2 | a12 tanpa profil
-insert into auth.users (id)
-  select pg_temp.u(n)::uuid from generate_series(0, 12) n;
+-- a10 sales TS2 | a11 BM TS2 | a12 tanpa profil | a13 RM ('manajemen', tanpa cabang)
+insert into auth.users (id) select pg_temp.u(n)::uuid from generate_series(0, 13) n;
 insert into profiles (id, nama, role, cabang_id) values
   (pg_temp.u(0)::uuid, 'Owner', 'owner', null),
   (pg_temp.u(1)::uuid, 'Spv', 'supervisor', pg_temp.cab('TS1')),
@@ -29,25 +28,21 @@ insert into profiles (id, nama, role, cabang_id) values
   (pg_temp.u(7)::uuid, 'BM', 'branch_manager', pg_temp.cab('TS1')),
   (pg_temp.u(8)::uuid, 'Kurir1b', 'miles', pg_temp.cab('TS1')),
   (pg_temp.u(9)::uuid, 'Sales9', 'sales', pg_temp.cab('TS1')),
-  (pg_temp.u(11)::uuid, 'BM2', 'branch_manager', pg_temp.cab('TS2'));
+  (pg_temp.u(11)::uuid, 'BM2', 'branch_manager', pg_temp.cab('TS2')),
+  (pg_temp.u(13)::uuid, 'RM', 'manajemen', null);
 insert into profiles (id, nama, role, cabang_id, atasan_id) values
   (pg_temp.u(2)::uuid, 'Sales2', 'sales', pg_temp.cab('TS1'), pg_temp.u(1)::uuid),
   (pg_temp.u(10)::uuid, 'Sales10', 'sales', pg_temp.cab('TS2'), null);
 insert into customers (id, cabang_id, nama, kategori, sales_id, alamat)
   select pg_temp.c(n), pg_temp.cab('TS1'), 'Toko ' || n, 'toko_bangunan', pg_temp.u(2)::uuid, 'Jl. ' || n
-  from generate_series(1, 12) n;
+  from generate_series(1, 14) n;
 insert into customers (id, cabang_id, nama, kategori, sales_id, alamat)
   values (pg_temp.c(20), pg_temp.cab('TS2'), 'Toko TS2', 'toko_bangunan', pg_temp.u(10)::uuid, 'Jl. TS2');
 
 create temp table hasil (no serial, grup text, skenario text, harap text, aktual text, ok boolean);
-create temp table kv (k text primary key, v text);
-
-create function pg_temp.s(k text, v text) returns void language sql as
-  $$ insert into kv values (k, v) on conflict (k) do update set v = excluded.v $$;
-create function pg_temp.g(k text) returns text language sql as $$ select v from kv where kv.k = g.k $$;
 
 -- Jalankan satu perintah sebagai user (RLS berlaku). Mengembalikan nilai kolom pertama
--- baris pertama, 'OK:n' untuk DML, atau 'ERR: pesan'.
+-- baris pertama, 'OK' / 'OK:n' untuk DML dan fungsi void, atau 'ERR: pesan'.
 create function pg_temp.nilai(uid text, q text) returns text language plpgsql as $$
 declare v text; n bigint;
 begin
@@ -80,36 +75,60 @@ create function pg_temp.item(kode text, qty numeric) returns jsonb language sql 
   from produk where produk.kode = item.kode
 $$;
 
--- Buat pesanan oleh sales dengan status akhir tertentu.
-create function pg_temp.psn(cust int, items jsonb, st text default 'disetujui', sales int default 2)
-returns uuid language plpgsql as $$
-declare pid uuid; approver int := case sales when 2 then 1 when 9 then 7 when 10 then 11 else 7 end;
-begin
-  pid := pg_temp.nilai(pg_temp.u(sales), format(
-    'select simpan_pesanan(null, %L, current_date, null, %L::jsonb, %L)::text',
-    pg_temp.c(cust), items::text, st <> 'draft'))::uuid;
-  if st in ('disetujui', 'ditolak') then
-    perform pg_temp.nilai(pg_temp.u(approver), format(
-      'update pesanan set status = %L where id = %L returning id::text', st, pid));
-  end if;
-  return pid;
-end $$;
-
-create function pg_temp.kode(pid uuid) returns text language sql as
-  $$ select kode from pesanan where id = pid $$;
-
-create function pg_temp.saldo(k text, cabang text default 'TS1') returns numeric language sql as $$
-  select coalesce(sum(m.qty), 0) from stok_mutasi m join produk p on p.id = m.produk_id
+create function pg_temp.saldo(k text, cabang text default 'TS1') returns numeric(12, 2) language sql as $$
+  select coalesce(sum(m.qty), 0)::numeric(12, 2) from stok_mutasi m join produk p on p.id = m.produk_id
   where p.kode = k and m.cabang_id = pg_temp.cab(cabang) $$;
 
--- Paksa saldo awal (koreksi sebagai gudang).
 create function pg_temp.set_saldo(k text, n numeric) returns void language sql as $$
   insert into stok_mutasi (cabang_id, produk_id, jenis, qty, created_by, catatan)
   select pg_temp.cab('TS1'), id, 'koreksi', n - pg_temp.saldo(k), pg_temp.u(3)::uuid, 'uji'
   from produk where kode = k and n - pg_temp.saldo(k) <> 0
 $$;
 
--- Buat pengiriman oleh gudang (a3) untuk kurir tertentu; kembalikan id.
+create function pg_temp.kode(pid uuid) returns text language sql as
+  $$ select kode from pesanan where id = pid $$;
+
+-- Persetujuan penuh BM -> RM -> Owner. Mengembalikan hasil langkah terakhir.
+create function pg_temp.setuju_penuh(pid uuid, bm int default 7) returns text language plpgsql as $$
+begin
+  perform pg_temp.nilai(pg_temp.u(bm), format('select setujui_pesanan(%L, true)', pid));
+  perform pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', pid));
+  return pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, true)', pid));
+end $$;
+
+-- Inventory memindai rak dan mengisi jumlah untuk semua barang, lalu konfirmasi siap angkut.
+create function pg_temp.scan_semua(pid uuid, inv int default 3) returns void language plpgsql as $$
+declare r record;
+begin
+  for r in select i.id, p.kode, i.qty from pesanan_item i join produk p on p.id = i.produk_id
+           where i.pesanan_id = pid order by i.id loop
+    perform pg_temp.nilai(pg_temp.u(inv), format('select siapkan_item(%L, %L, %s)', r.id, r.kode, r.qty));
+  end loop;
+end $$;
+
+create function pg_temp.siapkan(pid uuid, inv int default 3) returns text language plpgsql as $$
+begin
+  perform pg_temp.scan_semua(pid, inv);
+  return pg_temp.nilai(pg_temp.u(inv), format('select konfirmasi_siap(%L)', pid));
+end $$;
+
+-- Buat pesanan oleh sales. st: draft | diajukan | ditolak | disetujui | siap (default).
+create function pg_temp.psn(cust int, items jsonb, st text default 'siap', sales int default 2)
+returns uuid language plpgsql as $$
+declare pid uuid; bm int := case when sales = 10 then 11 else 7 end; inv int := case when sales = 10 then 5 else 3 end;
+begin
+  pid := pg_temp.nilai(pg_temp.u(sales), format(
+    'select simpan_pesanan(null, %L, current_date, null, %L::jsonb, %L)::text',
+    pg_temp.c(cust), items::text, st <> 'draft'))::uuid;
+  if st = 'ditolak' then
+    perform pg_temp.nilai(pg_temp.u(bm), format('select setujui_pesanan(%L, false, ''uji'')', pid));
+  elsif st in ('disetujui', 'siap') then
+    perform pg_temp.setuju_penuh(pid, bm);
+    if st = 'siap' then perform pg_temp.siapkan(pid, inv); end if;
+  end if;
+  return pid;
+end $$;
+
 create function pg_temp.kirim(kurir int, variadic pesanan uuid[]) returns uuid language plpgsql as $$
 declare r text;
 begin
@@ -118,12 +137,21 @@ begin
   return case when r ~ '^[0-9a-f-]{36}$' then r::uuid end;
 end $$;
 
+create function pg_temp.muatan(pid uuid) returns text language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object('produk_id', produk_id, 'qty', q)), '[]'::jsonb)::text
+  from (select produk_id, sum(qty_siap) q from pesanan_item where pesanan_id = pid group by 1) x
+$$;
+
+create function pg_temp.ambil(gid uuid, kurir int, pid uuid) returns text language sql as $$
+  select pg_temp.nilai(pg_temp.u(kurir),
+    format('select ambil_stop(%L, %L, %L::jsonb)', gid, pg_temp.kode(pid), pg_temp.muatan(pid)))
+$$;
+
 create function pg_temp.ambil_semua(gid uuid, kurir int) returns void language plpgsql as $$
 declare r record;
 begin
-  for r in select o.kode from pengiriman_stop s join pesanan o on o.id = s.pesanan_id
-           where s.pengiriman_id = gid order by s.urutan loop
-    perform pg_temp.nilai(pg_temp.u(kurir), format('select ambil_stop(%L, %L)', gid, r.kode));
+  for r in select s.pesanan_id from pengiriman_stop s where s.pengiriman_id = gid order by s.urutan loop
+    perform pg_temp.ambil(gid, kurir, r.pesanan_id);
   end loop;
 end $$;
 
@@ -133,30 +161,124 @@ create function pg_temp.stop(gid uuid, urut int) returns uuid language sql as
 -- Saldo awal gudang TS1.
 insert into stok_mutasi (cabang_id, produk_id, jenis, qty, created_by)
   select pg_temp.cab('TS1'), id, 'masuk', q, pg_temp.u(3)::uuid
-  from (values ('CTRUSS', 100), ('SPANDEX', 10), ('RENG', 50)) v (k, q)
+  from (values ('CTRUSS', 1000), ('SPANDEX', 1000), ('RENG', 1000), ('BONDEX', 1000)) v (k, q)
   join produk on produk.kode = v.k;
+insert into stok_mutasi (cabang_id, produk_id, jenis, qty, created_by)
+  select pg_temp.cab('TS2'), id, 'masuk', 500, pg_temp.u(5)::uuid from produk where kode = 'CTRUSS';
+
+-- ================================================================== G0 persetujuan 3 tingkat
+do $$ declare p uuid; p2 uuid; p3 uuid; p4 uuid; begin
+  p := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 2)), 'diajukan');
+  perform pg_temp.cek('G0', 'supervisor tidak ikut menyetujui', 'ERR%Giliran persetujuan tingkat 1%',
+    pg_temp.nilai(pg_temp.u(1), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'RM mendahului BM', 'ERR%tingkat 1%',
+    pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'Owner mendahului BM', 'ERR%tingkat 1%',
+    pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'BM cabang lain', 'ERR%tingkat 1%',
+    pg_temp.nilai(pg_temp.u(11), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'sales menyetujui pesanannya sendiri', 'ERR%tingkat 1%',
+    pg_temp.nilai(pg_temp.u(2), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'hasil NULL', 'ERR%Pilih setuju%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, null)', p)));
+  perform pg_temp.cek('G0', 'pesanan tidak ada', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', gen_random_uuid())));
+  perform pg_temp.cek('G0', 'user tanpa profil', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(12), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'BM menyetujui (tingkat 1)', 'OK%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'setelah BM: masih diajukan, tahap 1', 'diajukan/1',
+    (select status::text || '/' || tahap_setuju from pesanan where id = p));
+  perform pg_temp.cek('G0', 'BM menyetujui dua kali', 'ERR%tingkat 2%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'sales mengubah item setelah BM menyetujui', 'ERR%setelah mulai disetujui%',
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan_item set qty = 9 where pesanan_id = %L', p)));
+  perform pg_temp.cek('G0', 'sales menarik pesanan ke draft setelah BM menyetujui', 'ERR%tidak bisa ditarik%',
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan set status = ''draft'' where id = %L', p)));
+  update profiles set aktif = false where id = pg_temp.u(13)::uuid;
+  perform pg_temp.cek('G0', 'RM nonaktif (tidak dikenali sebagai pengguna aktif)', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', p)));
+  update profiles set aktif = true where id = pg_temp.u(13)::uuid;
+  perform pg_temp.cek('G0', 'Owner melompati RM', 'ERR%tingkat 2%',
+    pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'omzet belum tercatat sebelum tingkat 3', '0',
+    (select count(*)::text from penjualan where customer_id = pg_temp.c(1)));
+  perform pg_temp.cek('G0', 'RM menyetujui (tingkat 2)', 'OK%',
+    pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'Owner langsung ubah status lewat UPDATE', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('update pesanan set status = ''disetujui'' where id = %L', p)));
+  perform pg_temp.cek('G0', 'Owner mengubah tahap lewat UPDATE', 'ERR%Kolom alur%',
+    pg_temp.nilai(pg_temp.u(0), format('update pesanan set tahap_setuju = 0 where id = %L', p)));
+  perform pg_temp.cek('G0', 'BM mengisi siap_at lewat UPDATE', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('update pesanan set siap_at = now() where id = %L', p)));
+  perform pg_temp.cek('G0', 'Owner menyetujui (tingkat 3)', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'status disetujui', 'disetujui',
+    (select status::text from pesanan where id = p));
+  perform pg_temp.cek('G0', 'omzet tercatat setelah tingkat 3', '1',
+    (select count(*)::text from penjualan where customer_id = pg_temp.c(1)));
+  perform pg_temp.cek('G0', 'tiga catatan persetujuan berurutan BM,RM,Owner', 'BM,RM,Owner',
+    (select string_agg(pr.nama, ',' order by g.tingkat) from pesanan_persetujuan g join profiles pr on pr.id = g.oleh where g.pesanan_id = p));
+  perform pg_temp.cek('G0', 'setujui lagi setelah final', 'ERR%tidak sedang menunggu%',
+    pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, true)', p)));
+  perform pg_temp.cek('G0', 'sales melihat catatan persetujuan pesanannya', '3',
+    pg_temp.nilai(pg_temp.u(2), format('select count(*)::text from pesanan_persetujuan where pesanan_id = %L', p)));
+  perform pg_temp.cek('G0', 'sales tidak bisa menulis catatan persetujuan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(2), format('insert into pesanan_persetujuan (pesanan_id, tingkat, oleh, hasil) values (%L, 1, %L, ''setuju'')', p, pg_temp.u(2))));
+
+  -- penolakan di tiap tingkat
+  p2 := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan');
+  perform pg_temp.cek('G0', 'tolak tanpa alasan', 'ERR%alasan%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, false)', p2)));
+  perform pg_temp.cek('G0', 'tolak alasan spasi', 'ERR%alasan%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, false, ''  '')', p2)));
+  perform pg_temp.cek('G0', 'BM menolak dengan alasan', 'OK%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, false, ''Harga salah'')', p2)));
+  perform pg_temp.cek('G0', 'status ditolak', 'ditolak', (select status::text from pesanan where id = p2));
+  perform pg_temp.cek('G0', 'pesanan ditolak tidak bisa disetujui', 'ERR%tidak sedang menunggu%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', p2)));
+  perform pg_temp.cek('G0', 'ditolak tidak mencatat omzet', '0',
+    (select count(*)::text from penjualan where customer_id = pg_temp.c(2)));
+
+  p3 := pg_temp.psn(3, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan');
+  perform pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', p3));
+  perform pg_temp.cek('G0', 'RM menolak', 'OK%',
+    pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, false, ''Kredit macet'')', p3)));
+  perform pg_temp.cek('G0', 'ditolak di tingkat 2', 'ditolak', (select status::text from pesanan where id = p3));
+
+  p4 := pg_temp.psn(4, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan');
+  perform pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', p4));
+  perform pg_temp.nilai(pg_temp.u(13), format('select setujui_pesanan(%L, true)', p4));
+  perform pg_temp.cek('G0', 'Owner menolak', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), format('select setujui_pesanan(%L, false, ''Batas kredit'')', p4)));
+  perform pg_temp.cek('G0', 'ditolak di tingkat 3', 'ditolak', (select status::text from pesanan where id = p4));
+  perform pg_temp.cek('G0', 'pesanan draft belum bisa disetujui', 'ERR%tidak sedang menunggu%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', pg_temp.psn(5, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft'))));
+  perform pg_temp.cek('G0', 'RM melihat pesanan semua cabang', 'true',
+    pg_temp.nilai(pg_temp.u(13), 'select (count(*) = (select count(*) from pesanan))::text from pesanan'));
+  perform pg_temp.cek('G0', 'penolakan lintas cabang: pesanan TS2 disetujui BM TS2', 'OK%', (
+    select pg_temp.nilai(pg_temp.u(11), format('select setujui_pesanan(%L, true)', pg_temp.psn(20, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 10)))));
+end $$;
 
 -- ================================================================== G1 pesanan yang boleh dikirim
-do $$ declare pd uuid; pa uuid; pt uuid; ps uuid; p_ts2 uuid; hantu uuid := gen_random_uuid(); begin
+do $$ declare pd uuid; pa uuid; pt uuid; ps uuid; pb uuid; p_ts2 uuid; hantu uuid := gen_random_uuid(); begin
   pd := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft');
   pa := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan');
   pt := pg_temp.psn(3, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'ditolak');
-  ps := pg_temp.psn(4, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui');
-  p_ts2 := pg_temp.nilai(pg_temp.u(10), format(
-    'select simpan_pesanan(null, %L, current_date, null, %L::jsonb, true)::text',
-    pg_temp.c(20), jsonb_build_array(pg_temp.item('CTRUSS', 1))::text))::uuid;
-  perform pg_temp.nilai(pg_temp.u(11), format('update pesanan set status = ''disetujui'' where id = %L returning id::text', p_ts2));
-  perform pg_temp.s('ps', ps::text);
-  perform pg_temp.s('p_ts2', p_ts2::text);
-  perform pg_temp.cek('G1', 'pesanan draft tidak bisa dikirim', 'ERR%Hanya pesanan disetujui%',
+  pb := pg_temp.psn(6, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui');
+  ps := pg_temp.psn(4, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap');
+  p_ts2 := pg_temp.psn(20, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 10);
+  perform pg_temp.cek('G1', 'draft tidak bisa dikirim', 'ERR%Hanya pesanan disetujui%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), pd)));
-  perform pg_temp.cek('G1', 'pesanan diajukan tidak bisa dikirim', 'ERR%Hanya pesanan disetujui%',
+  perform pg_temp.cek('G1', 'diajukan tidak bisa dikirim', 'ERR%Hanya pesanan disetujui%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), pa)));
-  perform pg_temp.cek('G1', 'pesanan ditolak tidak bisa dikirim', 'ERR%Hanya pesanan disetujui%',
+  perform pg_temp.cek('G1', 'ditolak tidak bisa dikirim', 'ERR%Hanya pesanan disetujui%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), pt)));
+  perform pg_temp.cek('G1', 'disetujui tapi belum siap angkut', 'ERR%belum dikonfirmasi siap angkut%',
+    pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), pb)));
   perform pg_temp.cek('G1', 'id pesanan tidak ada', 'ERR%Hanya pesanan disetujui%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), hantu)));
-  perform pg_temp.cek('G1', 'pesanan yang sama dua kali dalam satu daftar', 'ERR%',
+  perform pg_temp.cek('G1', 'pesanan sama dua kali dalam daftar', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L,%L]::uuid[])::text', pg_temp.u(4), ps, ps)));
   perform pg_temp.cek('G1', 'daftar berisi NULL', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L, null]::uuid[])::text', pg_temp.u(4), ps)));
@@ -168,280 +290,364 @@ do $$ declare pd uuid; pa uuid; pt uuid; ps uuid; p_ts2 uuid; hantu uuid := gen_
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), p_ts2)));
   perform pg_temp.cek('G1', 'kurir cabang lain oleh gudang cabang ini', 'ERR%bukan di cabang Anda%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(6), ps)));
-  perform pg_temp.cek('G1', 'user tanpa profil membuat pengiriman', 'ERR%Tidak boleh membuat%',
+  perform pg_temp.cek('G1', 'user tanpa profil', 'ERR%Tidak boleh membuat%',
     pg_temp.nilai(pg_temp.u(12), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
+  perform pg_temp.cek('G1', 'RM tidak membuat pengiriman', 'ERR%Tidak boleh membuat%',
+    pg_temp.nilai(pg_temp.u(13), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
   update profiles set aktif = false where id = pg_temp.u(4)::uuid;
-  perform pg_temp.cek('G1', 'kurir nonaktif tidak bisa ditugaskan', 'ERR%Kurir tidak ditemukan%',
+  perform pg_temp.cek('G1', 'kurir nonaktif', 'ERR%Kurir tidak ditemukan%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
   update profiles set aktif = true where id = pg_temp.u(4)::uuid;
   update profiles set aktif = false where id = pg_temp.u(3)::uuid;
-  perform pg_temp.cek('G1', 'gudang nonaktif tidak bisa membuat pengiriman', 'ERR%Tidak boleh membuat%',
+  perform pg_temp.cek('G1', 'gudang nonaktif', 'ERR%Tidak boleh membuat%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
   update profiles set aktif = true where id = pg_temp.u(3)::uuid;
   perform pg_temp.cek('G1', 'sales dipilih jadi kurir', 'ERR%Kurir tidak ditemukan%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(2), ps)));
-  perform pg_temp.cek('G1', 'owner membuat lintas cabang (kurir TS2, pesanan TS2)', '%-%-%-%-%',
+  perform pg_temp.cek('G1', 'owner lintas cabang (kurir TS2, pesanan TS2)', '%-%-%-%-%',
     pg_temp.nilai(pg_temp.u(0), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(6), p_ts2)));
   perform pg_temp.cek('G1', 'BM membuat pengiriman', '%-%-%-%-%',
     pg_temp.nilai(pg_temp.u(7), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
+  perform pg_temp.cek('G1', 'pesanan yang sama ke pengiriman kedua', 'ERR%sudah masuk pengiriman lain%',
+    pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), ps)));
 end $$;
 
--- ================================================================== G2 pesanan disetujui diubah atau dihapus
-do $$ declare ps uuid := pg_temp.g('ps')::uuid; pb uuid; pk uuid; begin
-  -- ps sudah masuk pengiriman (BM di atas). pb disetujui tapi belum dikirim.
+-- ================================================================== G2 pesanan diubah atau dihapus
+do $$ declare pb uuid; pk uuid; ps uuid; begin
   pb := pg_temp.psn(5, jsonb_build_array(pg_temp.item('RENG', 2)), 'disetujui');
-  perform pg_temp.s('pb', pb::text);
-  perform pg_temp.cek('G2', 'supervisor menghapus pesanan yang sedang dalam pengiriman (RLS: 0 baris)', 'OK:0',
+  ps := (select pesanan_id from pengiriman_stop limit 1);
+  perform pg_temp.cek('G2', 'supervisor menghapus pesanan dalam pengiriman (RLS)', 'OK:0',
     pg_temp.nilai(pg_temp.u(1), format('delete from pesanan where id = %L', ps)));
-  perform pg_temp.cek('G2', 'supervisor menghapus pesanan disetujui (belum dikirim) (RLS: 0 baris)', 'OK:0',
-    pg_temp.nilai(pg_temp.u(1), format('delete from pesanan where id = %L', pb)));
-  perform pg_temp.cek('G2', 'supervisor mengubah status disetujui -> ditolak', 'ERR%tidak diizinkan%',
-    pg_temp.nilai(pg_temp.u(1), format('update pesanan set status = ''ditolak'' where id = %L', ps)));
-  perform pg_temp.cek('G2', 'supervisor mengubah status disetujui -> draft', 'ERR%',
-    pg_temp.nilai(pg_temp.u(1), format('update pesanan set status = ''draft'' where id = %L', ps)));
+  perform pg_temp.cek('G2', 'BM menghapus pesanan disetujui (RLS)', 'OK:0',
+    pg_temp.nilai(pg_temp.u(7), format('delete from pesanan where id = %L', pb)));
+  perform pg_temp.cek('G2', 'owner mengubah disetujui -> ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('update pesanan set status = ''ditolak'' where id = %L', pb)));
+  perform pg_temp.cek('G2', 'owner mengubah disetujui -> draft', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('update pesanan set status = ''draft'' where id = %L', pb)));
   perform pg_temp.cek('G2', 'mengubah item pesanan disetujui', 'ERR%tidak bisa diubah%',
-    pg_temp.nilai(pg_temp.u(1), format('update pesanan_item set qty = 99 where pesanan_id = %L', ps)));
+    pg_temp.nilai(pg_temp.u(7), format('update pesanan_item set qty = 99 where pesanan_id = %L', pb)));
   perform pg_temp.cek('G2', 'menghapus item pesanan disetujui', 'ERR%tidak bisa diubah%',
-    pg_temp.nilai(pg_temp.u(1), format('delete from pesanan_item where pesanan_id = %L', ps)));
+    pg_temp.nilai(pg_temp.u(7), format('delete from pesanan_item where pesanan_id = %L', pb)));
   perform pg_temp.cek('G2', 'sales mengubah pesanan disetujui miliknya', '%0 baris%',
-    pg_temp.nilai(pg_temp.u(2), format('update pesanan set catatan = ''x'' where id = %L returning id::text', ps)));
-  perform pg_temp.cek('G2', 'sales menghapus pesanan yang sudah diajukan', 'OK:0',
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan set catatan = ''x'' where id = %L returning id::text', pb)));
+  perform pg_temp.cek('G2', 'sales menghapus pesanan diajukan', 'OK:0',
     pg_temp.nilai(pg_temp.u(2), format('delete from pesanan where id = %L', pg_temp.psn(6, jsonb_build_array(pg_temp.item('RENG', 1)), 'diajukan'))));
   pk := pg_temp.psn(7, jsonb_build_array(pg_temp.item('RENG', 1)), 'draft');
-  perform pg_temp.cek('G2', 'sales mengganti kode pesanan drafnya', 'ERR%',
+  perform pg_temp.cek('G2', 'sales mengganti kode pesanan draf', 'ERR%',
     pg_temp.nilai(pg_temp.u(2), format('update pesanan set kode = ''PSN-9999'' where id = %L', pk)));
+  perform pg_temp.cek('G2', 'sales mengisi siap_at pada draf', 'ERR%Kolom alur%',
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan set siap_at = now() where id = %L', pk)));
+  perform pg_temp.cek('G2', 'sales mengisi qty_siap pada item draf', 'ERR%penyiapan%',
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan_item set qty_siap = qty where pesanan_id = %L', pk)));
   perform pg_temp.cek('G2', 'inventory mengubah status pesanan', '%0 baris%',
     pg_temp.nilai(pg_temp.u(3), format('update pesanan set status = ''ditolak'' where id = %L returning id::text', pk)));
 end $$;
 
--- ================================================================== G3 ambil barang
-do $$ declare ps uuid := pg_temp.g('ps')::uuid; gid uuid; kd text; begin
-  -- pengiriman BM tadi memuat ps; ambil id-nya
-  select s.pengiriman_id into gid from pengiriman_stop s where s.pesanan_id = ps;
-  perform pg_temp.s('g_ambil', gid::text);
-  kd := pg_temp.kode(ps);
-  perform pg_temp.cek('G3', 'kurir lain (cabang sama) mengambil', 'ERR%bukan tugas Anda%',
-    pg_temp.nilai(pg_temp.u(8), format('select ambil_stop(%L, %L)', gid, kd)));
-  perform pg_temp.cek('G3', 'kode kosong', 'ERR%tidak ada di pengiriman ini%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gid, '')));
-  perform pg_temp.cek('G3', 'kode NULL', 'ERR%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, null)', gid)));
-  perform pg_temp.cek('G3', 'kode dari pesanan yang tidak ada di pengiriman ini', 'ERR%tidak ada di pengiriman ini%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gid, pg_temp.kode(pg_temp.g('pb')::uuid))));
-  perform pg_temp.cek('G3', 'berangkat sebelum ada yang diambil', 'ERR%belum diambil%',
-    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gid)));
+-- ================================================================== G3 penyiapan inventory (scan rak)
+do $$ declare pd uuid; pa uuid; pb uuid; pm uuid; i1 uuid; i2 uuid; s0 numeric; ia uuid; begin
+  perform pg_temp.set_saldo('CTRUSS', 10);
+  perform pg_temp.set_saldo('SPANDEX', 100);
+  pa := pg_temp.psn(8, jsonb_build_array(pg_temp.item('CTRUSS', 8)), 'disetujui');
+  ia := (select id from pesanan_item where pesanan_id = pa);
+  s0 := pg_temp.saldo('CTRUSS');
+  perform pg_temp.cek('G3', 'scan barang yang salah (Spandex untuk item C-Truss)', 'ERR%bukan C-Truss%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''SPANDEX'', 8)', ia)));
+  perform pg_temp.cek('G3', 'tanpa scan (kode kosong)', 'ERR%Scan QR%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, '''', 8)', ia)));
+  perform pg_temp.cek('G3', 'kode NULL', 'ERR%Scan QR%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, null, 8)', ia)));
+  perform pg_temp.cek('G3', 'jumlah kurang dari pesanan', 'ERR%harus sama%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', 7)', ia)));
+  perform pg_temp.cek('G3', 'jumlah lebih dari pesanan', 'ERR%harus sama%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', 9)', ia)));
+  perform pg_temp.cek('G3', 'jumlah nol', 'ERR%Isi jumlah%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', 0)', ia)));
+  perform pg_temp.cek('G3', 'jumlah NULL', 'ERR%Isi jumlah%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', null)', ia)));
+  perform pg_temp.cek('G3', 'kurir mencoba menyiapkan', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(4), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
+  perform pg_temp.cek('G3', 'sales mencoba menyiapkan', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(2), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
+  perform pg_temp.cek('G3', 'inventory cabang lain', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(5), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
+  perform pg_temp.cek('G3', 'item tidak ada', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', 8)', gen_random_uuid())));
+  perform pg_temp.cek('G3', 'konfirmasi sebelum ada barang dicocokkan', 'ERR%belum dicocokkan%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pa)));
+  perform pg_temp.cek('G3', 'huruf kecil dan spasi pada kode rak diterima', 'OK%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, '' ctruss '', 8)', ia)));
+  perform pg_temp.cek('G3', 'menyiapkan tidak mengubah stok sebelum konfirmasi', s0::text, pg_temp.saldo('CTRUSS')::text);
+  pd := pg_temp.psn(9, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan');
+  perform pg_temp.cek('G3', 'pesanan diajukan tidak bisa disiapkan', 'ERR%belum disetujui penuh%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', 1)',
+      (select id from pesanan_item where pesanan_id = pd))));
+
+  -- stok kurang di gudang saat konfirmasi (8 sudah dipakai di pa; sisa 2)
+  perform pg_temp.cek('G3', 'konfirmasi pesanan pertama (8 dari 10)', 'OK%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pa)));
+  perform pg_temp.cek('G3', 'stok berkurang saat siap angkut', (s0 - 8)::text, pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G3', 'konfirmasi dua kali', 'ERR%sudah dikonfirmasi%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pa)));
+  perform pg_temp.cek('G3', 'scan ulang setelah siap', 'ERR%sudah dikonfirmasi%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
+  perform pg_temp.cek('G3', 'mutasi keluar tepat 1 baris', '1',
+    (select count(*)::text from stok_mutasi where pesanan_id = pa and jenis = 'keluar'));
+
+  pb := pg_temp.psn(10, jsonb_build_array(pg_temp.item('CTRUSS', 5)), 'disetujui');
+  perform pg_temp.scan_semua(pb);
+  perform pg_temp.cek('G3', 'stok habis mendadak: konfirmasi ditolak (butuh 5, ada 2)', 'ERR%Stok C-Truss kurang%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pb)));
+  perform pg_temp.cek('G3', 'pesanan tetap belum siap setelah ditolak', 'true',
+    (select (siap_at is null)::text from pesanan where id = pb));
+  perform pg_temp.cek('G3', 'saldo tak berubah karena penolakan', (s0 - 8)::text, pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.nilai(pg_temp.u(3), format('insert into stok_mutasi (cabang_id, produk_id, jenis, qty) select %L, id, ''masuk'', 10 from produk where kode = ''CTRUSS''', pg_temp.cab('TS1')));
+  perform pg_temp.cek('G3', 'barang masuk lalu konfirmasi berhasil', 'OK%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pb)));
+
+  -- dua item berbeda dalam satu pesanan
+  pm := pg_temp.psn(11, jsonb_build_array(pg_temp.item('SPANDEX', 3), pg_temp.item('RENG', 4)), 'disetujui');
+  i1 := (select i.id from pesanan_item i join produk p on p.id = i.produk_id where i.pesanan_id = pm and p.kode = 'SPANDEX');
+  i2 := (select i.id from pesanan_item i join produk p on p.id = i.produk_id where i.pesanan_id = pm and p.kode = 'RENG');
+  perform pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''SPANDEX'', 3)', i1));
+  perform pg_temp.cek('G3', 'baru satu dari dua barang: konfirmasi ditolak', 'ERR%belum dicocokkan%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pm)));
+  perform pg_temp.cek('G3', 'item kedua discan dengan QR item pertama', 'ERR%bukan Reng%',
+    pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''SPANDEX'', 4)', i2)));
+  perform pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''RENG'', 4)', i2));
+  perform pg_temp.cek('G3', 'dua barang cocok: konfirmasi berhasil', 'OK%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pm)));
+  perform pg_temp.cek('G3', 'dua mutasi keluar', '2',
+    (select count(*)::text from stok_mutasi where pesanan_id = pm and jenis = 'keluar'));
+
+  -- batal siap angkut
+  perform pg_temp.cek('G3', 'batal siap tanpa alasan', 'ERR%alasan%',
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, '' '')', pm)));
+  perform pg_temp.cek('G3', 'batal siap oleh kurir', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(4), format('select batalkan_siap(%L, ''x'')', pm)));
+  perform pg_temp.cek('G3', 'batal siap pesanan yang belum siap', 'ERR%belum dikonfirmasi%',
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, ''x'')', pg_temp.psn(12, jsonb_build_array(pg_temp.item('RENG', 1)), 'disetujui'))));
+  perform pg_temp.cek('G3', 'batal siap: barang rusak', 'OK%',
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, ''Barang rusak'')', pm)));
+  perform pg_temp.cek('G3', 'stok kembali (net nol untuk pesanan ini)', '0.00',
+    (select coalesce(sum(qty), 0)::numeric(12, 2)::text from stok_mutasi where pesanan_id = pm));
+  perform pg_temp.cek('G3', 'penyiapan direset', 'true',
+    (select (siap_at is null and not exists (select 1 from pesanan_item where pesanan_id = pm and qty_siap is not null))::text from pesanan where id = pm));
+  perform pg_temp.cek('G3', 'disiapkan ulang berhasil', 'OK%', pg_temp.siapkan(pm));
+end $$;
+
+-- ================================================================== G4 kurir memuat (kode + checklist)
+do $$ declare pa uuid; pq uuid; g uuid; gq uuid; kd text; ct uuid; sp uuid; bx uuid; begin
+  perform pg_temp.set_saldo('CTRUSS', 1000);
+  perform pg_temp.set_saldo('SPANDEX', 1000);
+  select id into ct from produk where kode = 'CTRUSS';
+  select id into sp from produk where kode = 'SPANDEX';
+  select id into bx from produk where kode = 'BONDEX';
+  pa := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 4), pg_temp.item('SPANDEX', 2)));
+  pq := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 4)));
+  g := pg_temp.kirim(4, pa);
+  gq := pg_temp.kirim(8, pq);
+  kd := pg_temp.kode(pa);
+  perform pg_temp.cek('G4', 'kurir lain (cabang sama) memuat', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(8), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd, pg_temp.muatan(pa))));
+  perform pg_temp.cek('G4', 'gudang memuat atas nama kurir', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(3), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd, pg_temp.muatan(pa))));
+  perform pg_temp.cek('G4', 'tanpa checklist (muatan NULL)', 'ERR%Centang barang%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', g, kd)));
+  perform pg_temp.cek('G4', 'checklist kosong', 'ERR%Centang barang%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, ''[]''::jsonb)', g, kd)));
+  perform pg_temp.cek('G4', 'checklist bukan array', 'ERR%Centang barang%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, ''{}''::jsonb)', g, kd)));
+  perform pg_temp.cek('G4', 'jumlah C-Truss kurang', 'ERR%Muatan C-Truss tidak cocok%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd,
+      jsonb_build_array(jsonb_build_object('produk_id', ct, 'qty', 3), jsonb_build_object('produk_id', sp, 'qty', 2))::text)));
+  perform pg_temp.cek('G4', 'jumlah C-Truss lebih', 'ERR%Muatan C-Truss tidak cocok%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd,
+      jsonb_build_array(jsonb_build_object('produk_id', ct, 'qty', 5), jsonb_build_object('produk_id', sp, 'qty', 2))::text)));
+  perform pg_temp.cek('G4', 'satu barang tidak dicentang (Spandex hilang)', 'ERR%Muatan Spandex tidak cocok%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd,
+      jsonb_build_array(jsonb_build_object('produk_id', ct, 'qty', 4))::text)));
+  perform pg_temp.cek('G4', 'barang asing ikut dimuat (Bondex)', 'ERR%Muatan Bondex tidak cocok%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd,
+      jsonb_build_array(jsonb_build_object('produk_id', ct, 'qty', 4), jsonb_build_object('produk_id', sp, 'qty', 2), jsonb_build_object('produk_id', bx, 'qty', 1))::text)));
+  perform pg_temp.cek('G4', 'produk_id bukan uuid', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, kd,
+      jsonb_build_array(jsonb_build_object('produk_id', 'abc', 'qty', 4))::text)));
+  perform pg_temp.cek('G4', 'kode kosong', 'ERR%tidak ada di pengiriman ini%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, '''', %L::jsonb)', g, pg_temp.muatan(pa))));
+  perform pg_temp.cek('G4', 'kode NULL', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, null, %L::jsonb)', g, pg_temp.muatan(pa))));
+  perform pg_temp.cek('G4', 'kode pesanan dari pengiriman lain', 'ERR%tidak ada di pengiriman ini%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, pg_temp.kode(pq), pg_temp.muatan(pq))));
+  perform pg_temp.cek('G4', 'berangkat sebelum dimuat', 'ERR%belum dimuat%',
+    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
+  perform pg_temp.cek('G4', 'percobaan gagal tidak menandai diambil', 'true',
+    (select (diambil_at is null)::text from pengiriman_stop where pengiriman_id = g));
   update profiles set aktif = false where id = pg_temp.u(4)::uuid;
-  perform pg_temp.cek('G3', 'kurir nonaktif mengambil barang', 'ERR%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gid, kd)));
+  perform pg_temp.cek('G4', 'kurir nonaktif memuat', 'ERR%bukan tugas Anda%', pg_temp.ambil(g, 4, pa));
   update profiles set aktif = true where id = pg_temp.u(4)::uuid;
   update profiles set role = 'sales' where id = pg_temp.u(4)::uuid;
-  perform pg_temp.cek('G3', 'user yang perannya sudah bukan kurir mengambil barang', 'ERR%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gid, kd)));
+  perform pg_temp.cek('G4', 'perannya sudah bukan kurir', 'ERR%bukan tugas Anda%', pg_temp.ambil(g, 4, pa));
   update profiles set role = 'miles' where id = pg_temp.u(4)::uuid;
-  perform pg_temp.cek('G3', 'ambil huruf kecil dan berspasi', 'OK%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gid, ' ' || lower(kd) || ' ')));
-  perform pg_temp.cek('G3', 'ambil dua kali', 'ERR%sudah diambil%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gid, kd)));
+  perform pg_temp.cek('G4', 'muat dengan checklist cocok', 'OK%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L, %L::jsonb)', g, ' ' || lower(kd) || ' ', pg_temp.muatan(pa))));
+  perform pg_temp.cek('G4', 'muat dua kali', 'ERR%sudah diambil%', pg_temp.ambil(g, 4, pa));
+  perform pg_temp.cek('G4', 'jumlah satu produk dipecah dua baris (2+2) dijumlahkan', 'OK%',
+    pg_temp.nilai(pg_temp.u(8), format('select ambil_stop(%L, %L, %L::jsonb)', gq, pg_temp.kode(pq),
+      jsonb_build_array(jsonb_build_object('produk_id', ct, 'qty', 2), jsonb_build_object('produk_id', ct, 'qty', 2))::text)));
+  perform pg_temp.cek('G4', 'berangkat setelah semua dimuat', 'OK%',
+    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
+  perform pg_temp.cek('G4', 'muat setelah berangkat', 'ERR%sudah berangkat%', pg_temp.ambil(g, 4, pa));
 end $$;
 
--- ================================================================== G4 stok dan berangkat
-do $$ declare pa uuid; pb uuid; ga uuid; gb uuid; begin
+-- ================================================================== G5 stok, terkirim, penerima tidak ada
+do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 numeric; pb uuid; gb uuid; sb numeric; begin
   perform pg_temp.set_saldo('CTRUSS', 100);
-
-  -- 4.1 stok cukup
-  pa := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 60)));
-  ga := pg_temp.kirim(8, pa);
-  perform pg_temp.ambil_semua(ga, 8);
-  perform pg_temp.cek('G4', 'berangkat dengan stok cukup (60 dari 100)', 'OK%',
-    pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', ga)));
-
-  -- 4.3 pengiriman kedua berangkat saat yang pertama masih di jalan: 60 + 60 > 100
-  pb := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 60)));
-  gb := pg_temp.kirim(4, pb);
-  perform pg_temp.ambil_semua(gb, 4);
-  perform pg_temp.cek('G4', 'berangkat bila stok dikurangi muatan yang masih di jalan tidak cukup', 'ERR%Stok%',
-    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gb)));
-  perform pg_temp.s('ga', ga::text);
-  perform pg_temp.s('gb', gb::text);
-end $$;
-
-do $$ declare ga uuid := pg_temp.g('ga')::uuid; gb uuid := pg_temp.g('gb')::uuid; pc uuid; gc uuid; s1 uuid; begin
-  -- yang pertama terkirim: saldo 100 -> 40, lalu yang kedua bisa berangkat? 40 < 60 -> tetap tidak
-  s1 := pg_temp.stop(ga, 1);
-  perform pg_temp.cek('G4', 'terkirim mengeluarkan stok 60', 'OK%',
-    pg_temp.nilai(pg_temp.u(8), format('select selesaikan_stop(%L, true)', s1)));
-  perform pg_temp.cek('G4', 'saldo setelah terkirim = 40', '40.00',
-    pg_temp.saldo('CTRUSS')::text);
-  perform pg_temp.cek('G4', 'stok kurang saat gudang sudah terisi 40 (butuh 60)', 'ERR%Stok%',
-    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gb)));
-  -- barang masuk 30 -> 70 cukup
-  perform pg_temp.nilai(pg_temp.u(3), format(
-    'insert into stok_mutasi (cabang_id, produk_id, jenis, qty) select %L, id, ''masuk'', 30 from produk where kode = ''CTRUSS''', pg_temp.cab('TS1')));
-  perform pg_temp.cek('G4', 'setelah barang masuk, berangkat berhasil', 'OK%',
-    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gb)));
-
-  -- 4.2 stok mendadak habis sebelum berangkat (opname menyatakan hilang)
-  perform pg_temp.set_saldo('SPANDEX', 10);
-  pc := pg_temp.psn(3, jsonb_build_array(pg_temp.item('SPANDEX', 5)));
-  gc := pg_temp.kirim(8, pc);
-  perform pg_temp.ambil_semua(gc, 8);
-  perform pg_temp.set_saldo('SPANDEX', 0);
-  perform pg_temp.cek('G4', 'stok habis mendadak sebelum berangkat', 'ERR%Stok%',
-    pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', gc)));
-  perform pg_temp.set_saldo('SPANDEX', 10);
-  perform pg_temp.cek('G4', 'setelah stok dipulihkan, berangkat berhasil', 'OK%',
-    pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', gc)));
-
-  -- 4.4 stok habis di tengah jalan: kurir tetap boleh menutup tujuan, saldo jadi negatif
-  perform pg_temp.set_saldo('SPANDEX', 0);
-  perform pg_temp.cek('G4', 'stok habis saat di jalan: tujuan tetap bisa ditutup terkirim', 'OK%',
-    pg_temp.nilai(pg_temp.u(8), format('select selesaikan_stop(%L, true)', pg_temp.stop(gc, 1))));
-  perform pg_temp.cek('G4', 'saldo bisa negatif (selisih terlihat di Hitung stok)', '-5.00',
-    pg_temp.saldo('SPANDEX')::text);
-  perform pg_temp.cek('G4', 'pengiriman selesai otomatis', 'selesai',
-    (select status::text from pengiriman where id = gc));
-end $$;
-
--- 4.5 angka "dipesan" di stok_cabang
-do $$ declare p uuid; g uuid; sblm numeric; sesudah numeric; sld numeric; begin
   perform pg_temp.set_saldo('RENG', 50);
-  select dipesan into sblm from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'RENG';
-  p := pg_temp.psn(4, jsonb_build_array(pg_temp.item('RENG', 7)));
-  select dipesan into sesudah from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'RENG';
-  perform pg_temp.cek('G4', '"dipesan" naik saat pesanan disetujui', (sblm + 7)::numeric(12,2)::text, sesudah::numeric(12,2)::text);
-  g := pg_temp.kirim(4, p);
-  perform pg_temp.ambil_semua(g, 4);
-  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1)));
-  select dipesan into sesudah from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'RENG';
-  perform pg_temp.cek('G4', '"dipesan" kembali saat terkirim', sblm::numeric(12,2)::text, sesudah::numeric(12,2)::text);
-  perform pg_temp.cek('G4', 'saldo RENG turun 7', '43.00', pg_temp.saldo('RENG')::text);
-end $$;
-
--- ================================================================== G5 penerima tidak ada, gagal, kirim ulang
-do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; saldo0 numeric; begin
-  perform pg_temp.set_saldo('CTRUSS', 100);
   p1 := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 10)));
   p2 := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 5), pg_temp.item('RENG', 3)));
+  perform pg_temp.cek('G5', 'saldo setelah dua pesanan siap angkut (100-10-5)', '85.00', pg_temp.saldo('CTRUSS')::text);
   g := pg_temp.kirim(4, p1, p2);
   perform pg_temp.ambil_semua(g, 4);
-  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  perform pg_temp.cek('G5', 'berangkat tidak memotong stok lagi', 'OK%',
+    pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
+  perform pg_temp.cek('G5', 'saldo tetap setelah berangkat', '85.00', pg_temp.saldo('CTRUSS')::text);
   s1 := pg_temp.stop(g, 1); s2 := pg_temp.stop(g, 2);
-  saldo0 := pg_temp.saldo('CTRUSS');
   perform pg_temp.cek('G5', 'gagal tanpa alasan', 'ERR%alasan%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false)', s1)));
-  perform pg_temp.cek('G5', 'gagal dengan alasan spasi saja', 'ERR%alasan%',
+  perform pg_temp.cek('G5', 'gagal alasan spasi', 'ERR%alasan%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', s1, '   ')));
-  perform pg_temp.cek('G5', 'hasil NULL (bukan true/false)', 'ERR%',
+  perform pg_temp.cek('G5', 'hasil NULL', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, null, %L)', s1, 'x')));
   perform pg_temp.cek('G5', 'stop belum berubah setelah percobaan gagal', 'menunggu',
     (select status::text from pengiriman_stop where id = s1));
   perform pg_temp.cek('G5', 'penerima tidak ada: gagal dengan alasan', 'OK%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', s1, 'Toko tutup')));
-  perform pg_temp.cek('G5', 'gagal tidak mengubah stok', saldo0::text, pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'gagal mengembalikan stok (85 + 10)', '95.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'pesanan gagal harus disiapkan ulang', 'true',
+    (select (siap_at is null and not exists (select 1 from pesanan_item where pesanan_id = p1 and qty_siap is not null))::text from pesanan where id = p1));
   perform pg_temp.cek('G5', 'tujuan gagal lalu ditutup terkirim', 'ERR%sudah diselesaikan%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s1)));
-  perform pg_temp.cek('G5', 'tujuan kedua terkirim, 2 item keluar', 'OK%',
+  perform pg_temp.cek('G5', 'tujuan kedua terkirim', 'OK%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s2)));
+  perform pg_temp.cek('G5', 'terkirim tidak mengubah stok', '95.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.cek('G5', 'retry jaringan: terkirim dua kali', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s2)));
-  perform pg_temp.cek('G5', 'stok keluar tepat sekali untuk tujuan 2 (CTRUSS 5)', (saldo0 - 5)::text,
-    pg_temp.saldo('CTRUSS')::text);
-  perform pg_temp.cek('G5', 'mutasi keluar tepat 2 baris untuk pesanan 2', '2',
-    (select count(*)::text from stok_mutasi where pesanan_id = p2 and jenis = 'keluar'));
-  perform pg_temp.cek('G5', 'pengiriman selesai walau satu gagal', 'selesai',
-    (select status::text from pengiriman where id = g));
-  perform pg_temp.cek('G5', 'menutup tujuan di pengiriman yang sudah selesai', 'ERR%sudah selesai%',
+  perform pg_temp.cek('G5', 'stok tidak berubah oleh retry', '95.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'p2: dua mutasi keluar, tanpa masuk', '2/0',
+    (select count(*) filter (where jenis = 'keluar') || '/' || count(*) filter (where jenis = 'masuk') from stok_mutasi where pesanan_id = p2));
+  perform pg_temp.cek('G5', 'pengiriman selesai walau satu gagal', 'selesai', (select status::text from pengiriman where id = g));
+  perform pg_temp.cek('G5', 'menutup tujuan di pengiriman selesai', 'ERR%sudah selesai%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s1)));
 
-  -- jadwal ulang pesanan yang gagal; kali ini gagal lagi, lalu terkirim di percobaan ketiga
+  perform pg_temp.cek('G5', 'jadwal ulang tanpa disiapkan lagi', 'ERR%belum dikonfirmasi siap angkut%',
+    pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), p1)));
+  perform pg_temp.cek('G5', 'disiapkan ulang (stok keluar lagi)', 'OK%', pg_temp.siapkan(p1));
+  perform pg_temp.cek('G5', 'saldo setelah siap ulang', '85.00', pg_temp.saldo('CTRUSS')::text);
   g2 := pg_temp.kirim(8, p1);
-  perform pg_temp.cek('G5', 'pesanan gagal dijadwalkan ulang', '%-%-%-%-%', g2::text);
-  perform pg_temp.cek('G5', 'pesanan terkirim tidak bisa dijadwalkan lagi', 'ERR%sudah masuk pengiriman lain%',
+  perform pg_temp.cek('G5', 'jadwal ulang setelah siap ulang', '%-%-%-%-%', g2::text);
+  perform pg_temp.cek('G5', 'pesanan terkirim tak bisa dijadwalkan lagi', 'ERR%sudah masuk pengiriman lain%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), p2)));
   perform pg_temp.ambil_semua(g2, 8);
   perform pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', g2));
   perform pg_temp.nilai(pg_temp.u(8), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(g2, 1), 'Pemilik di luar kota'));
-  perform pg_temp.cek('G5', 'gagal dua kali berturut-turut: stok tetap', (saldo0 - 5)::text, pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'gagal kedua: stok kembali lagi', '95.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.siapkan(p1);
   g3 := pg_temp.kirim(4, p1);
   perform pg_temp.ambil_semua(g3, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g3));
   perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g3, 1)));
-  perform pg_temp.cek('G5', 'percobaan ketiga terkirim: stok keluar sekali (10)', (saldo0 - 15)::text, pg_temp.saldo('CTRUSS')::text);
-  perform pg_temp.cek('G5', 'total mutasi keluar untuk pesanan 1 = 1 baris', '1',
-    (select count(*)::text from stok_mutasi where pesanan_id = p1 and jenis = 'keluar'));
+  perform pg_temp.cek('G5', 'percobaan ketiga terkirim: stok akhir 85', '85.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'bersih untuk p1 = keluar 10', '-10.00',
+    (select coalesce(sum(qty), 0)::numeric(12, 2)::text from stok_mutasi where pesanan_id = p1));
+
+  -- angka "dipesan" mengikuti siklus pesanan (produk Bondex belum pernah dipakai)
+  pb := pg_temp.psn(3, jsonb_build_array(pg_temp.item('BONDEX', 7)), 'disetujui');
+  perform pg_temp.cek('G5', '"dipesan" naik saat disetujui penuh', '7.00',
+    (select f.dipesan::numeric(12, 2)::text from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'BONDEX'));
+  perform pg_temp.siapkan(pb);
+  perform pg_temp.cek('G5', '"dipesan" turun saat barang keluar (siap angkut)', '0.00',
+    (select f.dipesan::numeric(12, 2)::text from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'BONDEX'));
+  gb := pg_temp.kirim(4, pb);
+  perform pg_temp.ambil_semua(gb, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gb));
+  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(gb, 1), 'Ditolak customer'));
+  perform pg_temp.cek('G5', '"dipesan" naik lagi saat gagal dan barang kembali', '7.00',
+    (select f.dipesan::numeric(12, 2)::text from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'BONDEX'));
 end $$;
 
 -- ================================================================== G6 kurir atau pengiriman bermasalah
-do $$ declare p1 uuid; p2 uuid; p3 uuid; g uuid; g2 uuid; r text; begin
+do $$ declare p1 uuid; p2 uuid; p3 uuid; g uuid; g2 uuid; sbl numeric; begin
   perform pg_temp.set_saldo('CTRUSS', 200);
-  -- ganti kurir sebelum berangkat (kurir sakit)
   p1 := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 4)));
   g := pg_temp.kirim(4, p1);
-  perform pg_temp.ambil_semua(g, 4);
+  perform pg_temp.ambil(g, 4, p1);
   update profiles set aktif = false where id = pg_temp.u(4)::uuid;
   perform pg_temp.cek('G6', 'kurir dinonaktifkan tidak bisa berangkat', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
   update profiles set aktif = true where id = pg_temp.u(4)::uuid;
-  perform pg_temp.cek('G6', 'ganti kurir oleh gudang (disiapkan)', 'OK%',
+  perform pg_temp.cek('G6', 'ganti kurir oleh gudang', 'OK%',
     pg_temp.nilai(pg_temp.u(3), format('select ganti_kurir(%L, %L)', g, pg_temp.u(8))));
-  perform pg_temp.cek('G6', 'kurir lama tidak bisa lagi berangkat', 'ERR%',
+  perform pg_temp.cek('G6', 'kurir lama tidak bisa berangkat', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
-  perform pg_temp.cek('G6', 'ganti kurir mereset tanda diambil (kurir baru harus ambil sendiri)', 'ERR%belum diambil%',
+  perform pg_temp.cek('G6', 'ganti kurir mereset muatan (kurir baru harus memuat sendiri)', 'ERR%belum dimuat%',
     pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', g)));
   perform pg_temp.cek('G6', 'ganti kurir ke kurir cabang lain', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('select ganti_kurir(%L, %L)', g, pg_temp.u(6))));
-  perform pg_temp.cek('G6', 'ganti kurir ke user yang bukan kurir', 'ERR%',
+  perform pg_temp.cek('G6', 'ganti kurir ke bukan kurir', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('select ganti_kurir(%L, %L)', g, pg_temp.u(2))));
   perform pg_temp.cek('G6', 'kurir mengganti kurirnya sendiri', 'ERR%',
     pg_temp.nilai(pg_temp.u(8), format('select ganti_kurir(%L, %L)', g, pg_temp.u(4))));
-  perform pg_temp.ambil_semua(g, 8);
+  perform pg_temp.ambil(g, 8, p1);
   perform pg_temp.cek('G6', 'kurir baru berangkat', 'OK%',
     pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', g)));
   perform pg_temp.cek('G6', 'ganti kurir saat sudah berangkat', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('select ganti_kurir(%L, %L)', g, pg_temp.u(4))));
 
-  -- batalkan pengiriman yang sedang jalan (kurir hilang / motor mogok): 1 sudah terkirim, 1 belum
+  -- batalkan saat di jalan: tujuan 1 sudah terkirim, tujuan 2 belum
   p2 := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 6)));
   p3 := pg_temp.psn(3, jsonb_build_array(pg_temp.item('CTRUSS', 7)));
+  sbl := pg_temp.saldo('CTRUSS');
   g2 := pg_temp.kirim(4, p2, p3);
   perform pg_temp.ambil_semua(g2, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g2));
   perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g2, 1)));
-  perform pg_temp.cek('G6', 'kurir mencoba membatalkan pengiriman', 'ERR%',
+  perform pg_temp.cek('G6', 'kurir mencoba membatalkan', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select batalkan_pengiriman(%L, %L)', g2, 'x')));
   perform pg_temp.cek('G6', 'batalkan tanpa alasan', 'ERR%alasan%',
     pg_temp.nilai(pg_temp.u(3), format('select batalkan_pengiriman(%L, %L)', g2, ' ')));
-  perform pg_temp.cek('G6', 'gudang lain cabang membatalkan', 'ERR%',
+  perform pg_temp.cek('G6', 'gudang cabang lain membatalkan', 'ERR%',
     pg_temp.nilai(pg_temp.u(5), format('select batalkan_pengiriman(%L, %L)', g2, 'x')));
-  perform pg_temp.cek('G6', 'gudang membatalkan pengiriman yang sedang jalan', 'OK%',
+  perform pg_temp.cek('G6', 'gudang membatalkan pengiriman di jalan', 'OK%',
     pg_temp.nilai(pg_temp.u(3), format('select batalkan_pengiriman(%L, %L)', g2, 'Motor mogok')));
-  perform pg_temp.cek('G6', 'tujuan yang sudah terkirim tetap terkirim', 'terkirim',
-    (select status::text from pengiriman_stop where id = pg_temp.stop(g2, 1)));
-  perform pg_temp.cek('G6', 'tujuan yang belum jadi gagal dengan alasan pembatalan', 'gagal',
-    (select status::text from pengiriman_stop where id = pg_temp.stop(g2, 2)));
-  perform pg_temp.cek('G6', 'alasan pembatalan tercatat', '%Motor mogok%',
-    (select catatan from pengiriman_stop where id = pg_temp.stop(g2, 2)));
-  perform pg_temp.cek('G6', 'pengiriman dibatalkan dianggap selesai', 'selesai',
-    (select status::text from pengiriman where id = g2));
-  perform pg_temp.cek('G6', 'kurir tidak bisa lagi menutup tujuan yang dibatalkan', 'ERR%',
+  perform pg_temp.cek('G6', 'yang sudah terkirim tetap terkirim', 'terkirim', (select status::text from pengiriman_stop where id = pg_temp.stop(g2, 1)));
+  perform pg_temp.cek('G6', 'yang belum jadi gagal', 'gagal', (select status::text from pengiriman_stop where id = pg_temp.stop(g2, 2)));
+  perform pg_temp.cek('G6', 'alasan tercatat', '%Motor mogok%', (select catatan from pengiriman_stop where id = pg_temp.stop(g2, 2)));
+  perform pg_temp.cek('G6', 'pengiriman dibatalkan dianggap selesai', 'selesai', (select status::text from pengiriman where id = g2));
+  perform pg_temp.cek('G6', 'stok kembali hanya untuk yang belum terkirim (+7)', (sbl + 7)::numeric(12, 2)::text, pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G6', 'pesanan terkirim tetap siap, yang dibatalkan direset', 'false/true',
+    (select (select siap_at is null from pesanan where id = p2)::text || '/' || (select siap_at is null from pesanan where id = p3)::text));
+  perform pg_temp.cek('G6', 'kurir tak bisa menutup tujuan yang dibatalkan', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g2, 2))));
-  perform pg_temp.cek('G6', 'stok hanya keluar untuk tujuan yang terkirim (p2), tidak untuk p3', '1/0',
-    (select count(*) from stok_mutasi where pesanan_id = p2 and jenis = 'keluar')::text || '/'
-      || (select count(*) from stok_mutasi where pesanan_id = p3 and jenis = 'keluar')::text);
   perform pg_temp.cek('G6', 'batalkan pengiriman yang sudah selesai', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('select batalkan_pengiriman(%L, %L)', g2, 'lagi')));
-  perform pg_temp.cek('G6', 'pesanan yang dibatalkan bisa dijadwalkan lagi', '%-%-%-%-%', pg_temp.kirim(8, p3)::text);
+  perform pg_temp.cek('G6', 'pesanan dibatalkan harus disiapkan ulang sebelum dijadwalkan', 'ERR%belum dikonfirmasi siap angkut%',
+    pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), p3)));
 
-  -- batalkan sebelum berangkat
+  -- batalkan sebelum berangkat: barang belum di truk, pesanan tetap siap, stok tak berubah
   p1 := pg_temp.psn(8, jsonb_build_array(pg_temp.item('RENG', 2)));
   g := pg_temp.kirim(4, p1);
+  sbl := pg_temp.saldo('RENG');
+  perform pg_temp.cek('G6', 'batal siap saat sudah di pengiriman', 'ERR%sudah masuk pengiriman%',
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, ''x'')', p1)));
   perform pg_temp.cek('G6', 'batalkan pengiriman yang belum berangkat', 'OK%',
     pg_temp.nilai(pg_temp.u(7), format('select batalkan_pengiriman(%L, %L)', g, 'Customer batal')));
-  perform pg_temp.cek('G6', 'kurir tidak bisa mengambil barang pengiriman yang dibatalkan', 'ERR%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', g, pg_temp.kode(p1))));
-  perform pg_temp.cek('G6', 'kurir tidak bisa berangkat pada pengiriman yang dibatalkan', 'ERR%',
+  perform pg_temp.cek('G6', 'stok tak berubah (barang belum di truk)', sbl::text, pg_temp.saldo('RENG')::text);
+  perform pg_temp.cek('G6', 'pesanan tetap siap angkut', 'false', (select (siap_at is null)::text from pesanan where id = p1));
+  perform pg_temp.cek('G6', 'kurir tak bisa memuat pengiriman dibatalkan', 'ERR%',
+    pg_temp.ambil(g, 4, p1));
+  perform pg_temp.cek('G6', 'kurir tak bisa berangkat pada pengiriman dibatalkan', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
+  perform pg_temp.cek('G6', 'bisa dijadwalkan lagi tanpa disiapkan ulang', '%-%-%-%-%', pg_temp.kirim(8, p1)::text);
 end $$;
 
 -- ================================================================== G7 hak akses langsung ke tabel dan fungsi
@@ -450,12 +656,10 @@ do $$ declare p uuid; g uuid; begin
   g := pg_temp.kirim(4, p);
   perform pg_temp.cek('G7', 'kurir menulis stok langsung', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('insert into stok_mutasi (cabang_id, produk_id, jenis, qty) select %L, id, ''masuk'', 5 from produk where kode = ''RENG''', pg_temp.cab('TS1'))));
-  perform pg_temp.cek('G7', 'inventory memalsukan stok keluar langsung', 'ERR%',
+  perform pg_temp.cek('G7', 'inventory memalsukan stok keluar', 'ERR%',
     pg_temp.nilai(pg_temp.u(3), format('insert into stok_mutasi (cabang_id, produk_id, jenis, qty, pesanan_id) select %L, id, ''keluar'', -5, %L from produk where kode = ''RENG''', pg_temp.cab('TS1'), p)));
-  perform pg_temp.cek('G7', 'mutasi stok tidak bisa diubah (RLS: 0 baris)', 'OK:0',
-    pg_temp.nilai(pg_temp.u(3), 'update stok_mutasi set qty = 1'));
-  perform pg_temp.cek('G7', 'mutasi stok tidak bisa dihapus (RLS: 0 baris)', 'OK:0',
-    pg_temp.nilai(pg_temp.u(3), 'delete from stok_mutasi'));
+  perform pg_temp.cek('G7', 'mutasi tidak bisa diubah (RLS: 0 baris)', 'OK:0', pg_temp.nilai(pg_temp.u(3), 'update stok_mutasi set qty = 1'));
+  perform pg_temp.cek('G7', 'mutasi tidak bisa dihapus (RLS: 0 baris)', 'OK:0', pg_temp.nilai(pg_temp.u(3), 'delete from stok_mutasi'));
   perform pg_temp.cek('G7', 'kurir mengubah tujuan langsung', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('update pengiriman_stop set status = ''terkirim'' where pengiriman_id = %L', g)));
   perform pg_temp.cek('G7', 'kurir menghapus pengiriman', 'ERR%',
@@ -464,69 +668,69 @@ do $$ declare p uuid; g uuid; begin
     pg_temp.nilai(pg_temp.u(3), format('update pengiriman set kurir_id = %L where id = %L', pg_temp.u(8), g)));
   perform pg_temp.cek('G7', 'kurir mengubah pesanan', '%0 baris%',
     pg_temp.nilai(pg_temp.u(4), format('update pesanan set catatan = ''x'' where id = %L returning id::text', p)));
-  perform pg_temp.cek('G7', 'sales melihat pengiriman', '0',
-    pg_temp.nilai(pg_temp.u(2), 'select count(*)::text from pengiriman'));
+  perform pg_temp.cek('G7', 'sales melihat pengiriman', '0', pg_temp.nilai(pg_temp.u(2), 'select count(*)::text from pengiriman'));
   perform pg_temp.cek('G7', 'kurir lain melihat pengiriman orang lain', '0',
     pg_temp.nilai(pg_temp.u(8), format('select count(*)::text from pengiriman where id = %L', g)));
   perform pg_temp.cek('G7', 'owner melihat semua pengiriman', 'true',
-    pg_temp.nilai(pg_temp.u(0), format('select (count(*) = (select count(*) from pengiriman))::text from pengiriman')));
-  perform pg_temp.cek('G7', 'gudang cabang lain hanya melihat pengiriman cabangnya sendiri', 'true',
+    pg_temp.nilai(pg_temp.u(0), 'select (count(*) = (select count(*) from pengiriman))::text from pengiriman'));
+  perform pg_temp.cek('G7', 'gudang cabang lain hanya melihat cabangnya', 'true',
     pg_temp.nilai(pg_temp.u(5), format('select (count(*) = (select count(*) from pengiriman where cabang_id = %L))::text from pengiriman', pg_temp.cab('TS2'))));
-  perform pg_temp.cek('G7', 'user tanpa profil memanggil ambil_stop', 'ERR%',
-    pg_temp.nilai(pg_temp.u(12), format('select ambil_stop(%L, %L)', g, pg_temp.kode(p))));
-  perform pg_temp.cek('G7', 'user tanpa profil memanggil selesaikan_stop', 'ERR%',
-    pg_temp.nilai(pg_temp.u(12), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1))));
+  perform pg_temp.cek('G7', 'tanpa profil: ambil_stop', 'ERR%', pg_temp.nilai(pg_temp.u(12), format('select ambil_stop(%L, %L, %L::jsonb)', g, pg_temp.kode(p), pg_temp.muatan(p))));
+  perform pg_temp.cek('G7', 'tanpa profil: selesaikan_stop', 'ERR%', pg_temp.nilai(pg_temp.u(12), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1))));
+  perform pg_temp.cek('G7', 'tanpa profil: siapkan_item', 'ERR%', pg_temp.nilai(pg_temp.u(12), format('select siapkan_item(%L, ''RENG'', 1)', (select id from pesanan_item where pesanan_id = p))));
+  perform pg_temp.cek('G7', 'tanpa profil: konfirmasi_siap', 'ERR%', pg_temp.nilai(pg_temp.u(12), format('select konfirmasi_siap(%L)', p)));
+  perform pg_temp.cek('G7', 'tanpa profil: batalkan_pengiriman', 'ERR%', pg_temp.nilai(pg_temp.u(12), format('select batalkan_pengiriman(%L, ''x'')', g)));
   perform pg_temp.cek('G7', 'id tujuan tidak ada', 'ERR%bukan tugas Anda%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', gen_random_uuid())));
-  perform pg_temp.cek('G7', 'id pengiriman tidak ada (ambil)', 'ERR%bukan tugas Anda%',
-    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, %L)', gen_random_uuid(), 'PSN-0001')));
+  perform pg_temp.cek('G7', 'id pengiriman tidak ada (muat)', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(4), format('select ambil_stop(%L, ''PSN-0001'', ''[]''::jsonb)', gen_random_uuid())));
   perform pg_temp.cek('G7', 'id pengiriman tidak ada (berangkat)', 'ERR%tidak ditemukan%',
     pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gen_random_uuid())));
+  perform pg_temp.cek('G7', 'fungsi alur tidak bisa dipanggil anon', 'false',
+    has_function_privilege('anon', 'public.setujui_pesanan(uuid,boolean,text)', 'execute')::text);
+  perform pg_temp.cek('G7', 'ambil_stop 2-arg lama sudah tidak ada', '0',
+    (select count(*)::text from pg_proc where proname = 'ambil_stop' and pronargs = 2));
 end $$;
 
 -- ================================================================== G8 data tepi
-do $$ declare p uuid; g uuid; kb text; begin
+do $$ declare p uuid; g uuid; pz uuid; sc numeric; sr numeric; ss numeric; begin
   perform pg_temp.set_saldo('CTRUSS', 100);
   perform pg_temp.set_saldo('RENG', 50);
-  -- qty pecahan dan tiga item
-  p := pg_temp.psn(10, jsonb_build_array(pg_temp.item('CTRUSS', 2.5), pg_temp.item('RENG', 1.25), pg_temp.item('SPANDEX', 0.5)));
   perform pg_temp.set_saldo('SPANDEX', 10);
+  p := pg_temp.psn(10, jsonb_build_array(pg_temp.item('CTRUSS', 2.5), pg_temp.item('RENG', 1.25), pg_temp.item('SPANDEX', 0.5)));
+  perform pg_temp.cek('G8', 'qty pecahan: CTRUSS', '97.50', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G8', 'qty pecahan: RENG', '48.75', pg_temp.saldo('RENG')::text);
+  perform pg_temp.cek('G8', 'qty pecahan: SPANDEX', '9.50', pg_temp.saldo('SPANDEX')::text);
   g := pg_temp.kirim(4, p);
-  perform pg_temp.ambil_semua(g, 4);
-  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1)));
-  perform pg_temp.cek('G8', 'qty pecahan: CTRUSS keluar 2.5', '97.50', pg_temp.saldo('CTRUSS')::text);
-  perform pg_temp.cek('G8', 'qty pecahan: RENG keluar 1.25', '48.75', pg_temp.saldo('RENG')::text);
-  perform pg_temp.cek('G8', 'pesanan 3 item menghasilkan 3 mutasi keluar', '3',
+  perform pg_temp.cek('G8', 'muatan pecahan cocok', 'OK%', pg_temp.ambil(g, 4, p));
+  perform pg_temp.cek('G8', 'pesanan 3 item = 3 mutasi keluar', '3',
     (select count(*)::text from stok_mutasi where pesanan_id = p and jenis = 'keluar'));
 
-  -- produk dinonaktifkan setelah disetujui, sebelum terkirim
-  p := pg_temp.psn(11, jsonb_build_array(pg_temp.item('CTRUSS', 3)));
-  g := pg_temp.kirim(4, p);
-  perform pg_temp.ambil_semua(g, 4);
-  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  -- produk dinonaktifkan setelah disetujui, sebelum disiapkan
+  p := pg_temp.psn(11, jsonb_build_array(pg_temp.item('CTRUSS', 3)), 'disetujui');
   update produk set aktif = false where kode = 'CTRUSS';
-  perform pg_temp.cek('G8', 'produk dinonaktifkan setelah pesanan disetujui: tetap bisa terkirim', 'OK%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1))));
+  perform pg_temp.cek('G8', 'produk nonaktif setelah disetujui: tetap bisa disiapkan', 'OK%', pg_temp.siapkan(p));
   update produk set aktif = true where kode = 'CTRUSS';
 
-  -- kode pesanan unik dan berformat
-  perform pg_temp.cek('G8', 'kode pesanan unik', 'true',
-    (select (count(distinct kode) = count(*))::text from pesanan));
-  perform pg_temp.cek('G8', 'format kode PSN-nnnn', 'true',
-    (select bool_and(kode ~ '^PSN-[0-9]{4,}$')::text from pesanan));
-  -- pesanan yang disetujui tanpa item (data langsung): bisa dikirim, tidak ada mutasi
-  p := pg_temp.psn(12, jsonb_build_array(pg_temp.item('RENG', 1)));
-  alter table pesanan_item disable trigger user;   -- simulasi data cacat
-  delete from pesanan_item where pesanan_id = p;
+  perform pg_temp.cek('G8', 'kode pesanan unik', 'true', (select (count(distinct kode) = count(*))::text from pesanan));
+  perform pg_temp.cek('G8', 'format kode PSN-nnnn', 'true', (select bool_and(kode ~ '^PSN-[0-9]{4,}$')::text from pesanan));
+
+  -- data cacat: pesanan disetujui tanpa item
+  pz := pg_temp.psn(12, jsonb_build_array(pg_temp.item('RENG', 1)), 'disetujui');
+  alter table pesanan_item disable trigger user;
+  delete from pesanan_item where pesanan_id = pz;
   alter table pesanan_item enable trigger user;
-  g := pg_temp.kirim(4, p);
-  perform pg_temp.ambil_semua(g, 4);
-  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
-  perform pg_temp.cek('G8', 'pesanan tanpa item: terkirim OK', 'OK%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1))));
-  perform pg_temp.cek('G8', 'pesanan tanpa item: tidak ada mutasi', '0',
-    (select count(*)::text from stok_mutasi where pesanan_id = p));
+  perform pg_temp.cek('G8', 'pesanan tanpa barang tidak bisa dikonfirmasi siap', 'ERR%tidak punya barang%',
+    pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pz)));
+
+  -- dua pesanan memperebutkan stok terakhir: yang kedua gagal, yang pertama utuh
+  perform pg_temp.set_saldo('BONDEX', 5);
+  p := pg_temp.psn(13, jsonb_build_array(pg_temp.item('BONDEX', 5)), 'disetujui');
+  pz := pg_temp.psn(14, jsonb_build_array(pg_temp.item('BONDEX', 5)), 'disetujui');
+  perform pg_temp.scan_semua(p); perform pg_temp.scan_semua(pz);
+  perform pg_temp.cek('G8', 'pesanan pertama mengambil stok terakhir', 'OK%', pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', p)));
+  perform pg_temp.cek('G8', 'pesanan kedua ditolak (stok 0)', 'ERR%Stok Bondex kurang: butuh 5.00, tersedia 0%', pg_temp.nilai(pg_temp.u(3), format('select konfirmasi_siap(%L)', pz)));
+  perform pg_temp.cek('G8', 'stok tidak pernah negatif', '0.00', pg_temp.saldo('BONDEX')::text);
 end $$;
 
 -- ================================================================== laporan

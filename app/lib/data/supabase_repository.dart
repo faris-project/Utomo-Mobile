@@ -423,7 +423,7 @@ class SupabaseRepository implements Repository {
     required String nama,
     String? username,
     required UserRole role,
-    required String cabangId,
+    String? cabangId,
   }) => _db.rpc(
     'tambah_profil',
     params: {
@@ -456,14 +456,14 @@ class SupabaseRepository implements Repository {
 
   static const _kolomPesanan =
       'id, kode, customer_id, sales_id, tanggal, status, catatan, total, '
-      'customer:customers(nama), sales:profiles(nama), '
-      'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))';
+      'tahap_setuju, siap_at, customer:customers(nama), sales:profiles(nama), '
+      'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))';
 
   static const _kolomPengiriman =
       'id, kurir_id, status, catatan, created_at, kurir:profiles!kurir_id(nama), '
       'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, diambil_at, '
       'pesanan(kode, total, customer:customers(nama, alamat, whatsapp), '
-      'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))))';
+      'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))))';
 
   @override
   Future<List<Pengiriman>> pengiriman() async {
@@ -486,9 +486,19 @@ class SupabaseRepository implements Repository {
   );
 
   @override
-  Future<void> ambilPesanan(String pengirimanId, String kode) => _db.rpc(
+  Future<void> ambilPesanan(
+    String pengirimanId,
+    String kode,
+    Map<String, double> muatan,
+  ) => _db.rpc(
     'ambil_stop',
-    params: {'p_pengiriman': pengirimanId, 'p_kode': kode},
+    params: {
+      'p_pengiriman': pengirimanId,
+      'p_kode': kode,
+      'p_muatan': [
+        for (final e in muatan.entries) {'produk_id': e.key, 'qty': e.value},
+      ],
+    },
   );
 
   @override
@@ -558,6 +568,33 @@ class SupabaseRepository implements Repository {
       throw Exception('Status pesanan tidak bisa diubah oleh akun ini.');
     }
   }
+
+  @override
+  Future<void> setujuiPesanan(
+    String id, {
+    required bool setuju,
+    String? catatan,
+  }) => _db.rpc(
+    'setujui_pesanan',
+    params: {'p_id': id, 'p_setuju': setuju, 'p_catatan': catatan},
+  );
+
+  @override
+  Future<void> siapkanItem(String itemId, String kodeProduk, double qty) =>
+      _db.rpc(
+        'siapkan_item',
+        params: {'p_item': itemId, 'p_kode': kodeProduk, 'p_qty': qty},
+      );
+
+  @override
+  Future<void> konfirmasiSiap(String pesananId) =>
+      _db.rpc('konfirmasi_siap', params: {'p_pesanan': pesananId});
+
+  @override
+  Future<void> batalkanSiap(String pesananId, String alasan) => _db.rpc(
+    'batalkan_siap',
+    params: {'p_pesanan': pesananId, 'p_alasan': alasan},
+  );
 
   @override
   Future<void> hapusPesanan(String id) async {

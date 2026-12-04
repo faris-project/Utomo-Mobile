@@ -5,6 +5,8 @@ import 'package:utomo_mobile/data/supabase_repository.dart';
 import 'package:utomo_mobile/models/models.dart';
 import 'package:utomo_mobile/providers.dart';
 
+import 'alur_helper.dart';
+
 LokasiAman _lok(
   LatLng p, {
   bool mock = false,
@@ -296,7 +298,14 @@ void main() {
       expect(UserRole.branchManager.bisaAtur, isTrue);
       expect(UserRole.supervisor.bisaAtur, isFalse);
       expect(UserRole.sales.bisaAtur, isFalse);
-      expect(UserRole.supervisor.bisaMenyetujui, isTrue);
+      expect(UserRole.branchManager.bisaMenyetujui, isTrue);
+      expect(UserRole.regionalManager.bisaMenyetujui, isTrue);
+      expect(UserRole.owner.bisaMenyetujui, isTrue);
+      expect(UserRole.supervisor.bisaMenyetujui, isFalse);
+      expect(UserRole.regionalManager.kode, 'manajemen');
+      expect(UserRole.parse('manajemen'), UserRole.regionalManager);
+      expect(UserRole.inventory.bisaSiapkan, isTrue);
+      expect(UserRole.miles.bisaSiapkan, isFalse);
       expect(UserRole.sales.bisaMenyetujui, isFalse);
       expect(UserRole.sales.bisaAnalisa, isFalse);
       expect(UserRole.inventory.bisaAnalisa, isFalse);
@@ -333,28 +342,184 @@ void main() {
       expect(() => repo.simpanProduk(uji), throwsException);
     });
 
-    test('pengiriman: susun, berangkat, terkirim mengeluarkan stok, gagal wajib alasan', () async {
+    test('persetujuan 3 tingkat: BM, RM, Owner; tolak wajib alasan', () async {
       final repo = DemoRepository();
-      final sales = await repo.login('sales@demo', 'x');
-      final ct = (await repo.produk(cabangId: sales.cabangId)).first;
-      final cust = (await repo.customers()).take(2).toList();
-      for (final c in cust) {
+      final ids = await buatPesanan(repo, n: 2);
+      final id = ids.first;
+      for (final akun in ['supervisor@demo', 'rm@demo', 'owner@demo']) {
+        await repo.login(akun, 'x');
+        expect(
+          () => repo.setujuiPesanan(id, setuju: true),
+          throwsException,
+          reason: '$akun bukan giliran tingkat 1',
+        );
+      }
+      await repo.login('bm@demo', 'x');
+      await repo.setujuiPesanan(id, setuju: true);
+      var o = (await repo.pesanan()).firstWhere((x) => x.id == id);
+      expect(o.status, PesananStatus.diajukan);
+      expect(o.labelStatus, 'Menunggu RM');
+      expect(o.giliranSetuju, UserRole.regionalManager);
+      expect(
+        () => repo.setujuiPesanan(id, setuju: true),
+        throwsException,
+        reason: 'BM dua kali',
+      );
+      await repo.login('sales@demo', 'x');
+      expect(
+        () => repo.ubahStatusPesanan(id, PesananStatus.draft),
+        throwsException,
+        reason: 'sudah mulai disetujui',
+      );
+      await repo.login('owner@demo', 'x');
+      expect(
+        () => repo.setujuiPesanan(id, setuju: true),
+        throwsException,
+        reason: 'Owner tidak boleh melompati RM',
+      );
+      await repo.login('rm@demo', 'x');
+      expect(
+        (await repo.pesanan()).length,
+        2,
+        reason: 'RM melihat semua cabang',
+      );
+      await repo.setujuiPesanan(id, setuju: true);
+      o = (await repo.pesanan()).firstWhere((x) => x.id == id);
+      expect(o.labelStatus, 'Menunggu Owner');
+      await repo.login('owner@demo', 'x');
+      await repo.setujuiPesanan(id, setuju: true);
+      o = (await repo.pesanan()).firstWhere((x) => x.id == id);
+      expect(o.status, PesananStatus.disetujui);
+      expect(o.labelStatus, 'Perlu disiapkan');
+      expect(
+        () => repo.setujuiPesanan(id, setuju: true),
+        throwsException,
+        reason: 'sudah final',
+      );
+
+      final lain = ids.last;
+      await repo.login('bm@demo', 'x');
+      expect(
+        () => repo.setujuiPesanan(lain, setuju: false),
+        throwsException,
+        reason: 'tolak tanpa alasan',
+      );
+      await repo.setujuiPesanan(lain, setuju: false, catatan: 'Harga salah');
+      expect(
+        (await repo.pesanan()).firstWhere((x) => x.id == lain).status,
+        PesananStatus.ditolak,
+      );
+    });
+
+    test(
+      'penyiapan: scan rak + jumlah, stok berkurang saat siap angkut',
+      () async {
+        final repo = DemoRepository();
+        final ids = await buatPesanan(repo, n: 2, qty: 5);
+        await setujuiPenuh(repo, ids);
+        final inv = await repo.login('inventory@demo', 'x');
+        Future<double> saldo() async =>
+            (await repo.stok(inv.cabangId!)).first.saldo;
+        Future<Pesanan> ambil(String id) async =>
+            (await repo.pesanan()).firstWhere((x) => x.id == id);
+        final o = await ambil(ids.first);
+        final item = o.items.single;
+        expect(item.id, isNotEmpty);
+
+        expect(
+          () => repo.siapkanItem(item.id, 'SPANDEX', 5),
+          throwsA(predicate((e) => e.toString().contains('bukan'))),
+          reason: 'QR rak produk lain',
+        );
+        expect(() => repo.siapkanItem(item.id, '', 5), throwsException);
+        expect(
+          () => repo.siapkanItem(item.id, item.produkKode, 4),
+          throwsA(predicate((e) => e.toString().contains('harus sama'))),
+        );
+        expect(
+          () => repo.siapkanItem(item.id, item.produkKode, 6),
+          throwsException,
+        );
+        expect(
+          () => repo.konfirmasiSiap(o.id),
+          throwsException,
+          reason: 'belum dicocokkan',
+        );
+        await repo.siapkanItem(
+          item.id,
+          ' ${item.produkKode.toLowerCase()} ',
+          5,
+        );
+        expect(await saldo(), 100, reason: 'mencocokkan belum mengubah stok');
+        await repo.konfirmasiSiap(o.id);
+        expect(await saldo(), 95);
+        expect((await ambil(o.id)).siap, isTrue);
+        expect((await ambil(o.id)).labelStatus, 'Siap angkut');
+        expect(() => repo.konfirmasiSiap(o.id), throwsException);
+
+        // hanya yang siap angkut bisa dikirim
+        expect(
+          () => repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.last]),
+          throwsA(predicate((e) => e.toString().contains('siap angkut'))),
+        );
+        await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [o.id]);
+        expect(
+          () => repo.batalkanSiap(o.id, 'Barang rusak'),
+          throwsException,
+          reason: 'sudah masuk pengiriman',
+        );
+
+        // batal siap pesanan kedua: stok kembali, harus disiapkan lagi
+        final o2 = await ambil(ids.last);
+        await repo.siapkanItem(
+          o2.items.single.id,
+          o2.items.single.produkKode,
+          5,
+        );
+        await repo.konfirmasiSiap(o2.id);
+        expect(await saldo(), 90);
+        expect(() => repo.batalkanSiap(o2.id, ' '), throwsException);
+        await repo.batalkanSiap(o2.id, 'Barang rusak');
+        expect(await saldo(), 95);
+        final reset = await ambil(o2.id);
+        expect(reset.siap, isFalse);
+        expect(reset.items.single.qtySiap, isNull);
+
+        // stok habis: butuh lebih dari yang ada
+        final sales = await repo.login('sales@demo', 'x');
+        final ct = (await repo.produk(cabangId: sales.cabangId)).first;
         await repo.simpanPesanan(
           PesananBaru(
-            customerId: c.id,
+            customerId: (await repo.customers()).first.id,
             tanggal: DateTime.now(),
             ajukan: true,
-            items: [ItemBaru(produk: ct, qty: 5, harga: ct.harga)],
+            items: [ItemBaru(produk: ct, qty: 150, harga: ct.harga)],
           ),
           sales,
         );
-      }
-      await repo.login('supervisor@demo', 'x');
-      final ids = [for (final o in await repo.pesanan()) o.id];
-      expect(ids.length, 2);
-      for (final id in ids) {
-        await repo.ubahStatusPesanan(id, PesananStatus.disetujui);
-      }
+        final besar = (await repo.pesanan()).first.id;
+        await setujuiPenuh(repo, [besar]);
+        await repo.login('inventory@demo', 'x');
+        final ob = await ambil(besar);
+        await repo.siapkanItem(
+          ob.items.single.id,
+          ob.items.single.produkKode,
+          150,
+        );
+        expect(
+          () => repo.konfirmasiSiap(besar),
+          throwsA(predicate((e) => e.toString().contains('Stok'))),
+        );
+        expect((await ambil(besar)).siap, isFalse);
+        expect(await saldo(), 95, reason: 'penolakan tidak mengubah stok');
+      },
+    );
+
+    test('pengiriman: muatan harus cocok, terkirim tak menyentuh stok, gagal mengembalikan', () async {
+      final repo = DemoRepository();
+      final ids = await buatPesanan(repo, n: 2, qty: 5);
+      await setujuiPenuh(repo, ids);
+      await siapkan(repo, ids);
 
       final gudang = await repo.login('inventory@demo', 'x');
       expect(gudang.role.bisaAturPengiriman, isTrue);
@@ -372,18 +537,19 @@ void main() {
       final g = (await repo.pengiriman()).single;
       expect(g.status, PengirimanStatus.disiapkan);
       expect(g.stops.map((e) => e.pesananId), ids);
-      expect(
-        () => repo.selesaikanStop(g.stops.first.id, terkirim: true),
-        throwsException,
-        reason: 'gudang bukan kurirnya',
-      );
-
       final kode1 = g.stops.first.kode!;
       final kode2 = g.stops.last.kode!;
       expect(kode1, matches(RegExp(r'^PSN-\d{4}$')));
       expect(kode1, isNot(kode2));
+      Future<Map<String, double>> muatan(PengirimanStop s) async {
+        final o = (await repo.pesanan()).firstWhere((x) => x.id == s.pesananId);
+        return {for (final i in o.items) i.produkId: i.qtySiap!};
+      }
+
+      final m1 = await muatan(g.stops.first);
+      final m2 = await muatan(g.stops.last);
       expect(
-        () => repo.ambilPesanan(g.id, kode1),
+        () => repo.ambilPesanan(g.id, kode1, m1),
         throwsException,
         reason: 'gudang bukan kurirnya',
       );
@@ -399,27 +565,49 @@ void main() {
       expect(
         () => repo.berangkatPengiriman(g.id),
         throwsException,
-        reason: 'belum ada yang diambil',
+        reason: 'belum ada yang dimuat',
       );
       expect(
-        () => repo.ambilPesanan(g.id, 'PSN-9999'),
+        () => repo.ambilPesanan(g.id, 'PSN-9999', m1),
         throwsException,
         reason: 'kode asing',
       );
-      await repo.ambilPesanan(g.id, ' ${kode1.toLowerCase()} ');
       expect(
-        () => repo.ambilPesanan(g.id, kode1),
+        () => repo.ambilPesanan(g.id, kode1, {}),
+        throwsA(predicate((e) => e.toString().contains('Centang'))),
+        reason: 'tanpa checklist',
+      );
+      final id1 = m1.keys.single;
+      expect(
+        () => repo.ambilPesanan(g.id, kode1, {id1: m1[id1]! - 1}),
+        throwsA(predicate((e) => e.toString().contains('tidak cocok'))),
+        reason: 'jumlah kurang',
+      );
+      expect(
+        () => repo.ambilPesanan(g.id, kode1, {id1: m1[id1]! + 1}),
+        throwsA(predicate((e) => e.toString().contains('tidak cocok'))),
+        reason: 'jumlah lebih',
+      );
+      expect(
+        () => repo.ambilPesanan(g.id, kode1, {...m1, 'p-lain': 1}),
         throwsException,
-        reason: 'sudah diambil',
+        reason: 'barang asing ikut dimuat',
+      );
+      await repo.ambilPesanan(g.id, ' ${kode1.toLowerCase()} ', m1);
+      expect(
+        () => repo.ambilPesanan(g.id, kode1, m1),
+        throwsException,
+        reason: 'sudah dimuat',
       );
       expect(
         () => repo.berangkatPengiriman(g.id),
         throwsException,
-        reason: 'baru sebagian diambil',
+        reason: 'baru sebagian dimuat',
       );
       await repo.ambilPesanan(
         g.id,
         kodePesananDariIsi(isiLabelPesanan(kode2)),
+        m2,
       ); // isi QR, seperti jalur UI
       expect(
         (await repo.pengiriman()).single.stops.every((s) => s.diambil),
@@ -427,16 +615,16 @@ void main() {
       );
       await repo.berangkatPengiriman(g.id);
       expect(
-        () => repo.ambilPesanan(g.id, kode1),
+        () => repo.ambilPesanan(g.id, kode1, m1),
         throwsException,
         reason: 'sudah berangkat',
       );
 
-      Future<double> tersedia() async =>
+      Future<double> saldo() async =>
           (await repo.stok(kurir.cabangId!)).first.saldo;
-      expect(await tersedia(), 100);
+      expect(await saldo(), 90, reason: 'dua pesanan siap angkut: 100 - 5 - 5');
       await repo.selesaikanStop(g.stops.first.id, terkirim: true);
-      expect(await tersedia(), 95);
+      expect(await saldo(), 90, reason: 'terkirim tidak menyentuh stok');
       expect(
         () => repo.selesaikanStop(g.stops.first.id, terkirim: true),
         throwsException,
@@ -455,86 +643,77 @@ void main() {
       final akhir = (await repo.pengiriman()).single;
       expect(akhir.status, PengirimanStatus.selesai);
       expect(akhir.stops.last.status, StopStatus.gagal);
-      expect(await tersedia(), 95, reason: 'gagal tidak mengubah stok');
+      expect(await saldo(), 95, reason: 'gagal mengembalikan 5 ke gudang');
 
-      // Pesanan yang gagal boleh dijadwalkan lagi.
+      // Pesanan yang gagal harus disiapkan lagi sebelum dijadwalkan ulang.
       await repo.login('inventory@demo', 'x');
+      expect(
+        () => repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.last]),
+        throwsException,
+      );
+      await siapkan(repo, [ids.last]);
       await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.last]);
     });
 
-    test(
-      'pengiriman: stok kurang menahan berangkat, ganti kurir, batalkan',
-      () async {
-        final repo = DemoRepository();
-        final sales = await repo.login('sales@demo', 'x');
-        final ct = (await repo.produk(cabangId: sales.cabangId)).first;
-        final cust = (await repo.customers()).take(2).toList();
-        for (final c in cust) {
-          await repo.simpanPesanan(
-            PesananBaru(
-              customerId: c.id,
-              tanggal: DateTime.now(),
-              ajukan: true,
-              items: [ItemBaru(produk: ct, qty: 60, harga: ct.harga)],
-            ),
-            sales,
-          );
-        }
-        await repo.login('supervisor@demo', 'x');
-        final ids = [for (final o in await repo.pesanan()) o.id];
-        for (final id in ids) {
-          await repo.ubahStatusPesanan(id, PesananStatus.disetujui);
-        }
-        await repo.login('inventory@demo', 'x');
-        await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.first]);
-        await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.last]);
-        final gs = await repo.pengiriman();
-        final g1 = gs.first;
-        final g2 = gs.last;
+    test('pengiriman: ganti kurir dan batalkan', () async {
+      final repo = DemoRepository();
+      final ids = await buatPesanan(repo, n: 2, qty: 60);
+      // 60 + 60 > 100: hanya satu yang bisa siap angkut sekaligus
+      await setujuiPenuh(repo, ids);
+      await repo.login('inventory@demo', 'x');
+      await siapkan(repo, [ids.first]);
+      Future<double> saldo() async => (await repo.stok('c1')).first.saldo;
+      expect(await saldo(), 40);
+      final o2 = (await repo.pesanan()).firstWhere((x) => x.id == ids.last);
+      await repo.siapkanItem(
+        o2.items.single.id,
+        o2.items.single.produkKode,
+        60,
+      );
+      expect(
+        () => repo.konfirmasiSiap(ids.last),
+        throwsA(predicate((e) => e.toString().contains('Stok'))),
+        reason: 'stok kurang saat konfirmasi',
+      );
 
-        // ganti kurir mereset tanda diambil
-        await repo.login('miles@demo', 'x');
-        await repo.ambilPesanan(g1.id, g1.stops.single.kode!);
-        await repo.login('inventory@demo', 'x');
-        await repo.gantiKurir(g1.id, 'u-miles2');
-        final ganti = (await repo.pengiriman()).firstWhere(
-          (g) => g.id == g1.id,
-        );
-        expect(ganti.kurirNama, 'Kurir 2');
-        expect(ganti.stops.single.diambil, isFalse);
-        expect(() => repo.gantiKurir(g1.id, 'tidak-ada'), throwsException);
-        await repo.gantiKurir(g1.id, 'u-miles');
+      await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.first]);
+      final g = (await repo.pengiriman()).single;
+      final o1 = (await repo.pesanan()).firstWhere((x) => x.id == ids.first);
+      final m1 = {for (final i in o1.items) i.produkId: i.qtySiap!};
 
-        // 60 + 60 > 100: pengiriman kedua tertahan selama yang pertama di jalan
-        await repo.login('miles@demo', 'x');
-        await repo.ambilPesanan(g1.id, g1.stops.single.kode!);
-        await repo.ambilPesanan(g2.id, g2.stops.single.kode!);
-        await repo.berangkatPengiriman(g1.id);
-        expect(
-          () => repo.berangkatPengiriman(g2.id),
-          throwsA(predicate((e) => e.toString().contains('Stok'))),
-        );
-        await repo.login('inventory@demo', 'x');
-        expect(
-          () => repo.gantiKurir(g1.id, 'u-miles2'),
-          throwsException,
-          reason: 'sudah berangkat',
-        );
-        expect(() => repo.batalkanPengiriman(g2.id, ' '), throwsException);
-        await repo.batalkanPengiriman(g2.id, 'Customer batal');
-        final batal = (await repo.pengiriman()).firstWhere(
-          (g) => g.id == g2.id,
-        );
-        expect(batal.status, PengirimanStatus.selesai);
-        expect(batal.stops.single.status, StopStatus.gagal);
-        expect(batal.stops.single.catatan, contains('Customer batal'));
-        // pesanan yang dibatalkan boleh dijadwalkan lagi
-        await repo.buatPengiriman(
-          kurirId: 'u-miles',
-          pesananIds: [g2.stops.single.pesananId],
-        );
-      },
-    );
+      // ganti kurir mereset tanda dimuat
+      await repo.login('miles@demo', 'x');
+      await repo.ambilPesanan(g.id, g.stops.single.kode!, m1);
+      await repo.login('inventory@demo', 'x');
+      await repo.gantiKurir(g.id, 'u-miles2');
+      final ganti = (await repo.pengiriman()).single;
+      expect(ganti.kurirNama, 'Kurir 2');
+      expect(ganti.stops.single.diambil, isFalse);
+      expect(() => repo.gantiKurir(g.id, 'tidak-ada'), throwsException);
+      await repo.gantiKurir(g.id, 'u-miles');
+
+      await repo.login('miles@demo', 'x');
+      await repo.ambilPesanan(g.id, g.stops.single.kode!, m1);
+      await repo.berangkatPengiriman(g.id);
+      await repo.login('inventory@demo', 'x');
+      expect(
+        () => repo.gantiKurir(g.id, 'u-miles2'),
+        throwsException,
+        reason: 'sudah berangkat',
+      );
+      expect(() => repo.batalkanPengiriman(g.id, ' '), throwsException);
+      await repo.batalkanPengiriman(g.id, 'Motor mogok');
+      final batal = (await repo.pengiriman()).single;
+      expect(batal.status, PengirimanStatus.selesai);
+      expect(batal.stops.single.status, StopStatus.gagal);
+      expect(batal.stops.single.catatan, contains('Motor mogok'));
+      expect(await saldo(), 100, reason: 'barang di truk kembali ke gudang');
+      expect(
+        () => repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.first]),
+        throwsException,
+        reason: 'harus disiapkan ulang',
+      );
+    });
 
     test('harga cabang, batas bawah, dan kampanye', () async {
       final repo = DemoRepository();

@@ -54,7 +54,9 @@ class KelolaUser extends ConsumerWidget {
               nama: hasil.nama,
               username: hasil.username,
               role: hasil.role,
-              cabangId: hasil.cabangId!,
+              cabangId: hasil.role == UserRole.regionalManager
+                  ? null
+                  : hasil.cabangId,
             )
           : repo.simpanPengguna(
               awal.salin(
@@ -246,7 +248,7 @@ class _FormUserState extends ConsumerState<_FormUser> {
                 ],
                 onChanged: (v) => setState(() => _role = v ?? _role),
               ),
-              if (baru && owner) ...[
+              if (baru && owner && _role != UserRole.regionalManager) ...[
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: _cabang,

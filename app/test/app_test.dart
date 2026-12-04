@@ -2,7 +2,9 @@ import 'dart:ui' show Size;
 
 import 'package:material_ui/material_ui.dart'
     show
+        AlertDialog,
         AppBar,
+        Checkbox,
         Icons,
         NavigationBar,
         NavigationRail,
@@ -22,6 +24,8 @@ import 'package:utomo_mobile/providers.dart';
 import 'package:utomo_mobile/data/lokasi_aman.dart';
 import 'package:utomo_mobile/ui/stok_page.dart';
 import 'package:utomo_mobile/ui/format.dart';
+
+import 'alur_helper.dart';
 
 Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
   t.view.physicalSize = size;
@@ -237,34 +241,50 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.text('Diajukan'), findsWidgets);
+    expect(find.text('Menunggu BM'), findsWidgets);
     expect(find.text('Rp 850.000'), findsOneWidget);
 
     await t.tap(find.byTooltip('Akun'));
     await t.pumpAndSettle();
     await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Masuk sebagai Supervisor'));
-    await t.pumpAndSettle();
 
-    await t.tap(
-      find.descendant(
-        of: find.byType(NavigationRail),
-        matching: find.text('Pesanan'),
-      ),
-    );
+    // Tiga tingkat: BM, lalu RM, lalu Owner.
+    Future<void> setujui(String peran, String pesan) async {
+      await t.tap(find.text('Masuk sebagai $peran'));
+      await t.pumpAndSettle();
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Pesanan'),
+        ),
+      );
+      await t.pumpAndSettle();
+      await t.tap(find.text('Rp 850.000'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Setujui'));
+      await t.pumpAndSettle();
+      expect(find.text('Setujui pesanan?'), findsOneWidget);
+      await t.tap(find.text('Setujui').last);
+      await t.pumpAndSettle();
+      expect(find.text(pesan), findsOneWidget);
+      expect(find.text('Setujui'), findsNothing); // giliran sudah lewat
+      expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+    }
+
+    await setujui('Branch Manager (BM)', 'Disetujui, menunggu RM.');
+    await t.tap(find.byTooltip('Akun'));
     await t.pumpAndSettle();
-    expect(find.text('Rp 850.000'), findsOneWidget);
-    await t.tap(find.text('Rp 850.000'));
+    await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Setujui'));
+    await setujui('Regional Manager (RM)', 'Disetujui, menunggu Owner.');
+    await t.tap(find.byTooltip('Akun'));
     await t.pumpAndSettle();
-    expect(find.text('Setujui pesanan?'), findsOneWidget);
-    await t.tap(find.text('Setujui').last);
+    await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
-    expect(find.text('Pesanan disetujui.'), findsOneWidget);
-    expect(find.text('Setujui'), findsNothing); // terkunci setelah disetujui
-    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+    await setujui('Owner', 'Pesanan disetujui penuh.');
   });
 
   testWidgets('ponsel 360: semua halaman admin tampil tanpa overflow', (
@@ -704,27 +724,12 @@ void main() {
     });
 
     testWidgets(
-      'Kurir: ambil barang lewat ketik kode dan scan, lalu berangkat',
+      'Kurir: muat barang lewat ketik kode dan scan dengan checklist, lalu berangkat',
       (t) async {
         final repo = DemoRepository();
-        final sales = await repo.login('sales@demo', 'x');
-        final ct = (await repo.produk(cabangId: sales.cabangId)).first;
-        for (final c in (await repo.customers()).take(2)) {
-          await repo.simpanPesanan(
-            PesananBaru(
-              customerId: c.id,
-              tanggal: DateTime.now(),
-              ajukan: true,
-              items: [ItemBaru(produk: ct, qty: 1, harga: ct.harga)],
-            ),
-            sales,
-          );
-        }
-        await repo.login('supervisor@demo', 'x');
-        final ids = [for (final o in await repo.pesanan()) o.id];
-        for (final id in ids) {
-          await repo.ubahStatusPesanan(id, PesananStatus.disetujui);
-        }
+        final ids = await buatPesanan(repo, n: 2, qty: 1);
+        await setujuiPenuh(repo, ids);
+        await siapkan(repo, ids);
         await repo.login('inventory@demo', 'x');
         await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: ids);
         final kode = [
@@ -756,10 +761,10 @@ void main() {
 
         Finder berangkat() => find.widgetWithText(FilledButton, 'Berangkat');
         expect(
-          find.textContaining('0 dari 2 pesanan sudah dicocokkan'),
+          find.textContaining('0 dari 2 pesanan sudah dimuat'),
           findsOneWidget,
         );
-        expect(find.text('Belum diambil'), findsNWidgets(2));
+        expect(find.text('Belum dimuat'), findsNWidgets(2));
         expect(t.widget<FilledButton>(berangkat()).onPressed, isNull);
 
         // ketik kode: huruf kecil diterima, kode asing ditolak dengan pesan
@@ -767,12 +772,30 @@ void main() {
           await t.tap(find.text('Ketik kode').first);
           await t.pumpAndSettle();
           await t.enterText(find.byType(TextField), isi);
-          await t.pump(); // tombol Ambil aktif setelah ada isi
-          await t.tap(find.text('Ambil'));
+          await t.pump(); // tombol Lanjut aktif setelah ada isi
+          await t.tap(find.text('Lanjut'));
           await t.pump();
           await t.pump(
             const Duration(milliseconds: 500),
           ); // snackbar belum hilang
+        }
+
+        // checklist muatan: centang barang, isi jumlah, konfirmasi
+        Future<void> muat(String jumlah) async {
+          expect(find.text('Konfirmasi muatan'), findsOneWidget);
+          final tombol = find.widgetWithText(FilledButton, 'Konfirmasi muatan');
+          expect(t.widget<FilledButton>(tombol).onPressed, isNull);
+          await t.tap(find.byType(Checkbox));
+          await t.enterText(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextField),
+            ),
+            jumlah,
+          );
+          await t.pump();
+          await t.tap(tombol);
+          await t.pumpAndSettle();
         }
 
         await ketik('PSN-9999');
@@ -782,27 +805,35 @@ void main() {
         );
         await t.pumpAndSettle();
         await ketik(kode.first.toLowerCase());
+        await t.pumpAndSettle();
+        await muat('2'); // jumlah salah ditolak server
+        expect(find.textContaining('tidak cocok'), findsOneWidget);
+        await t.pumpAndSettle(const Duration(seconds: 5));
+        await ketik(kode.first.toLowerCase());
+        await t.pumpAndSettle();
+        await muat('1');
         expect(
-          find.textContaining('1 dari 2 pesanan sudah dicocokkan'),
+          find.textContaining('1 dari 2 pesanan sudah dimuat'),
           findsOneWidget,
         );
-        expect(find.text('Sudah diambil'), findsOneWidget);
+        expect(find.text('Sudah dimuat'), findsOneWidget);
         expect(t.widget<FilledButton>(berangkat()).onPressed, isNull);
 
         // halaman scan menampilkan kemajuan; kode kedua lewat ketik di sana
         await t.tap(find.text('Scan QR'));
         await t.pumpAndSettle();
         expect(find.text('Scan pesanan'), findsOneWidget);
-        expect(find.text('1 dari 2 pesanan diambil'), findsOneWidget);
+        expect(find.text('1 dari 2 pesanan dimuat'), findsOneWidget);
         await t.tap(find.text('Ketik kode'));
         await t.pumpAndSettle();
         await t.enterText(find.byType(TextField), kode.last);
         await t.pump();
-        await t.tap(find.text('Ambil'));
+        await t.tap(find.text('Lanjut'));
         await t.pumpAndSettle();
-        expect(find.text('2 dari 2 pesanan diambil'), findsOneWidget);
+        await muat('1');
+        expect(find.text('2 dari 2 pesanan dimuat'), findsOneWidget);
         expect(
-          find.textContaining('Semua pesanan sudah diambil'),
+          find.textContaining('Semua pesanan sudah dimuat'),
           findsOneWidget,
         );
         await t.pageBack();
@@ -825,7 +856,7 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Pesanan siap kirim'), findsOneWidget);
       expect(
-        find.textContaining('Tidak ada pesanan disetujui'),
+        find.textContaining('Tidak ada pesanan siap angkut'),
         findsOneWidget,
       );
       final tombol = find.widgetWithText(FilledButton, 'Buat pengiriman');

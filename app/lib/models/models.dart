@@ -2,6 +2,8 @@ import 'package:latlong2/latlong.dart';
 
 enum UserRole {
   owner('owner', 'Owner'),
+  // RM memakai nilai enum 'manajemen' di database: tanpa cabang, melihat semua cabang.
+  regionalManager('manajemen', 'Regional Manager (RM)'),
   branchManager('branch_manager', 'Branch Manager (BM)'),
   supervisor('supervisor', 'Supervisor'),
   inventory('inventory', 'Inventory'),
@@ -18,8 +20,16 @@ enum UserRole {
   bool get bisaAnalisa =>
       this == owner || this == branchManager || this == supervisor;
 
-  /// Boleh menyetujui atau menolak pesanan yang diajukan sales.
-  bool get bisaMenyetujui => bisaAnalisa;
+  /// Ikut rantai persetujuan pesanan: BM, lalu RM, lalu Owner. Supervisor tidak.
+  bool get bisaMenyetujui =>
+      this == branchManager || this == regionalManager || this == owner;
+
+  /// Boleh menyiapkan barang (scan rak, jumlah, konfirmasi siap angkut). Cermin `stok_tulis`.
+  bool get bisaSiapkan =>
+      this == owner ||
+      this == branchManager ||
+      this == supervisor ||
+      this == inventory;
 
   /// Boleh mencatat barang masuk, opname, dan mencetak label. Owner lintas cabang, jadi tidak di sini.
   bool get bisaKelolaStok =>
@@ -42,7 +52,7 @@ enum UserRole {
   bool get lihatTim => this == supervisor || this == branchManager;
 
   /// Melihat menu Pengiriman: kurir (tugasnya) dan semua peran gudang/manajemen.
-  bool get lihatPengiriman => this != sales;
+  bool get lihatPengiriman => this != sales && this != regionalManager;
 
   /// Menyusun pengiriman dan memberangkatkannya. Kurir hanya menjalankan.
   bool get bisaAturPengiriman =>
@@ -60,7 +70,7 @@ enum UserRole {
     owner => UserRole.values,
     branchManager => const [supervisor, inventory, miles, sales],
     supervisor => const [sales],
-    inventory || miles || sales => const [],
+    regionalManager || inventory || miles || sales => const [],
   };
 
   bool get bisaKelolaUser => peranDikelola.isNotEmpty;
@@ -643,7 +653,17 @@ class PesananItem {
     required this.satuan,
     required this.qty,
     required this.harga,
+    this.id = '',
+    this.produkKode = '',
+    this.qtySiap,
   });
+
+  /// Id baris item; dipakai inventory saat mencocokkan barang di rak.
+  final String id;
+  final String produkKode;
+
+  /// Jumlah yang dikonfirmasi inventory (null = belum dicocokkan).
+  final double? qtySiap;
   final String produkId;
   final String produkNama;
   final String satuan;
@@ -652,9 +672,24 @@ class PesananItem {
 
   double get subtotal => qty * harga;
 
+  PesananItem copyWith({double? qtySiap, bool hapusQtySiap = false}) =>
+      PesananItem(
+        id: id,
+        produkKode: produkKode,
+        produkId: produkId,
+        produkNama: produkNama,
+        satuan: satuan,
+        qty: qty,
+        harga: harga,
+        qtySiap: hapusQtySiap ? null : (qtySiap ?? this.qtySiap),
+      );
+
   factory PesananItem.fromJson(Map<String, dynamic> j) {
     final produk = (j['produk'] as Map?) ?? const {};
     return PesananItem(
+      id: (j['id'] as String?) ?? '',
+      produkKode: (produk['kode'] as String?) ?? '',
+      qtySiap: (j['qty_siap'] as num?)?.toDouble(),
       produkId: j['produk_id'] as String,
       produkNama: (produk['nama'] as String?) ?? '',
       satuan: (produk['satuan'] as String?) ?? '',
@@ -677,8 +712,37 @@ class Pesanan {
     this.salesNama,
     this.catatan,
     this.items = const [],
+    this.tahapSetuju = 0,
+    this.siapAt,
   });
   final String id;
+
+  /// Berapa tingkat persetujuan yang sudah lewat saat status Diajukan (0 = menunggu BM).
+  final int tahapSetuju;
+
+  /// Waktu inventory mengonfirmasi siap angkut; stok keluar pada saat itu.
+  final DateTime? siapAt;
+  bool get siap => siapAt != null;
+
+  /// Peran yang sedang ditunggu bila pesanan Diajukan.
+  UserRole? get giliranSetuju => status != PesananStatus.diajukan
+      ? null
+      : switch (tahapSetuju) {
+          0 => UserRole.branchManager,
+          1 => UserRole.regionalManager,
+          _ => UserRole.owner,
+        };
+
+  /// Label status untuk tampilan: Diajukan dirinci per tingkat, Disetujui per kesiapan.
+  String get labelStatus => switch (status) {
+    PesananStatus.diajukan => switch (tahapSetuju) {
+      0 => 'Menunggu BM',
+      1 => 'Menunggu RM',
+      _ => 'Menunggu Owner',
+    },
+    PesananStatus.disetujui => siap ? 'Siap angkut' : 'Perlu disiapkan',
+    _ => status.label,
+  };
 
   /// Kode pendek (PSN-0001) untuk QR dan pengambilan barang; dibuat database.
   final String? kode;
@@ -692,8 +756,16 @@ class Pesanan {
   final double total;
   final List<PesananItem> items;
 
-  Pesanan copyWith({PesananStatus? status}) => Pesanan(
+  Pesanan copyWith({
+    PesananStatus? status,
+    int? tahapSetuju,
+    List<PesananItem>? items,
+    DateTime? siapAt,
+    bool hapusSiap = false,
+  }) => Pesanan(
     id: id,
+    tahapSetuju: tahapSetuju ?? this.tahapSetuju,
+    siapAt: hapusSiap ? null : (siapAt ?? this.siapAt),
     kode: kode,
     customerId: customerId,
     customerNama: customerNama,
@@ -703,11 +775,15 @@ class Pesanan {
     status: status ?? this.status,
     catatan: catatan,
     total: total,
-    items: items,
+    items: items ?? this.items,
   );
 
   factory Pesanan.fromJson(Map<String, dynamic> j) => Pesanan(
     id: j['id'] as String,
+    tahapSetuju: (j['tahap_setuju'] as num?)?.toInt() ?? 0,
+    siapAt: j['siap_at'] == null
+        ? null
+        : DateTime.parse(j['siap_at'] as String),
     kode: j['kode'] as String?,
     customerId: j['customer_id'] as String,
     customerNama: ((j['customer'] as Map?)?['nama'] as String?) ?? '',

@@ -7,13 +7,17 @@ insert into cabang (kode, nama) values ('TS1', 'Cabang Uji 1'), ('TS2', 'Cabang 
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-000000000011'), ('00000000-0000-0000-0000-000000000012'),
   ('00000000-0000-0000-0000-000000000013'), ('00000000-0000-0000-0000-000000000014'),
-  ('00000000-0000-0000-0000-000000000015');
+  ('00000000-0000-0000-0000-000000000015'), ('00000000-0000-0000-0000-000000000016'),
+  ('00000000-0000-0000-0000-000000000017'), ('00000000-0000-0000-0000-000000000018');
 insert into profiles (id, nama, role, cabang_id) values
   ('00000000-0000-0000-0000-000000000011', 'Sales A',  'sales', (select id from cabang where kode = 'TS1')),
   ('00000000-0000-0000-0000-000000000012', 'Sales B',  'sales', (select id from cabang where kode = 'TS1')),
   ('00000000-0000-0000-0000-000000000013', 'Supervisor 1', 'supervisor', (select id from cabang where kode = 'TS1')),
   ('00000000-0000-0000-0000-000000000014', 'Supervisor 2', 'supervisor', (select id from cabang where kode = 'TS2')),
-  ('00000000-0000-0000-0000-000000000015', 'BM TS2', 'branch_manager', (select id from cabang where kode = 'TS2'));
+  ('00000000-0000-0000-0000-000000000015', 'BM TS2', 'branch_manager', (select id from cabang where kode = 'TS2')),
+  ('00000000-0000-0000-0000-000000000016', 'BM TS1', 'branch_manager', (select id from cabang where kode = 'TS1')),
+  ('00000000-0000-0000-0000-000000000017', 'RM', 'manajemen', null),
+  ('00000000-0000-0000-0000-000000000018', 'Owner', 'owner', null);
 insert into customers (id, cabang_id, nama, kategori, sales_id)
   select '00000000-0000-0000-0000-0000000000c1', id, 'Toko Uji', 'toko_bangunan',
          '00000000-0000-0000-0000-000000000011'
@@ -88,17 +92,30 @@ do $$ declare ok boolean; pid uuid := current_setting('uji.pid')::uuid; begin
   assert (select status from pesanan where id = pid) = 'diajukan', 'BM cabang lain tidak boleh menyetujui';
 
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000014');
-  update pesanan set status = 'disetujui' where id = pid;
+  begin update pesanan set status = 'disetujui' where id = pid;
+  exception when others then null; end;
   reset role;
   assert (select status from pesanan where id = pid) = 'diajukan', 'supervisor cabang lain tidak boleh menyetujui';
 end $$;
 
--- ---------- persetujuan admin cabang, lalu terkunci
+-- ---------- persetujuan 3 tingkat (BM -> RM -> Owner), lalu terkunci
 do $$ declare ok boolean; pid uuid := current_setting('uji.pid')::uuid; om numeric; begin
-  perform pg_temp.as_user('00000000-0000-0000-0000-000000000013');
-  update pesanan set status = 'disetujui' where id = pid;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000013');   -- supervisor tidak ikut menyetujui
+  ok := false;
+  begin perform setujui_pesanan(pid, true); exception when others then ok := true; end;
   reset role;
-  assert (select status from pesanan where id = pid) = 'disetujui', 'supervisor cabang boleh menyetujui';
+  assert ok, 'supervisor tidak boleh menyetujui';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000016');
+  perform setujui_pesanan(pid, true);
+  reset role;
+  assert (select status from pesanan where id = pid) = 'diajukan', 'setelah BM masih menunggu RM dan Owner';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000017');
+  perform setujui_pesanan(pid, true);
+  reset role;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000018');
+  perform setujui_pesanan(pid, true);
+  reset role;
+  assert (select status from pesanan where id = pid) = 'disetujui', 'disetujui setelah tiga tingkat';
 
   select omzet into om from penjualan
     where customer_id = '00000000-0000-0000-0000-0000000000c1'
