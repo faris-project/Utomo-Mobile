@@ -79,6 +79,28 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<Customer>> customersDiArea(
+    LatLng baratDaya,
+    LatLng timurLaut, {
+    bool milikSaya = false,
+  }) async {
+    var q = _db
+        .from('customers_lengkap')
+        .select()
+        .gte('lat', baratDaya.latitude)
+        .lte('lat', timurLaut.latitude)
+        .gte('lng', baratDaya.longitude)
+        .lte('lng', timurLaut.longitude);
+    if (milikSaya) {
+      final uid = _profile?.id ?? _db.auth.currentUser?.id;
+      if (uid == null) return const [];
+      q = q.eq('sales_id', uid);
+    }
+    final rows = await q.limit(5000);
+    return rows.map<Customer>(Customer.fromJson).toList();
+  }
+
+  @override
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
     if (oleh.cabangId == null) {
       throw Exception(

@@ -88,21 +88,17 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
     );
   }
 
-  Future<void> _bukaWhatsapp(String nomor) async {
+  Future<void> _buka(Uri url, String gagal) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
-      if (await launchUrl(
-        linkWhatsapp(nomor),
-        mode: LaunchMode.externalApplication,
-      )) {
-        return;
-      }
+      if (await launchUrl(url, mode: LaunchMode.externalApplication)) return;
     } catch (_) {}
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text('WhatsApp tidak bisa dibuka dari perangkat ini.'),
-      ),
-    );
+    messenger.showSnackBar(SnackBar(content: Text(gagal)));
+  }
+
+  void _lihatSemua(String kecamatan) {
+    ref.read(filterProvider.notifier).set(CustomerFilter(kecamatan: kecamatan));
+    Navigator.pop(context);
   }
 
   @override
@@ -110,6 +106,18 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
     final c = widget.customer;
     final t = Theme.of(context).textTheme;
     final sales = ref.watch(sessionProvider).value?.role == UserRole.sales;
+    // Satu kecamatan, terdekat dulu (yang belum punya lokasi di akhir).
+    final lain = <Customer>[
+      for (final o in ref.watch(customersProvider).value ?? const <Customer>[])
+        if (o.id != c.id && c.kecamatan != null && o.kecamatan == c.kecamatan)
+          o,
+    ];
+    if (c.lokasi != null) {
+      double jarak(Customer o) => o.lokasi == null
+          ? double.infinity
+          : const Distance().distance(c.lokasi!, o.lokasi!);
+      lain.sort((a, b) => jarak(a).compareTo(jarak(b)));
+    }
 
     Widget baris(String label, String? nilai, {VoidCallback? onTap}) {
       if (nilai == null || nilai.isEmpty) return const SizedBox.shrink();
@@ -171,7 +179,10 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
               c.whatsapp,
               onTap: c.whatsapp == null
                   ? null
-                  : () => _bukaWhatsapp(c.whatsapp!),
+                  : () => _buka(
+                      linkWhatsapp(c.whatsapp!),
+                      'WhatsApp tidak bisa dibuka dari perangkat ini.',
+                    ),
             ),
             baris(
               'Alamat',
@@ -183,12 +194,53 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
             baris('Produk', c.produk.join(', ')),
             baris('Potensi', '${rupiah(c.potensiOmzet)} / bulan'),
             baris(
-              'Lokasi GPS',
-              c.lokasi == null
-                  ? 'Belum diisi'
-                  : '${c.lokasi!.latitude.toStringAsFixed(5)}, ${c.lokasi!.longitude.toStringAsFixed(5)}',
+              'Lokasi',
+              c.lokasi == null ? 'Belum diisi' : 'Buka di Maps',
+              onTap: c.lokasi == null
+                  ? null
+                  : () => _buka(
+                      linkPeta(c.lokasi!.latitude, c.lokasi!.longitude),
+                      'Aplikasi peta tidak bisa dibuka dari perangkat ini.',
+                    ),
             ),
             const Divider(),
+            if (lain.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                '${lain.length} customer lain di Kec. ${c.kecamatan}',
+                style: t.titleSmall,
+              ),
+              for (final o in lain.take(5))
+                InkWell(
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    nav.pop();
+                    tampilkanDetailCustomer(nav.context, o);
+                  },
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            o.nama,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        LabelStatus(o.status.label, warnaStatus(o.status)),
+                      ],
+                    ),
+                  ),
+                ),
+              if (lain.length > 5)
+                TextButton(
+                  onPressed: () => _lihatSemua(c.kecamatan!),
+                  child: Text('Lihat semua ${lain.length}'),
+                ),
+              const Divider(),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [

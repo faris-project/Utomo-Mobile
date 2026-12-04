@@ -206,7 +206,7 @@ class CatatanDataUji extends StatelessWidget {
       ? Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(
-            'Data uji coba: sebagian angka berasal dari data dummy, belum mewakili penjualan sebenarnya.',
+            'Data uji coba: angka masih memuat data dummy.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         )

@@ -5,18 +5,19 @@ import '../config.dart';
 import '../models/models.dart';
 import '../providers.dart';
 import 'analisa_page.dart';
+import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'peta_page.dart';
 import 'pesanan_list.dart';
-import 'sales_page.dart';
 
-class NavIndex extends Notifier<int> {
+/// Menu yang sedang aktif, dikenali dari labelnya supaya halaman lain bisa pindah menu tanpa tahu urutan.
+class NavMenu extends Notifier<String> {
   @override
-  int build() => 0;
-  void go(int i) => state = i;
+  String build() => 'Beranda';
+  void go(String label) => state = label;
 }
 
-final navIndexProvider = NotifierProvider<NavIndex, int>(NavIndex.new);
+final navMenuProvider = NotifierProvider<NavMenu, String>(NavMenu.new);
 
 class _Menu {
   const _Menu(this.label, this.icon, this.page);
@@ -31,9 +32,16 @@ class HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final aktif = ref.watch(navMenuProvider);
+    final berandaMenu = _Menu(
+      'Beranda',
+      Icons.home_outlined,
+      () => BerandaPage(profile: profile),
+    );
     final petaMenu = _Menu('Peta', Icons.map_outlined, () => const PetaPage());
     final menus = profile.role == UserRole.sales
         ? <_Menu>[
+            berandaMenu,
             _Menu(
               'Customer',
               Icons.storefront_outlined,
@@ -47,6 +55,7 @@ class HomeShell extends ConsumerWidget {
             petaMenu,
           ]
         : <_Menu>[
+            berandaMenu,
             petaMenu,
             _Menu(
               'Customer',
@@ -62,35 +71,31 @@ class HomeShell extends ConsumerWidget {
                     : null,
               ),
             ),
-            if (profile.role.bisaAnalisa) ...[
+            if (profile.role.bisaAnalisa)
               _Menu(
                 'Analisa',
                 Icons.insights_outlined,
-                () => const AnalisaPage(),
+                // 'Sales' dikenali sebagai alias: Analisa dibuka di tab Sales.
+                () => AnalisaPage(tabAwal: aktif == 'Sales' ? 1 : 0),
               ),
-              _Menu('Sales', Icons.groups_outlined, () => const SalesPage()),
-            ],
           ];
-    final index = ref.watch(navIndexProvider).clamp(0, menus.length - 1);
+    final index = menus
+        .indexWhere(
+          (m) => m.label == aktif || (aktif == 'Sales' && m.label == 'Analisa'),
+        )
+        .clamp(0, menus.length - 1);
+    void pilih(int i) => ref.read(navMenuProvider.notifier).go(menus[i].label);
     final lebar = MediaQuery.sizeOf(context).width >= 600;
 
     final appBar = AppBar(
       title: Text(menus[index].label),
       actions: [
-        if (!AppConfig.useSupabase)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Chip(
-              label: Text('DEMO'),
-              visualDensity: VisualDensity.compact,
-            ),
-          ),
         PopupMenuButton<String>(
           tooltip: 'Akun',
           icon: const Icon(Icons.account_circle_outlined),
           onSelected: (v) {
             if (v == 'keluar') {
-              ref.read(navIndexProvider.notifier).go(0);
+              ref.read(navMenuProvider.notifier).go('Beranda');
               ref.read(sessionProvider.notifier).logout();
             }
           },
@@ -113,6 +118,11 @@ class HomeShell extends ConsumerWidget {
                       AppConfig.namaPerusahaan,
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
+                    if (!AppConfig.useSupabase)
+                      Text(
+                        'Mode demo: data tiruan',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                   ],
                 ),
               ),
@@ -123,10 +133,7 @@ class HomeShell extends ConsumerWidget {
       ],
     );
 
-    final body = KeyedSubtree(
-      key: ValueKey(menus[index].label),
-      child: menus[index].page(),
-    );
+    final body = KeyedSubtree(key: ValueKey(aktif), child: menus[index].page());
 
     if (lebar) {
       return Scaffold(
@@ -136,7 +143,7 @@ class HomeShell extends ConsumerWidget {
             NavigationRail(
               selectedIndex: index,
               labelType: NavigationRailLabelType.all,
-              onDestinationSelected: ref.read(navIndexProvider.notifier).go,
+              onDestinationSelected: pilih,
               destinations: [
                 for (final m in menus)
                   NavigationRailDestination(
@@ -156,12 +163,54 @@ class HomeShell extends ConsumerWidget {
       body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: index,
-        onDestinationSelected: ref.read(navIndexProvider.notifier).go,
+        onDestinationSelected: pilih,
         destinations: [
           for (final m in menus)
             NavigationDestination(icon: Icon(m.icon), label: m.label),
         ],
       ),
+    );
+  }
+}
+
+/// Peta dibuat saat pertama dibuka lalu dipertahankan (disembunyikan, bukan
+/// dibuang) supaya pindah tab tidak membangun ulang peta dan kameranya.
+class _KontenMenu extends StatefulWidget {
+  const _KontenMenu({
+    required this.petaAktif,
+    required this.peta,
+    required this.lain,
+  });
+  final bool petaAktif;
+  final Widget Function() peta;
+  final Widget Function() lain;
+
+  @override
+  State<_KontenMenu> createState() => _KontenMenuState();
+}
+
+class _KontenMenuState extends State<_KontenMenu> {
+  bool _petaPernahDibuka = false;
+  Widget? _peta;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.petaAktif) _petaPernahDibuka = true;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (_petaPernahDibuka)
+          Offstage(
+            key: const ValueKey('peta'),
+            offstage: !widget.petaAktif,
+            child: TickerMode(
+              enabled: widget.petaAktif,
+              child: _peta ??= widget.peta(),
+            ),
+          ),
+        if (!widget.petaAktif)
+          KeyedSubtree(key: const ValueKey('lain'), child: widget.lain()),
+      ],
     );
   }
 }

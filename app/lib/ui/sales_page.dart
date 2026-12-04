@@ -1,16 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/models.dart';
 import '../providers.dart';
 import 'format.dart';
 import 'komponen.dart';
+import 'theme.dart';
 
+/// Kinerja sales 30 hari terakhir: satu baris per sales, diurutkan dari omzet terbesar.
 class SalesPage extends ConsumerWidget {
   const SalesPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(salesStatProvider);
+    final t = Theme.of(context).textTheme;
     return data.when(
       loading: () => const RangkaDaftar(),
       error: (e, _) => StatusError(
@@ -18,95 +22,81 @@ class SalesPage extends ConsumerWidget {
         error: e,
         onCoba: () => ref.invalidate(salesStatProvider),
       ),
-      data: (rows) => rows.isEmpty
-          ? const StatusKosong(
-              judul: 'Belum ada sales',
-              pesan: 'Cabang ini belum punya user dengan peran sales. Kinerja tampil setelah sales ditambahkan.',
-            )
-          : KolomTengah(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  const CatatanDataUji(),
-                  Text(
-                    'Kinerja sales — 30 hari terakhir',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  for (final s in rows) ...[
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    s.sales,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                                  ),
-                                ),
-                                Text(
-                                  rupiah(s.omzet),
-                                  style: Theme.of(context).textTheme.titleSmall,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Wrap(
-                              spacing: 20,
-                              runSpacing: 6,
-                              children: [
-                                _Angka('Customer', '${s.jumlahCustomer}'),
-                                _Angka('Kunjungan', '${s.kunjunganTotal}'),
-                                _Angka('Valid (≤100 m)', '${s.kunjunganValid}'),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            LinearProgressIndicator(
-                              value: s.jumlahCustomer == 0
-                                  ? 0
-                                  : s.customerDikunjungi / s.jumlahCustomer,
-                              minHeight: 8,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${s.customerDikunjungi} customer dikunjungi · ${s.customerBelumDikunjungi} belum',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+      data: (rows) {
+        if (rows.isEmpty) {
+          return const StatusKosong(
+            judul: 'Belum ada sales',
+            pesan: 'Cabang ini belum punya user dengan peran sales. Kinerja tampil setelah sales ditambahkan.',
+          );
+        }
+        final urut = [...rows]..sort((a, b) => b.omzet.compareTo(a.omzet));
+        return KolomTengah(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('Kinerja sales, 30 hari terakhir', style: t.titleMedium),
+              const SizedBox(height: 8),
+              Card(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < urut.length; i++) ...[
+                      if (i > 0) const Divider(),
+                      _BarisSales(stat: urut[i]),
+                    ],
                   ],
-                  Text(
-                    'Omzet = penjualan 6 bulan terakhir dari customer yang dipegang sales.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 12),
+              Text(
+                'Omzet = penjualan 6 bulan terakhir dari customer yang dipegang sales. '
+                'Kunjungan valid = check-in dalam radius 100 m dari customer.',
+                style: t.bodySmall,
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-class _Angka extends StatelessWidget {
-  const _Angka(this.label, this.nilai);
-  final String label;
-  final String nilai;
+class _BarisSales extends StatelessWidget {
+  const _BarisSales({required this.stat});
+  final SalesStat stat;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(nilai, style: Theme.of(context).textTheme.titleMedium),
-      Text(label, style: Theme.of(context).textTheme.bodySmall),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final s = stat;
+    final cakupan = s.jumlahCustomer == 0
+        ? 0.0
+        : s.customerDikunjungi / s.jumlahCustomer;
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(s.sales, style: t.titleSmall)),
+              Text(rupiah(s.omzet), style: t.titleSmall),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: cakupan,
+            minHeight: 3,
+            color: warnaBatang,
+            backgroundColor: const Color(0xFFE6E8EA),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${persen(cakupan * 100)} customer dikunjungi · '
+            '${s.kunjunganValid} dari ${s.kunjunganTotal} kunjungan valid',
+            style: t.bodySmall,
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -12,6 +12,9 @@ const warnaPerhatian = Color(0xFF9A5B00);
 const warnaBuruk = Color(0xFF8E1B1B);
 const warnaNetral = Color(0xFF616161);
 
+/// Batang perbandingan: abu sedang, supaya merah tetap khusus untuk aksi dan hal buruk.
+const warnaBatang = Color(0xFF8A9096);
+
 const _garis = Color(0xFFDADDE0);
 const _isian = Color(0xFFF1F3F4);
 
@@ -82,11 +85,39 @@ ThemeData buildTheme() {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       height: 64,
-      indicatorColor: merek.withValues(alpha: 0.12),
+      indicatorColor: _isian,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          color: s.contains(WidgetState.selected) ? teksUtama : warnaNetral,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w400,
+          color: s.contains(WidgetState.selected) ? teksUtama : warnaNetral,
+        ),
+      ),
     ),
-    navigationRailTheme: NavigationRailThemeData(
+    navigationRailTheme: const NavigationRailThemeData(
       backgroundColor: Colors.white,
-      indicatorColor: merek.withValues(alpha: 0.12),
+      indicatorColor: _isian,
+      selectedIconTheme: IconThemeData(color: teksUtama),
+      unselectedIconTheme: IconThemeData(color: warnaNetral),
+      selectedLabelTextStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        color: teksUtama,
+      ),
+      unselectedLabelTextStyle: TextStyle(fontSize: 12, color: warnaNetral),
+    ),
+    tabBarTheme: const TabBarThemeData(
+      labelColor: teksUtama,
+      unselectedLabelColor: warnaNetral,
+      indicatorColor: teksUtama,
+      dividerColor: _garis,
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
@@ -185,16 +216,6 @@ ThemeData buildTheme() {
     ),
   );
 }
-
-/// Huruf di pin peta untuk kategori customer.
-String singkatKategori(Kategori k) => switch (k) {
-  Kategori.tokoBangunan => 'T',
-  Kategori.distributor => 'D',
-  Kategori.subdistributor => 'SD',
-  Kategori.aplikator => 'A',
-  Kategori.kontraktor => 'K',
-  Kategori.proyek => 'P',
-};
 
 Color warnaStatus(CustomerStatus s) => switch (s) {
   CustomerStatus.aktif => warnaBaik,

@@ -6,10 +6,34 @@ import '../providers.dart';
 import 'format.dart';
 import 'home_shell.dart';
 import 'komponen.dart';
+import 'sales_page.dart';
 import 'theme.dart';
 
-class AnalisaPage extends ConsumerWidget {
-  const AnalisaPage({super.key});
+/// Analisa wilayah dan kinerja sales dalam satu menu, dua tab.
+class AnalisaPage extends StatelessWidget {
+  const AnalisaPage({super.key, this.tabAwal = 0});
+  final int tabAwal;
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    initialIndex: tabAwal,
+    child: const Column(
+      children: [
+        TabBar(
+          tabs: [
+            Tab(text: 'Wilayah'),
+            Tab(text: 'Sales'),
+          ],
+        ),
+        Expanded(child: TabBarView(children: [_Wilayah(), SalesPage()])),
+      ],
+    ),
+  );
+}
+
+class _Wilayah extends ConsumerWidget {
+  const _Wilayah();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,7 +61,7 @@ class _Isi extends ConsumerWidget {
 
   void _keKecamatan(WidgetRef ref, String kecamatan) {
     ref.read(filterProvider.notifier).set(CustomerFilter(kecamatan: kecamatan));
-    ref.read(navIndexProvider.notifier).go(0);
+    ref.read(navMenuProvider.notifier).go('Peta');
   }
 
   @override
@@ -62,11 +86,10 @@ class _Isi extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const CatatanDataUji(),
           Text('Prioritas ekspansi', style: t.titleMedium),
           const SizedBox(height: 2),
           Text(
-            'Skor = 60% belum tergarap + 40% ukuran potensi. Ketuk untuk melihat customer di kecamatan itu.',
+            'Skor = 60% belum tergarap + 40% ukuran potensi. Skor tertinggi paling perlu tambahan sales atau subdistributor. Ketuk untuk melihat customer di kecamatan itu.',
             style: t.bodySmall,
           ),
           const SizedBox(height: 8),
@@ -146,7 +169,7 @@ class _Isi extends ConsumerWidget {
           Text('Omzet per kecamatan', style: t.titleMedium),
           const SizedBox(height: 2),
           Text(
-            'Urut dari omzet terbesar. Batang menunjukkan perbandingan dengan kecamatan teratas.',
+            'Urut dari omzet terbesar. Batang membandingkan dengan kecamatan teratas.',
             style: t.bodySmall,
           ),
           const SizedBox(height: 8),
@@ -183,40 +206,40 @@ class _BarisPrioritas extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final r = stat;
     return InkWell(
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: warnaPenetrasi(stat.status)),
-              ),
-              child: Text(
-                '${stat.skorPrioritas?.round()}',
-                style: t.titleSmall?.copyWith(
-                  color: warnaPenetrasi(stat.status),
-                ),
-              ),
+            SizedBox(
+              width: 32,
+              child: Text('${r.skorPrioritas?.round()}', style: t.titleMedium),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(stat.insight, style: t.bodyMedium),
-                  const SizedBox(height: 4),
-                  LabelStatus(stat.status.label, warnaPenetrasi(stat.status)),
+                  Text(r.kecamatan, style: t.titleSmall),
+                  const SizedBox(height: 2),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      LabelStatus(r.status.label, warnaPenetrasi(r.status)),
+                      Text(
+                        '${r.customerAktif} aktif dari potensi ${r.potensi}',
+                        style: t.bodySmall,
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right),
+            const Icon(Icons.chevron_right, color: warnaNetral),
           ],
         ),
       ),
@@ -254,10 +277,9 @@ class _BarisKecamatan extends StatelessWidget {
             const SizedBox(height: 6),
             LinearProgressIndicator(
               value: maks == 0 ? 0 : (r.omzet / maks).clamp(0, 1).toDouble(),
-              minHeight: 4,
-              backgroundColor: Theme.of(context)
-                  .colorScheme
-                  .surfaceContainerHigh,
+              minHeight: 3,
+              color: warnaBatang,
+              backgroundColor: const Color(0xFFE6E8EA),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -267,19 +289,15 @@ class _BarisKecamatan extends StatelessWidget {
               children: [
                 LabelStatus(r.status.label, warnaPenetrasi(r.status)),
                 Text(
-                  'Penetrasi ${persen(r.penetrasiPersen)}',
-                  style: t.bodySmall,
-                ),
-                Text(
-                  '${r.customerAktif}/${r.jumlahCustomer} aktif',
-                  style: t.bodySmall,
-                ),
-                Text('Potensi ${r.potensi}', style: t.bodySmall),
-                Text(
-                  'Kontribusi ${persen(r.kontribusiPersen)}',
+                  'Penetrasi ${persenPenetrasi(r.penetrasiPersen)}',
                   style: t.bodySmall,
                 ),
               ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${r.customerAktif} dari ${r.jumlahCustomer} customer aktif · potensi ${r.potensi} · kontribusi ${persen(r.kontribusiPersen)}',
+              style: t.bodySmall,
             ),
           ],
         ),

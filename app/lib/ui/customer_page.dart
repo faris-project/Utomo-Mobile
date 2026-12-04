@@ -20,7 +20,10 @@ class CustomerPage extends ConsumerWidget {
   Future<void> _tambah(BuildContext context, WidgetRef ref) async {
     final tersimpan = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const CustomerForm()));
-    if (tersimpan == true) ref.invalidate(customersProvider);
+    if (tersimpan == true) {
+      ref.invalidate(customersProvider);
+      ref.invalidate(customersPetaProvider);
+    }
   }
 
   @override
@@ -91,19 +94,31 @@ class _BarisCustomer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = customer;
+    final t = Theme.of(context).textTheme;
     return ListTile(
-      title: Text(c.nama, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${c.kategori.label} · ${c.kecamatan ?? 'Kecamatan belum diisi'}\n'
-        'Potensi ${rupiah(c.potensiOmzet)}/bln',
-        maxLines: 2,
+      title: Text(
+        c.nama,
+        maxLines: 1,
         overflow: TextOverflow.ellipsis,
+        style: t.titleSmall,
       ),
-      isThreeLine: true,
+      subtitle: Text(
+        '${c.kategori.label} · ${c.kecamatan ?? 'Kecamatan belum diisi'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: t.bodySmall,
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          LabelStatus(c.status.label, warnaStatus(c.status)),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              LabelStatus(c.status.label, warnaStatus(c.status)),
+              Text('Potensi ${rupiah(c.potensiOmzet)}/bln', style: t.bodySmall),
+            ],
+          ),
           if (tombolPesan)
             IconButton(
               tooltip: 'Buat pesanan',

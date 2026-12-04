@@ -123,3 +123,27 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - `main.dart.js` 3.833.786 -> 3.585.078 byte (gzip 1.117.274 -> 1.038.505). Waktu muat belum diukur.
 - Tes: `flutter analyze` bersih, 26 tes lulus. Dicek di Chrome (mode demo): login dan daftar customer sales.
 - Belum: deploy build baru ke Cloudflare, commit, uji tampilan di Android/iOS, font lokal (butuh berkas font), berkas logo vektor dari klien.
+
+### 2026-12-04 (malam): peta diringankan
+- Pin jadi titik polos berwarna status (tanpa huruf kategori, tanpa label semantik per titik). Legenda jadi satu kartu statis berisi empat status. Kategori tetap ada di lembar detail.
+- Peta dikunci di sekitar Purbalingga (zoom 9 sampai 17), tanpa rotasi, penyangga petak dikurangi, animasi klaster dimatikan, spiderfy dan poligon klaster dimatikan.
+- Peta tetap dibangun hanya saat tab Peta dibuka. Tes: `flutter analyze` bersih, 26 tes lulus. Belum diukur di perangkat; belum di-build ulang, di-deploy, atau di-commit.
+
+### 2026-12-04 (malam): detail customer, navigasi dan customer sewilayah
+- Detail customer: baris "Lokasi" membuka Google Maps/aplikasi peta ke titik customer. Bagian baru "N customer lain di Kec. X": lima terdekat (yang tanpa lokasi di akhir), ketuk untuk membuka detailnya; "Lihat semua N" menerapkan filter kecamatan pada halaman di belakangnya.
+- Tes: 28 lulus, `flutter analyze` bersih. Pengukuran petak peta dan waktu muat peta belum dilakukan (dibatalkan di tengah jalan). Belum di-build ulang, di-deploy, atau di-commit.
+
+### 2026-12-04 (malam): Beranda dashboard
+- Beranda jadi menu pertama untuk semua peran. Bagian: Pesanan (4 status, disetujui bulan ini, persen disetujui dari yang diputuskan), Customer (4 status, total, potensi), dan untuk peran analisa: Kinerja cabang (omzet 6 bulan, penetrasi, belum tergarap, 3 prioritas ekspansi) dan Kinerja sales (kunjungan valid 30 hari, 3 sales teratas).
+- Semua angka bisa diketuk: status pesanan dan status customer membuka daftar tersaring, prioritas ekspansi membuka customer di kecamatan itu, angka kinerja pindah ke Analisa atau Sales.
+- Navigasi antar menu sekarang memakai label (`navMenuProvider`), bukan nomor urut; tap kecamatan di Analisa tetap menuju Peta.
+- Tes: 29 lulus, `flutter analyze` bersih (termasuk 6 tujuan di bottom nav lebar 360 tanpa overflow). Belum diukur di perangkat, belum di-deploy atau di-commit.
+
+## 2026-12-04 — Tampilan lebih profesional (audit 002)
+- Navigasi bawah jadi 5 tujuan; Sales pindah ke tab di dalam Analisa (Beranda "Kinerja sales" membuka tab itu).
+- Beranda: satu angka utama per bagian + baris status rapat; bagian kosong jadi satu baris.
+- Batang perbandingan abu-abu tipis (merah hanya untuk aksi); indikator tab aktif abu, label tebal.
+- Prioritas ekspansi satu baris per kecamatan; penetrasi >100% diberi "(melebihi potensi)"; seed demo potensi tidak lagi di bawah jumlah aktif.
+- Baris customer: nama semibold, status + potensi rata kanan. Kartu Sales jadi satu baris per sales.
+- Chip DEMO dihapus dari AppBar (ada di menu akun); catatan data uji lebih singkat.
+- Belum dikerjakan: 11 (font), 12 (AppBar ganda, perlu cek di perangkat). Belum commit/deploy. 30 tes lulus.

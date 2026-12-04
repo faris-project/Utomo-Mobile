@@ -11,6 +11,10 @@ String rupiah(num v) {
   return 'Rp ${f.format(v)}';
 }
 
+/// Penetrasi di atas 100% berarti customer aktif melebihi potensi yang tercatat.
+String persenPenetrasi(double? v) =>
+    v != null && v > 100 ? '${persen(v)} (melebihi potensi)' : persen(v);
+
 String persen(double? v) =>
     v == null ? '–' : '${NumberFormat('0.#', 'id_ID').format(v)}%';
 
@@ -26,3 +30,7 @@ Uri linkWhatsapp(String nomor) {
   if (n.startsWith('0')) n = '62${n.substring(1)}';
   return Uri.parse('https://wa.me/$n');
 }
+
+/// Tautan peta ke satu titik; membuka aplikasi peta di ponsel, atau Google Maps di web.
+Uri linkPeta(double lat, double lng) =>
+    Uri.parse('https://www.google.com/maps/search/?api=1&query=$lat,$lng');

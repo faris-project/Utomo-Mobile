@@ -11,6 +11,14 @@ abstract class Repository {
 
   /// Sales hanya mendapat customer miliknya; role lain mengikuti cakupan RLS.
   Future<List<Customer>> customers({bool milikSaya = false});
+
+  /// Customer yang punya lokasi di dalam kotak [baratDaya]-[timurLaut].
+  /// Untuk peta: hanya memuat area yang sedang dilihat.
+  Future<List<Customer>> customersDiArea(
+    LatLng baratDaya,
+    LatLng timurLaut, {
+    bool milikSaya = false,
+  });
   Future<void> addCustomer(CustomerBaru c, Profile oleh);
 
   /// Check-in kunjungan. Mengembalikan jarak (meter) dan apakah valid (<= 100 m).

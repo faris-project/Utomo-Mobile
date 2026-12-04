@@ -172,6 +172,23 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<List<Customer>> customersDiArea(
+    LatLng baratDaya,
+    LatLng timurLaut, {
+    bool milikSaya = false,
+  }) async {
+    final semua = await customers(milikSaya: milikSaya);
+    return semua.where((c) {
+      final l = c.lokasi;
+      return l != null &&
+          l.latitude >= baratDaya.latitude &&
+          l.latitude <= timurLaut.latitude &&
+          l.longitude >= baratDaya.longitude &&
+          l.longitude <= timurLaut.longitude;
+    }).toList();
+  }
+
+  @override
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
     _customers.add(
       Customer(
@@ -253,7 +270,8 @@ class DemoRepository implements Repository {
     for (final k in _kecamatan) {
       final cust = list.where((c) => c.kecamatan == k.$1);
       final aktif = cust.where((c) => c.status == CustomerStatus.aktif).length;
-      final potensi = _potensi[k.$1] ?? 0;
+      // Potensi tiruan tidak boleh lebih kecil dari customer aktif (penetrasi > 100% menyesatkan).
+      final potensi = max(_potensi[k.$1] ?? 0, (aktif * 1.25).ceil());
       final pen = potensi > 0 ? aktif / potensi * 100 : null;
       final omzet = omzetKec[k.$1] ?? 0;
       hasil.add(
