@@ -367,6 +367,29 @@ class DemoRepository implements Repository {
     );
   }
 
+  final _atasan = <String, String?>{};
+
+  @override
+  Future<List<AnggotaTim>> semuaTim() async => [
+    const AnggotaTim(
+      id: 'u-supervisor',
+      nama: 'Supervisor',
+      role: UserRole.supervisor,
+    ),
+    for (final s in _sales)
+      AnggotaTim(
+        id: s.$1,
+        nama: s.$2,
+        role: UserRole.sales,
+        atasanId: _atasan.containsKey(s.$1) ? _atasan[s.$1] : 'u-supervisor',
+      ),
+  ];
+
+  @override
+  Future<void> setAtasan(String salesId, String? atasanId) async {
+    _atasan[salesId] = atasanId;
+  }
+
   @override
   Future<List<AnggotaTim>> tim() async {
     final me = _session;
@@ -379,7 +402,10 @@ class DemoRepository implements Repository {
           role: UserRole.supervisor,
         ),
       for (final s in _sales)
-        AnggotaTim(id: s.$1, nama: s.$2, role: UserRole.sales),
+        if (me.role == UserRole.branchManager ||
+            (_atasan.containsKey(s.$1) ? _atasan[s.$1] : 'u-supervisor') ==
+                me.id)
+          AnggotaTim(id: s.$1, nama: s.$2, role: UserRole.sales),
     ];
   }
 

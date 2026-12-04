@@ -315,10 +315,18 @@ class KunjunganRiwayat {
 }
 
 class AnggotaTim {
-  const AnggotaTim({required this.id, required this.nama, required this.role});
+  const AnggotaTim({
+    required this.id,
+    required this.nama,
+    required this.role,
+    this.atasanId,
+  });
   final String id;
   final String nama;
   final UserRole role;
+
+  /// Supervisor yang membawahi (untuk sales).
+  final String? atasanId;
 }
 
 enum StatusPenetrasi {

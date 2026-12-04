@@ -205,3 +205,18 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Aplikasi: supervisor dan sales mengisi `sales_id` dirinya saat menambah customer (sebelumnya kosong untuk supervisor, kini akan ditolak RLS); mode demo mengikuti aturan yang sama.
 - Deploy Cloudflare: https://utomo-mobile.farisofficial22.workers.dev
 - Migrasi 019 (diterapkan): pesanan dan kunjungan memakai aturan yang sama dengan customer. Pesanan: owner semua, BM satu cabang, supervisor miliknya + timnya, sales miliknya, inventory/miles satu cabang (baca saja). Kunjungan: sendiri atau tim (`lihat_tim`). Supervisor hanya bisa menyetujui/mengubah pesanan timnya. Uji akun trial (transaksi dibatalkan): owner/BM 2 pesanan, supervisor/sales 1; supervisor mengubah pesanan BM = 0 baris, pesanan timnya = 1 baris. Demo mengikuti.
+- Layar "Tim sales" (menu akun, untuk owner dan BM): atur sales berada di bawah supervisor mana (`profiles.atasan_id`). Diuji: BM bisa membaca dan mengubah atasan lewat RLS. Demo mengikuti. 43 tes lulus. Deploy ulang ke Cloudflare (versi 08d3cc1f).
+
+## Catatan lanjut (per 2026-12-04, untuk sesi berikutnya)
+Keadaan: migrasi 001–019 terpasang di Supabase (production). Commit terakhir belum di-push ke GitHub. Cloudflare sudah versi terbaru.
+
+Belum dikerjakan, urut yang disarankan:
+1. Push ke GitHub (`git push`), lalu uji layar Supabase mode (login nyata) di browser: Beranda, Stok, Riwayat, Tim sales per peran.
+2. Akun trial Inventory dan Miles di Supabase belum ada (butuh password; tombol masuk cepat baru jalan di mode demo). Catat di `akun-trial.txt` (tidak di-commit).
+3. Owner harus mengganti batas bawah harga placeholder (90% harga dasar) dengan angka sebenarnya.
+4. Miles / pengiriman (belum dimulai): satu driver memuat banyak pesanan dan tujuan; rute multi-pemberhentian; tiba otomatis lewat geofence; jarak tempuh dari jejak GPS; bukti foto; stok "keluar" lewat scan saat muat. Pesanan sudah terlihat oleh Miles (baca saja); perlu status baru dan aturan RLS untuk Miles.
+5. Impor customer sistem lama: skrip `tools/impor_customer_lama.py` siap, tapi belum dicoba dengan file asli. Minta contoh ekspornya.
+6. Anti GPS palsu lapisan kuat: Play Integrity (butuh akun Google Cloud). Saat ini: tolak mock Android + tanda jam/akurasi/lompatan di server; klien root/modifikasi masih bisa lolos flag mock.
+7. Build Android (`flutter build apk --debug`) belum terverifikasi (timeout 10 menit); izin kamera dan lokasi di HP belum teruji.
+8. Customer tanpa sales hanya terlihat owner dan BM; pertimbangkan layar penugasan customer ke sales.
+9. Font/logo vektor: keputusan tunda.

@@ -8,6 +8,7 @@ import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'pengaturan_produk.dart';
+import 'penugasan_tim.dart';
 import 'pesanan_list.dart';
 import 'stok_page.dart';
 
@@ -98,6 +99,10 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const PengaturanProduk()),
               );
+            } else if (v == 'tim') {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const PenugasanTimPage()),
+              );
             } else if (v == 'keluar') {
               ref.read(navMenuProvider.notifier).go('Beranda');
               ref.read(sessionProvider.notifier).logout();
@@ -136,6 +141,8 @@ class HomeShell extends ConsumerWidget {
                 value: 'produk',
                 child: Text('Pengaturan produk'),
               ),
+            if (profile.role.bisaAtur)
+              const PopupMenuItem(value: 'tim', child: Text('Tim sales')),
             const PopupMenuItem(value: 'keluar', child: Text('Keluar')),
           ],
         ),

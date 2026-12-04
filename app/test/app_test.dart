@@ -580,4 +580,15 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Clock in'), findsNothing);
   });
+
+  testWidgets('BM membuka Tim sales dan melihat daftar sales', (t) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Tim sales'));
+    await t.pumpAndSettle();
+    expect(find.text('Agus Setiawan'), findsOneWidget);
+  });
 }

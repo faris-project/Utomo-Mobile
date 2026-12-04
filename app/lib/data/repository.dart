@@ -29,6 +29,10 @@ abstract class Repository {
   Future<List<KunjunganRiwayat>> riwayatKunjungan({bool tim = false});
   Future<List<AnggotaTim>> tim();
 
+  /// Supervisor dan sales yang bisa ditata (BM: cabangnya; owner: semua).
+  Future<List<AnggotaTim>> semuaTim();
+  Future<void> setAtasan(String salesId, String? atasanId);
+
   Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai});
   Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai});
 

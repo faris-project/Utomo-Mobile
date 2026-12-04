@@ -170,6 +170,33 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<AnggotaTim>> semuaTim() async {
+    final rows = await _db
+        .from('profiles')
+        .select('id, nama, role, atasan_id')
+        .inFilter('role', ['supervisor', 'sales'])
+        .eq('aktif', true)
+        .order('nama');
+    return [
+      for (final r in rows)
+        AnggotaTim(
+          id: r['id'] as String,
+          nama: r['nama'] as String,
+          role: UserRole.parse(r['role'] as String),
+          atasanId: r['atasan_id'] as String?,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> setAtasan(String salesId, String? atasanId) async {
+    await _db
+        .from('profiles')
+        .update({'atasan_id': atasanId})
+        .eq('id', salesId);
+  }
+
+  @override
   Future<List<AnggotaTim>> tim() async {
     final rows = await _db.rpc('tim_saya');
     return [

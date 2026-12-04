@@ -147,6 +147,11 @@ final customersTerfilterProvider = Provider<AsyncValue<List<Customer>>>((ref) {
       .whenData((l) => l.where(f.cocok).toList());
 });
 
+final semuaTimProvider = FutureProvider<List<AnggotaTim>>((ref) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).semuaTim();
+});
+
 final absensiHariIniProvider = FutureProvider<Absensi?>((ref) async {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).absensiHariIni();
