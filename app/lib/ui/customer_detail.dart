@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/lokasi_aman.dart';
 import '../models/models.dart';
 import '../providers.dart';
 import 'format.dart';
@@ -19,24 +19,8 @@ Future<void> tampilkanDetailCustomer(BuildContext context, Customer c) {
   );
 }
 
-/// Ambil posisi GPS saat ini; melempar [Exception] berpesan bila tidak bisa.
-Future<LatLng> ambilPosisi() async {
-  if (!await Geolocator.isLocationServiceEnabled()) {
-    throw Exception('Layanan lokasi (GPS) belum aktif.');
-  }
-  var izin = await Geolocator.checkPermission();
-  if (izin == LocationPermission.denied) {
-    izin = await Geolocator.requestPermission();
-  }
-  if (izin == LocationPermission.denied ||
-      izin == LocationPermission.deniedForever) {
-    throw Exception('Izin lokasi ditolak. Aktifkan di pengaturan.');
-  }
-  final p = await Geolocator.getCurrentPosition(
-    locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
-  );
-  return LatLng(p.latitude, p.longitude);
-}
+/// Posisi GPS saat ini (menolak mock location); melempar [Exception] berpesan bila tidak bisa.
+Future<LatLng> ambilPosisi() async => (await ambilLokasi()).posisi;
 
 class CustomerDetail extends ConsumerStatefulWidget {
   const CustomerDetail({super.key, required this.customer});
@@ -55,7 +39,7 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _sibuk = true);
     try {
-      final pos = await ambilPosisi();
+      final pos = await ambilLokasi();
       final r = await ref
           .read(repositoryProvider)
           .checkIn(widget.customer, pos, profile);
@@ -184,22 +168,37 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
                       'WhatsApp tidak bisa dibuka dari perangkat ini.',
                     ),
             ),
+            baris('Kode', c.kodeCustomer),
             baris(
               'Alamat',
               [
                 c.alamat,
+                c.desa,
                 if (c.kecamatan != null) 'Kec. ${c.kecamatan}',
-              ].whereType<String>().join(' · '),
+                c.kotaKab,
+                c.provinsi,
+              ].whereType<String>().where((e) => e.isNotEmpty).join(', '),
+            ),
+            baris(
+              'SLS',
+              [
+                c.kodeSls,
+                c.sls,
+              ].whereType<String>().where((e) => e.isNotEmpty).join(' · '),
             ),
             baris('Produk', c.produk.join(', ')),
             baris('Potensi', '${rupiah(c.potensiOmzet)} / bulan'),
             baris(
               'Lokasi',
-              c.lokasi == null ? 'Belum diisi' : 'Buka di Maps',
-              onTap: c.lokasi == null
+              c.titikAcuan == null
+                  ? 'Belum diisi'
+                  : (c.lokasiGps != null
+                        ? 'Buka di Maps (titik GPS lapangan)'
+                        : 'Buka di Maps'),
+              onTap: c.titikAcuan == null
                   ? null
                   : () => _buka(
-                      linkPeta(c.lokasi!.latitude, c.lokasi!.longitude),
+                      linkPeta(c.titikAcuan!.latitude, c.titikAcuan!.longitude),
                       'Aplikasi peta tidak bisa dibuka dari perangkat ini.',
                     ),
             ),

@@ -1,5 +1,3 @@
-import 'package:latlong2/latlong.dart';
-
 import '../models/models.dart';
 
 /// Satu-satunya pintu data untuk UI. Ada dua implementasi:
@@ -17,9 +15,19 @@ abstract class Repository {
   /// Check-in kunjungan. Mengembalikan jarak (meter) dan apakah valid (<= 100 m).
   Future<({double jarakM, bool valid})> checkIn(
     Customer c,
-    LatLng posisi,
+    LokasiAman lokasi,
     Profile oleh,
   );
+
+  /// Absensi hari ini milik user yang login, atau null bila belum clock in.
+  Future<Absensi?> absensiHariIni();
+  Future<void> clockIn(LokasiAman lokasi, Profile oleh);
+  Future<void> clockOut(LokasiAman lokasi, Profile oleh);
+
+  /// Riwayat absensi: milik sendiri, atau [tim] = anggota tim di bawahnya (RLS membatasi).
+  Future<List<Absensi>> riwayatAbsensi({bool tim = false});
+  Future<List<KunjunganRiwayat>> riwayatKunjungan({bool tim = false});
+  Future<List<AnggotaTim>> tim();
 
   Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai});
   Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai});
@@ -40,6 +48,18 @@ abstract class Repository {
   );
 
   Future<List<Kampanye>> kampanye(String cabangId);
+
+  /// Stok semua produk aktif di cabang ini.
+  Future<List<StokItem>> stok(String cabangId);
+
+  /// Catat barang masuk ([qty] > 0) atau hasil opname ([koreksi] true, [qty] = selisih
+  /// bertanda) untuk beberapa produk sekaligus. Atomik: gagal satu, gagal semua.
+  Future<void> catatStok(
+    String cabangId,
+    Map<String, double> qtyPerProduk, {
+    bool koreksi = false,
+    String? catatan,
+  });
 
   /// Buat (id kosong) atau ubah kampanye. Hanya BM cabang itu atau owner.
   Future<void> simpanKampanye(Kampanye k, String cabangId);

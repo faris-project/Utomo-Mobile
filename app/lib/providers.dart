@@ -56,6 +56,12 @@ final produkSemuaProvider = FutureProvider<List<Produk>>((ref) async {
       .produk(semua: true, cabangId: profile?.cabangId);
 });
 
+final stokProvider = FutureProvider<List<StokItem>>((ref) async {
+  final cabang = ref.watch(sessionProvider).value?.cabangId;
+  if (cabang == null) return const [];
+  return ref.read(repositoryProvider).stok(cabang);
+});
+
 final kampanyeProvider = FutureProvider<List<Kampanye>>((ref) async {
   final profile = ref.watch(sessionProvider).value;
   final cabang = profile?.cabangId;
@@ -140,3 +146,23 @@ final customersTerfilterProvider = Provider<AsyncValue<List<Customer>>>((ref) {
       .watch(customersProvider)
       .whenData((l) => l.where(f.cocok).toList());
 });
+
+final absensiHariIniProvider = FutureProvider<Absensi?>((ref) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).absensiHariIni();
+});
+
+/// Riwayat absensi; argumen true = tim di bawah user (supervisor, BM).
+final riwayatAbsensiProvider = FutureProvider.family<List<Absensi>, bool>((
+  ref,
+  tim,
+) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).riwayatAbsensi(tim: tim);
+});
+
+final riwayatKunjunganProvider =
+    FutureProvider.family<List<KunjunganRiwayat>, bool>((ref, tim) async {
+      ref.watch(sessionProvider);
+      return ref.read(repositoryProvider).riwayatKunjungan(tim: tim);
+    });

@@ -13,6 +13,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:utomo_mobile/main.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:utomo_mobile/models/models.dart';
+import 'package:utomo_mobile/data/lokasi_aman.dart';
+import 'package:utomo_mobile/ui/stok_page.dart';
 import 'package:utomo_mobile/ui/format.dart';
 
 Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
@@ -24,13 +28,28 @@ Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
 }
 
 void main() {
-  setUpAll(() => initializeDateFormatting('id_ID'));
+  setUpAll(() {
+    initializeDateFormatting('id_ID');
+    ScanStokPage.pakaiKamera = false;
+    lokasiUji = () async => LokasiAman(
+      posisi: LatLng(-7.388, 109.364),
+      akurasi: 10,
+      waktu: DateTime.now(),
+    );
+  });
 
   testWidgets('mode demo: login lewat tombol peran, tanpa form password', (
     t,
   ) async {
     await _app(t);
-    for (final r in ['Owner', 'Branch Manager (BM)', 'Supervisor', 'Sales']) {
+    for (final r in [
+      'Owner',
+      'Branch Manager (BM)',
+      'Supervisor',
+      'Inventory',
+      'Miles',
+      'Sales',
+    ]) {
       expect(find.text('Masuk sebagai $r'), findsOneWidget);
     }
     expect(find.byType(TextFormField), findsNothing);
@@ -461,5 +480,104 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byTooltip('Tambah SKU'), findsOneWidget);
     expect(find.byTooltip('Kampanye'), findsNothing); // owner lintas cabang
+  });
+
+  for (final r in ['Inventory', 'Miles']) {
+    testWidgets('$r: hanya melihat, tanpa analisa dan tanpa tambah customer', (
+      t,
+    ) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai $r'));
+      await t.pumpAndSettle();
+      expect(find.text('Kinerja cabang'), findsNothing);
+      final nav = find.byType(NavigationRail);
+      expect(
+        find.descendant(of: nav, matching: find.text('Analisa')),
+        findsNothing,
+      );
+      await t.tap(find.descendant(of: nav, matching: find.text('Customer')));
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Tambah customer'), findsNothing);
+    });
+  }
+
+  testWidgets(
+    'Inventory: terima barang manual menambah stok, opname mengoreksi',
+    (t) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai Inventory'));
+      await t.pumpAndSettle();
+      final nav = find.byType(NavigationRail);
+      await t.tap(find.descendant(of: nav, matching: find.text('Stok')));
+      await t.pumpAndSettle();
+      expect(find.text('100 batang'), findsWidgets); // saldo awal demo
+
+      await t.tap(find.text('Terima barang'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Manual'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('C-Truss'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Tambah'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Simpan barang masuk'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Barang masuk tersimpan'), findsOneWidget);
+      expect(find.text('102 batang'), findsOneWidget); // 100 + 2
+      await t.pump(const Duration(seconds: 5)); // biar snackbar pertama hilang
+      await t.pumpAndSettle();
+
+      await t.tap(find.text('Hitung stok'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Manual'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('C-Truss'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Simpan hasil hitung'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('Opname tersimpan'), findsOneWidget);
+      expect(find.text('1 batang'), findsOneWidget); // dihitung 1, sistem 102
+
+      await t.tap(find.text('Label'));
+      await t.pumpAndSettle();
+      expect(find.text('Label barang'), findsOneWidget);
+      expect(find.text('CTRUSS'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Sales clock in dan clock out dari Beranda', (t) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai Sales'));
+    await t.pumpAndSettle();
+    expect(find.text('Belum clock in'), findsOneWidget);
+    await t.tap(find.text('Clock in'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Bekerja sejak'), findsOneWidget);
+    await t.tap(find.text('Clock out'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('keluar'), findsWidgets);
+    expect(find.text('Clock out'), findsNothing);
+  });
+
+  testWidgets('Supervisor melihat riwayat tim dan tanda perlu ditinjau', (
+    t,
+  ) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai Supervisor'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Riwayat'));
+    await t.pumpAndSettle();
+    expect(find.text('Tim'), findsOneWidget);
+    await t.tap(find.text('Tim'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Agus Setiawan'), findsWidgets);
+    expect(find.textContaining('Perlu ditinjau'), findsWidgets);
+  });
+
+  testWidgets('Inventory tidak punya absensi', (t) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai Inventory'));
+    await t.pumpAndSettle();
+    expect(find.text('Clock in'), findsNothing);
   });
 }

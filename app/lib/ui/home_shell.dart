@@ -9,6 +9,7 @@ import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'pengaturan_produk.dart';
 import 'pesanan_list.dart';
+import 'stok_page.dart';
 
 /// Menu yang sedang aktif, dikenali dari labelnya supaya halaman lain bisa pindah menu tanpa tahu urutan.
 class NavMenu extends Notifier<String> {
@@ -59,6 +60,8 @@ class HomeShell extends ConsumerWidget {
               Icons.storefront_outlined,
               () => const CustomerPage(),
             ),
+            if (profile.role.lihatStok)
+              _Menu('Stok', Icons.inventory_2_outlined, () => const StokPage()),
             _Menu(
               'Pesanan',
               Icons.receipt_long_outlined,

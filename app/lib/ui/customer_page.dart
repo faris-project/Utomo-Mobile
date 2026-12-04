@@ -29,16 +29,20 @@ class CustomerPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(customersTerfilterProvider);
     final semua = ref.watch(customersProvider).value ?? const [];
+    final bisaTulis =
+        ref.watch(sessionProvider).value?.role.bisaTulisCustomer ?? false;
 
     return KolomTengah(
       child: Column(
         children: [
           FilterBar(
-            aksi: IconButton.filled(
-              tooltip: 'Tambah customer',
-              onPressed: () => _tambah(context, ref),
-              icon: const Icon(Icons.add),
-            ),
+            aksi: bisaTulis
+                ? IconButton.filled(
+                    tooltip: 'Tambah customer',
+                    onPressed: () => _tambah(context, ref),
+                    icon: const Icon(Icons.add),
+                  )
+                : null,
           ),
           const Divider(),
           Expanded(
@@ -66,8 +70,8 @@ class CustomerPage extends ConsumerWidget {
                     pesan: tombolPesan
                         ? 'Customer yang ditugaskan kepada Anda muncul di sini. Anda juga bisa menambah customer baru.'
                         : 'Tambahkan customer pertama untuk cabang ini.',
-                    aksi: 'Tambah customer',
-                    onAksi: () => _tambah(context, ref),
+                    aksi: bisaTulis ? 'Tambah customer' : null,
+                    onAksi: bisaTulis ? () => _tambah(context, ref) : null,
                   );
                 }
                 return StatusKosong(

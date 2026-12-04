@@ -4,6 +4,8 @@ enum UserRole {
   owner('owner', 'Owner'),
   branchManager('branch_manager', 'Branch Manager (BM)'),
   supervisor('supervisor', 'Supervisor'),
+  inventory('inventory', 'Inventory'),
+  miles('miles', 'Miles'),
   sales('sales', 'Sales');
 
   const UserRole(this.kode, this.label);
@@ -13,13 +15,31 @@ enum UserRole {
   final String label;
 
   /// Boleh melihat dashboard analisa dan monitoring sales.
-  bool get bisaAnalisa => this != sales;
+  bool get bisaAnalisa =>
+      this == owner || this == branchManager || this == supervisor;
 
   /// Boleh menyetujui atau menolak pesanan yang diajukan sales.
-  bool get bisaMenyetujui => this != sales;
+  bool get bisaMenyetujui => bisaAnalisa;
+
+  /// Boleh mencatat barang masuk, opname, dan mencetak label. Owner lintas cabang, jadi tidak di sini.
+  bool get bisaKelolaStok =>
+      this == branchManager || this == supervisor || this == inventory;
+
+  /// Melihat menu Stok (peran yang terikat satu cabang kecuali sales dan miles).
+  bool get lihatStok => bisaKelolaStok;
+
+  /// Boleh menambah atau mengubah customer. Inventory dan Miles hanya melihat.
+  bool get bisaTulisCustomer => this != inventory && this != miles;
 
   /// Boleh membuka pengaturan produk: BM mengatur harga cabang dan kampanye.
   bool get bisaAtur => this == owner || this == branchManager;
+
+  /// Memakai absensi harian (clock in/out).
+  bool get bisaAbsen =>
+      this == sales || this == supervisor || this == branchManager;
+
+  /// Melihat riwayat absensi dan kunjungan tim di bawahnya.
+  bool get lihatTim => this == supervisor || this == branchManager;
 
   /// Katalog global (SKU, harga dasar, batas bawah): hanya owner.
   bool get bisaAturSku => this == owner;
@@ -92,6 +112,13 @@ class Customer {
     this.potensiOmzet = 0,
     this.salesId,
     this.lokasi,
+    this.kodeCustomer,
+    this.desa,
+    this.kotaKab,
+    this.provinsi,
+    this.kodeSls,
+    this.sls,
+    this.lokasiGps,
   });
 
   final String id;
@@ -106,11 +133,30 @@ class Customer {
   final List<String> produk;
   final double potensiOmzet;
   final String? salesId;
+
+  /// Titik terdaftar (LATITUDE/LONGITUDE sistem lama).
   final LatLng? lokasi;
+
+  /// Data alamat dari sistem lama.
+  final String? kodeCustomer;
+  final String? desa;
+  final String? kotaKab;
+  final String? provinsi;
+  final String? kodeSls;
+  final String? sls;
+
+  /// Titik hasil GPS di lapangan (GPS-LATITUDE/GPS-LONGITUDE). Dipakai untuk
+  /// validasi check-in bila ada; kalau tidak, titik terdaftar.
+  final LatLng? lokasiGps;
+
+  /// Titik acuan validasi check-in.
+  LatLng? get titikAcuan => lokasiGps ?? lokasi;
 
   factory Customer.fromJson(Map<String, dynamic> j) {
     final lat = (j['lat'] as num?)?.toDouble();
     final lng = (j['lng'] as num?)?.toDouble();
+    final latG = (j['lat_gps'] as num?)?.toDouble();
+    final lngG = (j['lng_gps'] as num?)?.toDouble();
     return Customer(
       id: j['id'] as String,
       cabangId: j['cabang_id'] as String,
@@ -125,6 +171,13 @@ class Customer {
       potensiOmzet: (j['potensi_omzet'] as num?)?.toDouble() ?? 0,
       salesId: j['sales_id'] as String?,
       lokasi: (lat != null && lng != null) ? LatLng(lat, lng) : null,
+      kodeCustomer: j['kode_customer'] as String?,
+      desa: j['desa'] as String?,
+      kotaKab: j['kota_kab'] as String?,
+      provinsi: j['provinsi'] as String?,
+      kodeSls: j['kode_sls'] as String?,
+      sls: j['sls'] as String?,
+      lokasiGps: (latG != null && lngG != null) ? LatLng(latG, lngG) : null,
     );
   }
 }
@@ -141,6 +194,12 @@ class CustomerBaru {
     this.produk = const [],
     this.potensiOmzet = 0,
     this.lokasi,
+    this.kodeCustomer,
+    this.desa,
+    this.kotaKab,
+    this.provinsi,
+    this.kodeSls,
+    this.sls,
   });
   final String nama;
   final Kategori kategori;
@@ -151,6 +210,115 @@ class CustomerBaru {
   final List<String> produk;
   final double potensiOmzet;
   final LatLng? lokasi;
+  final String? kodeCustomer;
+  final String? desa;
+  final String? kotaKab;
+  final String? provinsi;
+  final String? kodeSls;
+  final String? sls;
+}
+
+/// Posisi GPS beserta bukti yang dikirim ke server untuk pemeriksaan GPS palsu.
+class LokasiAman {
+  const LokasiAman({
+    required this.posisi,
+    required this.akurasi,
+    required this.waktu,
+    this.mock = false,
+  });
+  final LatLng posisi;
+
+  /// Perkiraan galat dalam meter.
+  final double akurasi;
+
+  /// Jam perangkat saat posisi diambil; server membandingkannya dengan jamnya sendiri.
+  final DateTime waktu;
+
+  /// Android melaporkan posisi ini berasal dari mock location.
+  final bool mock;
+}
+
+/// Tanda hasil pemeriksaan GPS di server, dengan bahasa yang mudah dibaca.
+String artiTanda(String t) => switch (t) {
+  'akurasi_buruk' => 'akurasi GPS rendah',
+  'jam_tidak_cocok' => 'jam HP tidak cocok',
+  'lompatan_lokasi' => 'lompatan lokasi tak wajar',
+  _ => t,
+};
+
+/// Satu hari absensi. Tanda tidak kosong berarti perlu ditinjau atasan.
+class Absensi {
+  const Absensi({
+    required this.id,
+    required this.userId,
+    required this.nama,
+    required this.tanggal,
+    required this.masuk,
+    this.keluar,
+    this.masukTanda = const [],
+    this.keluarTanda = const [],
+  });
+  final String id;
+  final String userId;
+  final String nama;
+  final DateTime tanggal;
+  final DateTime masuk;
+  final DateTime? keluar;
+  final List<String> masukTanda;
+  final List<String> keluarTanda;
+
+  List<String> get tanda => {...masukTanda, ...keluarTanda}.toList();
+  bool get perluTinjau => tanda.isNotEmpty;
+
+  factory Absensi.fromJson(Map<String, dynamic> j) => Absensi(
+    id: j['id'] as String,
+    userId: j['user_id'] as String,
+    nama: (j['user'] as Map?)?['nama'] as String? ?? '',
+    tanggal: DateTime.parse(j['tanggal'] as String),
+    masuk: DateTime.parse(j['masuk_at'] as String).toLocal(),
+    keluar: j['keluar_at'] == null
+        ? null
+        : DateTime.parse(j['keluar_at'] as String).toLocal(),
+    masukTanda: ((j['masuk_tanda'] as List?) ?? const []).cast<String>(),
+    keluarTanda: ((j['keluar_tanda'] as List?) ?? const []).cast<String>(),
+  );
+}
+
+/// Satu check-in kunjungan di customer.
+class KunjunganRiwayat {
+  const KunjunganRiwayat({
+    required this.id,
+    required this.salesNama,
+    required this.customerNama,
+    required this.waktu,
+    required this.jarakM,
+    required this.valid,
+    this.tanda = const [],
+  });
+  final String id;
+  final String salesNama;
+  final String customerNama;
+  final DateTime waktu;
+  final double? jarakM;
+  final bool valid;
+  final List<String> tanda;
+
+  factory KunjunganRiwayat.fromJson(Map<String, dynamic> j) => KunjunganRiwayat(
+    id: j['id'] as String,
+    salesNama: (j['sales'] as Map?)?['nama'] as String? ?? '',
+    customerNama: (j['customer'] as Map?)?['nama'] as String? ?? '',
+    waktu: DateTime.parse(j['waktu'] as String).toLocal(),
+    jarakM: (j['jarak_m'] as num?)?.toDouble(),
+    valid: j['valid'] as bool,
+    tanda: ((j['tanda'] as List?) ?? const []).cast<String>(),
+  );
+}
+
+class AnggotaTim {
+  const AnggotaTim({required this.id, required this.nama, required this.role});
+  final String id;
+  final String nama;
+  final UserRole role;
 }
 
 enum StatusPenetrasi {
@@ -309,6 +477,26 @@ class Produk {
     kampanye: j['kampanye'] as bool? ?? false,
   );
 }
+
+/// Stok satu produk di satu cabang. Saldo = jumlah mutasi; dipesan = pesanan
+/// disetujui yang belum dikeluarkan dari gudang.
+class StokItem {
+  const StokItem({
+    required this.produk,
+    required this.saldo,
+    required this.dipesan,
+  });
+  final Produk produk;
+  final double saldo;
+  final double dipesan;
+
+  double get tersedia => saldo - dipesan;
+}
+
+/// Isi QR pada label barang: "UTM|KODE". Dipakai pembuat label dan pemindai.
+String isiLabel(Produk p) => 'UTM|${p.kode}';
+String? kodeDariLabel(String raw) =>
+    raw.startsWith('UTM|') && raw.length > 4 ? raw.substring(4) : null;
 
 /// Kampanye harga cabang: selama aktif, harganya boleh di bawah batas bawah.
 class Kampanye {

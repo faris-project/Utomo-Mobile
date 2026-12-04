@@ -91,6 +91,12 @@ class SupabaseRepository implements Repository {
       'pemilik': c.pemilik,
       'whatsapp': c.whatsapp,
       'alamat': c.alamat,
+      'kode_customer': c.kodeCustomer,
+      'desa': c.desa,
+      'kota_kab': c.kotaKab,
+      'provinsi': c.provinsi,
+      'kode_sls': c.kodeSls,
+      'sls': c.sls,
       'kategori': c.kategori.kode,
       'status': c.status.kode,
       'produk': c.produk,
@@ -103,7 +109,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<({double jarakM, bool valid})> checkIn(
     Customer c,
-    LatLng posisi,
+    LokasiAman lokasi,
     Profile oleh,
   ) async {
     final row = await _db
@@ -111,7 +117,10 @@ class SupabaseRepository implements Repository {
         .insert({
           'customer_id': c.id,
           'sales_id': oleh.id,
-          'lokasi': ewkt(posisi),
+          'lokasi': ewkt(lokasi.posisi),
+          'akurasi': lokasi.akurasi,
+          'waktu_perangkat': lokasi.waktu.toUtc().toIso8601String(),
+          'mock': lokasi.mock,
         })
         .select('jarak_m, valid')
         .single();
@@ -119,6 +128,82 @@ class SupabaseRepository implements Repository {
       jarakM: (row['jarak_m'] as num?)?.toDouble() ?? double.infinity,
       valid: row['valid'] as bool,
     );
+  }
+
+  Map<String, dynamic> _paramLokasi(LokasiAman l) => {
+    'p_lat': l.posisi.latitude,
+    'p_lng': l.posisi.longitude,
+    'p_akurasi': l.akurasi,
+    'p_waktu_perangkat': l.waktu.toUtc().toIso8601String(),
+    'p_mock': l.mock,
+  };
+
+  static const _kolomAbsensi =
+      'id, user_id, tanggal, masuk_at, keluar_at, masuk_tanda, keluar_tanda, user:profiles(nama)';
+
+  @override
+  Future<Absensi?> absensiHariIni() async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return null;
+    final hari = DateTime.now().toIso8601String().substring(0, 10);
+    final rows = await _db
+        .from('absensi')
+        .select(_kolomAbsensi)
+        .eq('user_id', me)
+        .gte('masuk_at', '${hari}T00:00:00')
+        .order('masuk_at', ascending: false)
+        .limit(1);
+    return rows.isEmpty ? null : Absensi.fromJson(rows.first);
+  }
+
+  @override
+  Future<void> clockIn(LokasiAman lokasi, Profile oleh) async {
+    await _db.rpc('clock_in', params: _paramLokasi(lokasi));
+  }
+
+  @override
+  Future<void> clockOut(LokasiAman lokasi, Profile oleh) async {
+    await _db.rpc('clock_out', params: _paramLokasi(lokasi));
+  }
+
+  @override
+  Future<List<AnggotaTim>> tim() async {
+    final rows = await _db.rpc('tim_saya');
+    return [
+      for (final r in rows as List)
+        AnggotaTim(
+          id: (r as Map)['id'] as String,
+          nama: r['nama'] as String,
+          role: UserRole.parse(r['role'] as String),
+        ),
+    ];
+  }
+
+  @override
+  Future<List<Absensi>> riwayatAbsensi({bool tim = false}) async {
+    final me = _db.auth.currentUser?.id;
+    final q = _db.from('absensi').select(_kolomAbsensi);
+    final rows =
+        await (tim ? q.neq('user_id', me ?? '') : q.eq('user_id', me ?? ''))
+            .order('masuk_at', ascending: false)
+            .limit(200);
+    return rows.map<Absensi>(Absensi.fromJson).toList();
+  }
+
+  @override
+  Future<List<KunjunganRiwayat>> riwayatKunjungan({bool tim = false}) async {
+    final me = _db.auth.currentUser?.id ?? '';
+    const kolom =
+        'id, waktu, jarak_m, valid, tanda, sales:profiles(nama), customer:customers(nama)';
+    final ids = tim ? (await this.tim()).map((a) => a.id).toList() : [me];
+    if (ids.isEmpty) return const [];
+    final rows = await _db
+        .from('kunjungan')
+        .select(kolom)
+        .inFilter('sales_id', ids)
+        .order('waktu', ascending: false)
+        .limit(100);
+    return rows.map<KunjunganRiwayat>(KunjunganRiwayat.fromJson).toList();
   }
 
   @override
@@ -198,6 +283,45 @@ class SupabaseRepository implements Repository {
       'cabang_id': cabangId,
       'harga': harga,
     });
+  }
+
+  @override
+  Future<List<StokItem>> stok(String cabangId) async {
+    final katalog = await produk(cabangId: cabangId);
+    final rows = await _db.rpc('stok_cabang', params: {'p_cabang': cabangId});
+    final per = <String, Map<String, dynamic>>{
+      for (final r in rows as List)
+        (r as Map<String, dynamic>)['produk_id'] as String: r,
+    };
+    return [
+      for (final p in katalog)
+        if (per[p.id] case final r?)
+          StokItem(
+            produk: p,
+            saldo: (r['saldo'] as num).toDouble(),
+            dipesan: (r['dipesan'] as num).toDouble(),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> catatStok(
+    String cabangId,
+    Map<String, double> qtyPerProduk, {
+    bool koreksi = false,
+    String? catatan,
+  }) async {
+    if (qtyPerProduk.isEmpty) return;
+    await _db.from('stok_mutasi').insert([
+      for (final e in qtyPerProduk.entries)
+        {
+          'cabang_id': cabangId,
+          'produk_id': e.key,
+          'jenis': koreksi ? 'koreksi' : 'masuk',
+          'qty': e.value,
+          'catatan': catatan,
+        },
+    ]);
   }
 
   @override

@@ -51,7 +51,16 @@ class DemoRepository implements Repository {
   final _omzetBulanan =
       <String, List<double>>{}; // customerId -> 6 bulan terakhir
   final _kunjungan =
-      <({String customerId, String salesId, DateTime waktu, bool valid})>[];
+      <
+        ({
+          String customerId,
+          String salesId,
+          DateTime waktu,
+          bool valid,
+          double? jarak,
+          List<String> tanda,
+        })
+      >[];
   Profile? _session;
   final _rnd = Random(42);
 
@@ -130,9 +139,40 @@ class DemoRepository implements Repository {
           Duration(days: _rnd.nextInt(28), hours: _rnd.nextInt(8)),
         ),
         valid: _rnd.nextDouble() > 0.15,
+        jarak: null,
+        tanda: const [],
       ));
     }
+    _isiAbsensiDemo(now);
   }
+
+  // Riwayat absensi tiruan 5 hari terakhir; sebagian ditandai agar tampilan tinjauan terlihat.
+  void _isiAbsensiDemo(DateTime now) {
+    final orang = <(String, String)>[..._sales, ('u-supervisor', 'Supervisor')];
+    for (final (i, o) in orang.indexed) {
+      for (var h = 1; h <= 5; h++) {
+        final hari = DateTime(now.year, now.month, now.day - h);
+        final tanda = (i * 5 + h) % 7 == 0
+            ? const ['jam_tidak_cocok']
+            : const <String>[];
+        _absensi.add(
+          Absensi(
+            id: 'a-${o.$1}-$h',
+            userId: o.$1,
+            nama: o.$2,
+            tanggal: hari,
+            masuk: hari.add(Duration(hours: 8, minutes: (i * 5 + h) % 25)),
+            keluar: hari.add(
+              Duration(hours: 16, minutes: (i * 7 + h * 3) % 40),
+            ),
+            masukTanda: tanda,
+          ),
+        );
+      }
+    }
+  }
+
+  final _absensi = <Absensi>[];
 
   // ------------------------------------------------------------ auth
   @override
@@ -148,6 +188,10 @@ class DemoRepository implements Repository {
         ? UserRole.branchManager
         : e.contains('supervisor')
         ? UserRole.supervisor
+        : e.contains('inventory')
+        ? UserRole.inventory
+        : e.contains('miles')
+        ? UserRole.miles
         : UserRole.sales;
     return _session = Profile(
       id: role == UserRole.sales ? 's1' : 'u-${role.kode}',
@@ -179,6 +223,12 @@ class DemoRepository implements Repository {
         pemilik: c.pemilik,
         whatsapp: c.whatsapp,
         alamat: c.alamat,
+        kodeCustomer: c.kodeCustomer,
+        desa: c.desa,
+        kotaKab: c.kotaKab,
+        provinsi: c.provinsi,
+        kodeSls: c.kodeSls,
+        sls: c.sls,
         kategori: c.kategori,
         status: c.status,
         produk: c.produk,
@@ -203,20 +253,155 @@ class DemoRepository implements Repository {
   @override
   Future<({double jarakM, bool valid})> checkIn(
     Customer c,
-    LatLng posisi,
+    LokasiAman lokasi,
     Profile oleh,
   ) async {
-    final jarak = c.lokasi == null
+    final tanda = _periksa(lokasi, oleh.id);
+    final acuan = c.titikAcuan;
+    final jarak = acuan == null
         ? double.infinity
-        : const Distance()(posisi, c.lokasi!);
-    final valid = jarak <= _jarakValidM;
+        : const Distance()(lokasi.posisi, acuan);
+    final valid =
+        jarak <= _jarakValidM &&
+        !tanda.contains('lompatan_lokasi') &&
+        !tanda.contains('jam_tidak_cocok');
     _kunjungan.add((
       customerId: c.id,
       salesId: oleh.id,
       waktu: DateTime.now(),
       valid: valid,
+      jarak: jarak.isFinite ? jarak : null,
+      tanda: tanda,
     ));
     return (jarakM: jarak, valid: valid);
+  }
+
+  /// Sama dengan pemeriksaan di server: tolak mock, tandai jam, akurasi, dan lompatan.
+  List<String> _periksa(LokasiAman l, String userId) {
+    if (l.mock) {
+      throw Exception(
+        'Lokasi palsu (mock location) terdeteksi. Matikan aplikasi lokasi palsu lalu coba lagi.',
+      );
+    }
+    final tanda = <String>[];
+    if (l.akurasi > 100) tanda.add('akurasi_buruk');
+    if (DateTime.now().difference(l.waktu).abs() > const Duration(minutes: 2)) {
+      tanda.add('jam_tidak_cocok');
+    }
+    final terakhir = _lokasiTerakhir[userId];
+    if (terakhir != null) {
+      final jarak = const Distance()(terakhir.$1, l.posisi);
+      final detik = max(DateTime.now().difference(terakhir.$2).inSeconds, 60);
+      if (jarak > 1000 && jarak / detik * 3.6 > 150) {
+        tanda.add('lompatan_lokasi');
+      }
+    }
+    _lokasiTerakhir[userId] = (l.posisi, DateTime.now());
+    return tanda;
+  }
+
+  final _lokasiTerakhir = <String, (LatLng, DateTime)>{};
+
+  // ------------------------------------------------------------ absensi
+  DateTime _hari(DateTime t) => DateTime(t.year, t.month, t.day);
+
+  @override
+  Future<Absensi?> absensiHariIni() async {
+    final me = _session;
+    final hariIni = _hari(DateTime.now());
+    return _absensi
+        .where((a) => a.userId == me?.id && _hari(a.tanggal) == hariIni)
+        .firstOrNull;
+  }
+
+  @override
+  Future<void> clockIn(LokasiAman lokasi, Profile oleh) async {
+    if (!oleh.role.bisaAbsen) {
+      throw Exception('Peran Anda tidak memakai absensi');
+    }
+    final tanda = _periksa(lokasi, oleh.id);
+    if (await absensiHariIni() != null) {
+      throw Exception('Anda sudah clock in hari ini');
+    }
+    final sekarang = DateTime.now();
+    _absensi.add(
+      Absensi(
+        id: 'a-${oleh.id}-${sekarang.millisecondsSinceEpoch}',
+        userId: oleh.id,
+        nama: oleh.nama,
+        tanggal: _hari(sekarang),
+        masuk: sekarang,
+        masukTanda: tanda,
+      ),
+    );
+  }
+
+  @override
+  Future<void> clockOut(LokasiAman lokasi, Profile oleh) async {
+    final a = await absensiHariIni();
+    if (a == null || a.keluar != null) {
+      throw Exception('Belum clock in hari ini, atau sudah clock out');
+    }
+    final tanda = _periksa(lokasi, oleh.id);
+    _absensi[_absensi.indexOf(a)] = Absensi(
+      id: a.id,
+      userId: a.userId,
+      nama: a.nama,
+      tanggal: a.tanggal,
+      masuk: a.masuk,
+      keluar: DateTime.now(),
+      masukTanda: a.masukTanda,
+      keluarTanda: tanda,
+    );
+  }
+
+  @override
+  Future<List<AnggotaTim>> tim() async {
+    final me = _session;
+    if (me == null || !me.role.lihatTim) return const [];
+    return [
+      if (me.role == UserRole.branchManager)
+        const AnggotaTim(
+          id: 'u-supervisor',
+          nama: 'Supervisor',
+          role: UserRole.supervisor,
+        ),
+      for (final s in _sales)
+        AnggotaTim(id: s.$1, nama: s.$2, role: UserRole.sales),
+    ];
+  }
+
+  @override
+  Future<List<Absensi>> riwayatAbsensi({bool tim = false}) async {
+    final me = _session;
+    final ids = tim ? (await this.tim()).map((a) => a.id).toSet() : {me?.id};
+    return _absensi.where((a) => ids.contains(a.userId)).toList()
+      ..sort((a, b) => b.masuk.compareTo(a.masuk));
+  }
+
+  @override
+  Future<List<KunjunganRiwayat>> riwayatKunjungan({bool tim = false}) async {
+    final me = _session;
+    final ids = tim ? (await this.tim()).map((a) => a.id).toSet() : {me?.id};
+    final nama = {
+      for (final s in _sales) s.$1: s.$2,
+      'u-supervisor': 'Supervisor',
+    };
+    final cust = {for (final c in _customers) c.id: c.nama};
+    final hasil = [
+      for (final k in _kunjungan)
+        if (ids.contains(k.salesId))
+          KunjunganRiwayat(
+            id: '${k.customerId}-${k.waktu.microsecondsSinceEpoch}',
+            salesNama: nama[k.salesId] ?? me?.nama ?? '',
+            customerNama: cust[k.customerId] ?? '',
+            waktu: k.waktu,
+            jarakM: k.jarak,
+            valid: k.valid,
+            tanda: k.tanda,
+          ),
+    ]..sort((a, b) => b.waktu.compareTo(a.waktu));
+    return hasil.take(100).toList();
   }
 
   // ------------------------------------------------------------ analisa
@@ -467,6 +652,40 @@ class DemoRepository implements Repository {
       );
     }
     _hargaCabang[produkId] = harga;
+  }
+
+  // Stok demo: awalnya 100 per produk; mutasi dicatat langsung ke saldo.
+  late final _saldo = {for (final p in _katalog) p.id: 100.0};
+
+  @override
+  Future<List<StokItem>> stok(String cabangId) async {
+    double dipesan(String produkId) => _pesanan
+        .where((o) => o.status == PesananStatus.disetujui)
+        .expand((o) => o.items)
+        .where((i) => i.produkId == produkId)
+        .fold<double>(0, (a, i) => a + i.qty);
+    final katalog = await produk(cabangId: cabangId);
+    return [
+      for (final p in katalog)
+        StokItem(produk: p, saldo: _saldo[p.id] ?? 0, dipesan: dipesan(p.id)),
+    ];
+  }
+
+  @override
+  Future<void> catatStok(
+    String cabangId,
+    Map<String, double> qtyPerProduk, {
+    bool koreksi = false,
+    String? catatan,
+  }) async {
+    for (final e in qtyPerProduk.entries) {
+      if (e.value == 0 || (!koreksi && e.value < 0)) {
+        throw Exception('Jumlah tidak valid.');
+      }
+    }
+    for (final e in qtyPerProduk.entries) {
+      _saldo[e.key] = (_saldo[e.key] ?? 0) + e.value;
+    }
   }
 
   @override

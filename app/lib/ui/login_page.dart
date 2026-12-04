@@ -10,6 +10,8 @@ const _akunDemo = {
   UserRole.owner: 'owner',
   UserRole.branchManager: 'bm',
   UserRole.supervisor: 'supervisor',
+  UserRole.inventory: 'inventory',
+  UserRole.miles: 'miles',
   UserRole.sales: 'sales',
 };
 

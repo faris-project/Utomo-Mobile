@@ -4,6 +4,8 @@
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lokasi dipakai untuk mencatat posisi customer dan memvalidasi check-in kunjungan.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Kamera dipakai untuk memindai barcode barang.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

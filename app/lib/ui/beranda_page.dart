@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
 import '../providers.dart';
+import 'absensi_page.dart';
 import 'customer_page.dart';
 import 'format.dart';
 import 'home_shell.dart';
@@ -75,6 +76,7 @@ class BerandaPage extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const CatatanDataUji(),
+          if (profile.role.bisaAbsen) const AbsensiCard(),
           _Bagian(
             judul: 'Pesanan',
             onTap: () => go('Pesanan'),

@@ -186,3 +186,11 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 ## 2026-12-04 — Peta dihapus, deploy ke Cloudflare
 - Halaman Peta, provider area, `customersDiArea`, dan paket `flutter_map`/`flutter_map_marker_cluster` dihapus. Analisa → ketuk kecamatan kini membuka Customer tersaring. Bundel JS 3,58 → 3,36 MB.
 - Deploy ke https://utomo-mobile.farisofficial22.workers.dev (mode demo, tombol peran). Versi: 9b77645a-076d-4dd3-9940-9cd91e6b4720.
+
+## 2026-12-04 — Gudang tahap 1, peran Inventory/Miles, data lama, absensi, anti GPS palsu
+- Peran baru Inventory dan Miles (hanya melihat customer/pesanan; tanpa Analisa); tombol masuk cepat ditambah. Migrasi 012–013.
+- Gudang tahap 1 (migrasi 014): buku mutasi stok per cabang (masuk, koreksi; keluar disiapkan untuk pengiriman), `stok_cabang`, layar Stok, Terima barang dan Hitung stok (scan QR atau manual), label QR dicetak lewat PDF. Barcode dibuat sendiri (`UTM|KODE`). Bundel web naik ke ~4,05 MB (pdf, printing, scanner). Build Android `flutter build apk --debug` timeout 10 menit, BELUM terverifikasi.
+- Data customer sistem lama (migrasi 015): kode_customer, desa, kota_kab, provinsi, kode_sls, sls, lokasi_gps (titik GPS lapangan, dipakai untuk validasi 100 m bila ada). `tools/impor_customer_lama.py` mengubah ekspor lama menjadi SQL impor (impor ulang aman). Kecamatan diturunkan dari koordinat.
+- Absensi + tim (migrasi 016): clock in/out harian, `profiles.atasan_id`, `tim_saya()`, riwayat absensi dan kunjungan; supervisor melihat sales yang ditugaskan padanya, BM melihat seluruh cabang. Kartu clock in di Beranda; Riwayat dengan tab Saya/Tim.
+- Anti GPS palsu: klien menolak mock location Android (`Position.isMocked`) dan mengirim akurasi + jam HP; server menolak flag mock dan menandai jam tidak cocok, akurasi buruk, lompatan lokasi (>150 km/jam). Check-in dengan jam/lompatan mencurigakan tersimpan tapi tidak dihitung valid. Belum ada Play Integrity (verifikasi perangkat), jadi klien termodifikasi/root masih bisa lolos dari flag mock.
+- Migrasi 012–016 BELUM diterapkan ke Supabase; SQL dan tes SQL (30, 40) belum dijalankan. 41 tes Flutter lulus.

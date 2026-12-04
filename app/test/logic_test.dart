@@ -5,6 +5,18 @@ import 'package:utomo_mobile/data/supabase_repository.dart';
 import 'package:utomo_mobile/models/models.dart';
 import 'package:utomo_mobile/providers.dart';
 
+LokasiAman _lok(
+  LatLng p, {
+  bool mock = false,
+  DateTime? waktu,
+  double akurasi = 10,
+}) => LokasiAman(
+  posisi: p,
+  akurasi: akurasi,
+  waktu: waktu ?? DateTime.now(),
+  mock: mock,
+);
+
 void main() {
   group('DemoRepository', () {
     late DemoRepository repo;
@@ -78,18 +90,49 @@ void main() {
       final c = (await repo.customers()).first;
       final dekat = await repo.checkIn(
         c,
-        LatLng(c.lokasi!.latitude + 0.0005, c.lokasi!.longitude),
+        _lok(LatLng(c.lokasi!.latitude + 0.0005, c.lokasi!.longitude)),
         owner,
       ); // ~55 m
       expect(dekat.valid, isTrue);
       final jauh = await repo.checkIn(
         c,
-        LatLng(c.lokasi!.latitude + 0.002, c.lokasi!.longitude),
+        _lok(LatLng(c.lokasi!.latitude + 0.002, c.lokasi!.longitude)),
         owner,
       ); // ~222 m
       expect(jauh.valid, isFalse);
       expect(jauh.jarakM, greaterThan(100));
     });
+
+    test(
+      'anti GPS palsu: mock ditolak; jam tidak cocok dan lompatan ditandai',
+      () async {
+        final c = (await repo.customers()).first;
+        final titik = c.lokasi!;
+        expect(
+          () => repo.checkIn(c, _lok(titik, mock: true), owner),
+          throwsException,
+        );
+        // jam HP meleset 10 menit: tersimpan, tapi tidak dihitung valid walau dekat
+        final geser = await repo.checkIn(
+          c,
+          _lok(
+            titik,
+            waktu: DateTime.now().subtract(const Duration(minutes: 10)),
+          ),
+          owner,
+        );
+        expect(geser.valid, isFalse);
+        // lompat 30 km dalam hitungan detik: ditandai, tidak valid
+        final lompat = await repo.checkIn(
+          c,
+          _lok(LatLng(titik.latitude + 0.3, titik.longitude)),
+          owner,
+        );
+        expect(lompat.valid, isFalse);
+        final riwayat = await repo.riwayatKunjungan();
+        expect(riwayat.first.tanda, contains('lompatan_lokasi'));
+      },
+    );
 
     test(
       'customer baru masuk daftar dan mendapat kecamatan terdekat',
@@ -241,6 +284,10 @@ void main() {
       expect(UserRole.supervisor.bisaMenyetujui, isTrue);
       expect(UserRole.sales.bisaMenyetujui, isFalse);
       expect(UserRole.sales.bisaAnalisa, isFalse);
+      expect(UserRole.inventory.bisaAnalisa, isFalse);
+      expect(UserRole.miles.bisaMenyetujui, isFalse);
+      expect(UserRole.parse('inventory'), UserRole.inventory);
+      expect(UserRole.inventory.bisaTulisCustomer, isFalse);
     });
 
     test('SKU: tambah, nonaktifkan, kode ganda ditolak', () async {

@@ -11,3 +11,5 @@ psql -v ON_ERROR_STOP=1 -q -f tests/00_stub_supabase.sql
 for f in migrations/*.sql seed.sql; do psql -v ON_ERROR_STOP=1 -q -f "$f" >/dev/null; done
 psql -v ON_ERROR_STOP=1 -q -f tests/10_rls_analisa.sql
 psql -v ON_ERROR_STOP=1 -q -f tests/20_pesanan.sql
+psql -v ON_ERROR_STOP=1 -q -f tests/30_stok.sql
+psql -v ON_ERROR_STOP=1 -q -f tests/40_absensi.sql
