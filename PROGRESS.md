@@ -175,3 +175,5 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 ## Keputusan gudang dan pengiriman (belum dikerjakan)
 - Barcode: belum ada di barang; dibuat dan dicetak sendiri.
 - Peran Miles (tim pengiriman): satu driver memuat beberapa pesanan dan tujuan sekaligus (rute multi-tujuan). HP Android.
+
+- Migrasi 011 diterapkan ke Supabase (2026-12-04). Uji di database (transaksi dibatalkan): harga dasar 85000, harga cabang 90000, kampanye 70000, batas 70000, dan harga di bawah batas bawah ditolak. Tabel `harga_cabang` dan `kampanye` tetap kosong. RLS per peran belum diuji dengan login sungguhan.
