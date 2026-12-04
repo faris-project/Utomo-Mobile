@@ -727,8 +727,11 @@ class DemoRepository implements Repository {
   @override
   Future<List<Pesanan>> pesanan() async {
     final p = _session;
+    final tim = {p?.id, ..._sales.map((s) => s.$1)};
     final lihat = p?.role == UserRole.sales
         ? _pesanan.where((o) => o.salesId == p!.id)
+        : p?.role == UserRole.supervisor
+        ? _pesanan.where((o) => tim.contains(o.salesId))
         : _pesanan.where(
             (o) =>
                 p?.cabangId == null ||
