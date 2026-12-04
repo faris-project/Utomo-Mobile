@@ -152,6 +152,12 @@ do $$ declare gid uuid; n int; begin
   reset role;
 end $$;
 
+-- ---------- kode pesanan unik dan berformat
+do $$ begin
+  assert (select count(distinct kode) from pesanan) = (select count(*) from pesanan), 'kode unik';
+  assert (select bool_and(kode ~ '^PSN-[0-9]{4,}$') from pesanan), 'format kode';
+end $$;
+
 -- ---------- anon tidak boleh memanggil fungsi
 do $$ begin
   set local role anon;
@@ -190,9 +196,72 @@ do $$ declare gid uuid := current_setting('uji.gid')::uuid; s1 uuid; s2 uuid; sa
   end;
   reset role;
 
+  -- ambil barang: kode pesanan lewat scan/ketik; berangkat menunggu semua diambil
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000a04');
+  begin
+    perform berangkat_pengiriman(gid);
+    raise exception 'harus gagal: berangkat sebelum diambil';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%belum diambil%', 'berangkat sebelum diambil: ' || sqlerrm;
+  end;
+  begin
+    perform ambil_stop(gid, 'PSN-XXXX');
+    raise exception 'harus gagal: kode asing';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%tidak ada di pengiriman ini%', 'kode asing: ' || sqlerrm;
+  end;
+  reset role;
+
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000a03');   -- gudang bukan kurirnya
+  begin
+    perform ambil_stop(gid, (select kode from pesanan where id = current_setting('uji.p1')::uuid));
+    raise exception 'harus gagal: gudang mengambil';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%bukan tugas Anda%', 'gudang ambil: ' || sqlerrm;
+  end;
+  reset role;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000a06');   -- kurir lain
+  begin
+    perform ambil_stop(gid, (select kode from pesanan where id = current_setting('uji.p1')::uuid));
+    raise exception 'harus gagal: kurir lain mengambil';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%bukan tugas Anda%', 'kurir lain ambil: ' || sqlerrm;
+  end;
+  reset role;
+
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000a04');
+  -- huruf kecil dan spasi diterima
+  perform ambil_stop(gid, ' ' || lower((select kode from pesanan where id = current_setting('uji.p1')::uuid)) || ' ');
+  assert (select diambil_at from pengiriman_stop where pesanan_id = current_setting('uji.p1')::uuid) is not null,
+         'tujuan 1 diambil';
+  begin
+    perform ambil_stop(gid, (select kode from pesanan where id = current_setting('uji.p1')::uuid));
+    raise exception 'harus gagal: ambil dua kali';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%sudah diambil%', 'ambil dua kali: ' || sqlerrm;
+  end;
+  begin
+    perform berangkat_pengiriman(gid);
+    raise exception 'harus gagal: baru sebagian diambil';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%belum diambil%', 'sebagian diambil: ' || sqlerrm;
+  end;
+  perform ambil_stop(gid, (select kode from pesanan where id = current_setting('uji.p2')::uuid));
   perform berangkat_pengiriman(gid);
   assert (select status from pengiriman where id = gid) = 'berangkat', 'status berangkat';
+  begin
+    perform ambil_stop(gid, (select kode from pesanan where id = current_setting('uji.p2')::uuid));
+    raise exception 'harus gagal: ambil setelah berangkat';
+  exception when others then
+    if sqlerrm like 'harus gagal%' then raise; end if;
+    assert sqlerrm like '%sudah berangkat%', 'ambil setelah berangkat: ' || sqlerrm;
+  end;
   begin
     perform berangkat_pengiriman(gid);
     raise exception 'harus gagal: berangkat dua kali';

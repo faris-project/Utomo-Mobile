@@ -455,14 +455,14 @@ class SupabaseRepository implements Repository {
   }
 
   static const _kolomPesanan =
-      'id, customer_id, sales_id, tanggal, status, catatan, total, '
+      'id, kode, customer_id, sales_id, tanggal, status, catatan, total, '
       'customer:customers(nama), sales:profiles(nama), '
       'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))';
 
   static const _kolomPengiriman =
       'id, kurir_id, status, catatan, created_at, kurir:profiles!kurir_id(nama), '
-      'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, '
-      'pesanan(total, customer:customers(nama, alamat, whatsapp), '
+      'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, diambil_at, '
+      'pesanan(kode, total, customer:customers(nama, alamat, whatsapp), '
       'items:pesanan_item(produk_id, qty, harga, produk:produk(nama, satuan))))';
 
   @override
@@ -483,6 +483,12 @@ class SupabaseRepository implements Repository {
   }) => _db.rpc(
     'buat_pengiriman',
     params: {'p_kurir': kurirId, 'p_pesanan': pesananIds, 'p_catatan': catatan},
+  );
+
+  @override
+  Future<void> ambilPesanan(String pengirimanId, String kode) => _db.rpc(
+    'ambil_stop',
+    params: {'p_pengiriman': pengirimanId, 'p_kode': kode},
   );
 
   @override

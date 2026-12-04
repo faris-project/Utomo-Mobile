@@ -9,13 +9,16 @@ import 'package:material_ui/material_ui.dart'
         FilledButton,
         Scrollable,
         Tab,
+        TextField,
         TextFormField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:utomo_mobile/main.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/models/models.dart';
+import 'package:utomo_mobile/providers.dart';
 import 'package:utomo_mobile/data/lokasi_aman.dart';
 import 'package:utomo_mobile/ui/stok_page.dart';
 import 'package:utomo_mobile/ui/format.dart';
@@ -699,6 +702,119 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'Kurir: ambil barang lewat ketik kode dan scan, lalu berangkat',
+      (t) async {
+        final repo = DemoRepository();
+        final sales = await repo.login('sales@demo', 'x');
+        final ct = (await repo.produk(cabangId: sales.cabangId)).first;
+        for (final c in (await repo.customers()).take(2)) {
+          await repo.simpanPesanan(
+            PesananBaru(
+              customerId: c.id,
+              tanggal: DateTime.now(),
+              ajukan: true,
+              items: [ItemBaru(produk: ct, qty: 1, harga: ct.harga)],
+            ),
+            sales,
+          );
+        }
+        await repo.login('supervisor@demo', 'x');
+        final ids = [for (final o in await repo.pesanan()) o.id];
+        for (final id in ids) {
+          await repo.ubahStatusPesanan(id, PesananStatus.disetujui);
+        }
+        await repo.login('inventory@demo', 'x');
+        await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: ids);
+        final kode = [
+          for (final s in (await repo.pengiriman()).single.stops) s.kode!,
+        ];
+        await repo.logout();
+
+        t.view.physicalSize = const Size(1200, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [repositoryProvider.overrideWithValue(repo)],
+            child: const UtomoApp(),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.text('Masuk sebagai Kurir'));
+        await t.pumpAndSettle();
+        await t.tap(
+          find.descendant(
+            of: find.byType(NavigationRail),
+            matching: find.text('Pengiriman'),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.text('2 tujuan'));
+        await t.pumpAndSettle();
+
+        Finder berangkat() => find.widgetWithText(FilledButton, 'Berangkat');
+        expect(
+          find.textContaining('0 dari 2 pesanan sudah dicocokkan'),
+          findsOneWidget,
+        );
+        expect(find.text('Belum diambil'), findsNWidgets(2));
+        expect(t.widget<FilledButton>(berangkat()).onPressed, isNull);
+
+        // ketik kode: huruf kecil diterima, kode asing ditolak dengan pesan
+        Future<void> ketik(String isi) async {
+          await t.tap(find.text('Ketik kode').first);
+          await t.pumpAndSettle();
+          await t.enterText(find.byType(TextField), isi);
+          await t.pump(); // tombol Ambil aktif setelah ada isi
+          await t.tap(find.text('Ambil'));
+          await t.pump();
+          await t.pump(
+            const Duration(milliseconds: 500),
+          ); // snackbar belum hilang
+        }
+
+        await ketik('PSN-9999');
+        expect(
+          find.textContaining('tidak ada di pengiriman ini'),
+          findsOneWidget,
+        );
+        await t.pumpAndSettle();
+        await ketik(kode.first.toLowerCase());
+        expect(
+          find.textContaining('1 dari 2 pesanan sudah dicocokkan'),
+          findsOneWidget,
+        );
+        expect(find.text('Sudah diambil'), findsOneWidget);
+        expect(t.widget<FilledButton>(berangkat()).onPressed, isNull);
+
+        // halaman scan menampilkan kemajuan; kode kedua lewat ketik di sana
+        await t.tap(find.text('Scan QR'));
+        await t.pumpAndSettle();
+        expect(find.text('Scan pesanan'), findsOneWidget);
+        expect(find.text('1 dari 2 pesanan diambil'), findsOneWidget);
+        await t.tap(find.text('Ketik kode'));
+        await t.pumpAndSettle();
+        await t.enterText(find.byType(TextField), kode.last);
+        await t.pump();
+        await t.tap(find.text('Ambil'));
+        await t.pumpAndSettle();
+        expect(find.text('2 dari 2 pesanan diambil'), findsOneWidget);
+        expect(
+          find.textContaining('Semua pesanan sudah diambil'),
+          findsOneWidget,
+        );
+        await t.pageBack();
+        await t.pumpAndSettle();
+
+        expect(t.widget<FilledButton>(berangkat()).onPressed, isNotNull);
+        await t.tap(berangkat());
+        await t.pumpAndSettle();
+        expect(find.text('Dalam perjalanan'), findsOneWidget);
+        expect(find.text('Terkirim'), findsWidgets); // tombol aksi tujuan
+      },
+    );
 
     testWidgets('Inventory: buat pengiriman butuh kurir dan pesanan', (
       t,

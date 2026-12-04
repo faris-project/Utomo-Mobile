@@ -378,6 +378,16 @@ void main() {
         reason: 'gudang bukan kurirnya',
       );
 
+      final kode1 = g.stops.first.kode!;
+      final kode2 = g.stops.last.kode!;
+      expect(kode1, matches(RegExp(r'^PSN-\d{4}$')));
+      expect(kode1, isNot(kode2));
+      expect(
+        () => repo.ambilPesanan(g.id, kode1),
+        throwsException,
+        reason: 'gudang bukan kurirnya',
+      );
+
       final kurir = await repo.login('miles@demo', 'x');
       expect(kurir.role, UserRole.miles);
       expect((await repo.pengiriman()).length, 1);
@@ -386,7 +396,41 @@ void main() {
         throwsException,
         reason: 'belum berangkat',
       );
+      expect(
+        () => repo.berangkatPengiriman(g.id),
+        throwsException,
+        reason: 'belum ada yang diambil',
+      );
+      expect(
+        () => repo.ambilPesanan(g.id, 'PSN-9999'),
+        throwsException,
+        reason: 'kode asing',
+      );
+      await repo.ambilPesanan(g.id, ' ${kode1.toLowerCase()} ');
+      expect(
+        () => repo.ambilPesanan(g.id, kode1),
+        throwsException,
+        reason: 'sudah diambil',
+      );
+      expect(
+        () => repo.berangkatPengiriman(g.id),
+        throwsException,
+        reason: 'baru sebagian diambil',
+      );
+      await repo.ambilPesanan(
+        g.id,
+        kodePesananDariIsi(isiLabelPesanan(kode2)),
+      ); // isi QR, seperti jalur UI
+      expect(
+        (await repo.pengiriman()).single.stops.every((s) => s.diambil),
+        isTrue,
+      );
       await repo.berangkatPengiriman(g.id);
+      expect(
+        () => repo.ambilPesanan(g.id, kode1),
+        throwsException,
+        reason: 'sudah berangkat',
+      );
 
       Future<double> tersedia() async =>
           (await repo.stok(kurir.cabangId!)).first.saldo;
@@ -465,5 +509,16 @@ void main() {
       await repo.simpanPesanan(pesan(70000), sales);
       expect(() => repo.simpanPesanan(pesan(60000), sales), throwsException);
     });
+  });
+
+  test('kode pesanan dari isi QR atau ketikan', () {
+    expect(isiLabelPesanan('PSN-0042'), 'UTM-PSN|PSN-0042');
+    expect(kodePesananDariIsi('UTM-PSN|PSN-0042'), 'PSN-0042');
+    expect(kodePesananDariIsi(' psn-0042 '), 'PSN-0042');
+    expect(
+      kodePesananDariIsi('UTM|CTRUSS'),
+      'UTM|CTRUSS',
+      reason: 'label produk tidak cocok pesanan mana pun',
+    );
   });
 }

@@ -95,6 +95,10 @@ abstract class Repository {
     String? catatan,
   });
 
+  /// Kurir mencocokkan satu pesanan lewat kodenya (scan QR atau diketik).
+  /// Berangkat baru boleh setelah semua tujuan diambil.
+  Future<void> ambilPesanan(String pengirimanId, String kode);
+
   Future<void> berangkatPengiriman(String id);
 
   /// Kurir menutup satu tujuan. Terkirim mengeluarkan stok; gagal wajib beralasan.

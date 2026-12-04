@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/models.dart';
 import '../providers.dart';
@@ -228,6 +231,8 @@ class PesananDetail extends ConsumerWidget {
                   ],
                 ),
               ),
+              if (p.status == PesananStatus.disetujui && p.kode != null)
+                _KodePesanan(kode: p.kode!, customer: p.customerNama),
               if (p.catatan != null && p.catatan!.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text('Catatan', style: t.labelMedium),
@@ -253,6 +258,91 @@ class PesananDetail extends ConsumerWidget {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// QR dan kode pendek yang dicocokkan kurir saat mengambil barang di gudang.
+class _KodePesanan extends StatelessWidget {
+  const _KodePesanan({required this.kode, required this.customer});
+  final String kode;
+  final String customer;
+
+  Future<void> _cetak() => Printing.layoutPdf(
+    name: 'Label $kode',
+    onLayout: (format) async {
+      final doc = pw.Document();
+      doc.addPage(
+        pw.Page(
+          pageFormat: format,
+          build: (_) => pw.Align(
+            alignment: pw.Alignment.topLeft,
+            child: pw.Container(
+              width: 180,
+              padding: const pw.EdgeInsets.all(10),
+              decoration: pw.BoxDecoration(border: pw.Border.all(width: 0.5)),
+              child: pw.Column(
+                children: [
+                  pw.BarcodeWidget(
+                    barcode: pw.Barcode.qrCode(),
+                    data: isiLabelPesanan(kode),
+                    width: 140,
+                    height: 140,
+                  ),
+                  pw.SizedBox(height: 6),
+                  pw.Text(
+                    kode,
+                    style: pw.TextStyle(
+                      fontSize: 16,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
+                  ),
+                  pw.Text(customer, textAlign: pw.TextAlign.center),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return doc.save();
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          QrImageView(
+            data: isiLabelPesanan(kode),
+            size: 120,
+            padding: EdgeInsets.zero,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Kode pesanan', style: t.labelMedium),
+                SelectableText(kode, style: t.titleLarge),
+                const SizedBox(height: 4),
+                Text(
+                  'Kurir mencocokkan kode ini saat mengambil barang di gudang.',
+                  style: t.bodySmall,
+                ),
+                TextButton.icon(
+                  onPressed: _cetak,
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('Cetak label'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

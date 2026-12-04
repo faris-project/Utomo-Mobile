@@ -568,6 +568,18 @@ String isiLabel(Produk p) => 'UTM|${p.kode}';
 String? kodeDariLabel(String raw) =>
     raw.startsWith('UTM|') && raw.length > 4 ? raw.substring(4) : null;
 
+/// QR pesanan memuat kodenya dengan awalan, supaya tidak tertukar dengan label produk.
+String isiLabelPesanan(String kode) => 'UTM-PSN|$kode';
+
+/// Kode pesanan dari hasil scan QR atau teks yang diketik; huruf besar, tanpa spasi tepi.
+String kodePesananDariIsi(String raw) {
+  final t = raw.trim();
+  final i = t.indexOf('|');
+  return (t.startsWith('UTM-PSN|') ? t.substring(i + 1) : t)
+      .trim()
+      .toUpperCase();
+}
+
 /// Kampanye harga cabang: selama aktif, harganya boleh di bawah batas bawah.
 class Kampanye {
   const Kampanye({
@@ -661,11 +673,15 @@ class Pesanan {
     required this.tanggal,
     required this.status,
     required this.total,
+    this.kode,
     this.salesNama,
     this.catatan,
     this.items = const [],
   });
   final String id;
+
+  /// Kode pendek (PSN-0001) untuk QR dan pengambilan barang; dibuat database.
+  final String? kode;
   final String customerId;
   final String customerNama;
   final String salesId;
@@ -678,6 +694,7 @@ class Pesanan {
 
   Pesanan copyWith({PesananStatus? status}) => Pesanan(
     id: id,
+    kode: kode,
     customerId: customerId,
     customerNama: customerNama,
     salesId: salesId,
@@ -691,6 +708,7 @@ class Pesanan {
 
   factory Pesanan.fromJson(Map<String, dynamic> j) => Pesanan(
     id: j['id'] as String,
+    kode: j['kode'] as String?,
     customerId: j['customer_id'] as String,
     customerNama: ((j['customer'] as Map?)?['nama'] as String?) ?? '',
     salesId: j['sales_id'] as String,
@@ -743,6 +761,8 @@ class PengirimanStop {
     required this.status,
     required this.customerNama,
     required this.total,
+    this.kode,
+    this.diambil = false,
     this.alamat,
     this.whatsapp,
     this.catatan,
@@ -750,6 +770,10 @@ class PengirimanStop {
   });
   final String id;
   final String pesananId;
+  final String? kode;
+
+  /// Sudah dicocokkan lewat scan QR atau ketik kode saat ambil barang.
+  final bool diambil;
   final int urutan;
   final StopStatus status;
   final String customerNama;
@@ -759,19 +783,24 @@ class PengirimanStop {
   final double total;
   final List<PesananItem> items;
 
-  PengirimanStop copyWith({StopStatus? status, String? catatan}) =>
-      PengirimanStop(
-        id: id,
-        pesananId: pesananId,
-        urutan: urutan,
-        status: status ?? this.status,
-        customerNama: customerNama,
-        alamat: alamat,
-        whatsapp: whatsapp,
-        catatan: catatan ?? this.catatan,
-        total: total,
-        items: items,
-      );
+  PengirimanStop copyWith({
+    StopStatus? status,
+    String? catatan,
+    bool? diambil,
+  }) => PengirimanStop(
+    id: id,
+    pesananId: pesananId,
+    kode: kode,
+    diambil: diambil ?? this.diambil,
+    urutan: urutan,
+    status: status ?? this.status,
+    customerNama: customerNama,
+    alamat: alamat,
+    whatsapp: whatsapp,
+    catatan: catatan ?? this.catatan,
+    total: total,
+    items: items,
+  );
 
   factory PengirimanStop.fromJson(Map<String, dynamic> j) {
     final pesanan = (j['pesanan'] as Map?) ?? const {};
@@ -779,6 +808,8 @@ class PengirimanStop {
     return PengirimanStop(
       id: j['id'] as String,
       pesananId: j['pesanan_id'] as String,
+      kode: pesanan['kode'] as String?,
+      diambil: j['diambil_at'] != null,
       urutan: j['urutan'] as int,
       status: StopStatus.parse(j['status'] as String),
       catatan: j['catatan'] as String?,

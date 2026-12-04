@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/models.dart';
 import '../providers.dart';
 import 'format.dart';
 import 'komponen.dart';
+import 'stok_page.dart' show ScanStokPage;
 import 'theme.dart';
 
 Color _warna(PengirimanStatus s) => switch (s) {
@@ -121,6 +123,207 @@ class PengirimanPage extends ConsumerWidget {
   }
 }
 
+/// Cocokkan satu pesanan dengan kodenya; mengembalikan pesan hasil untuk snackbar.
+Future<String> _ambil(WidgetRef ref, String pengirimanId, String raw) async {
+  final kode = kodePesananDariIsi(raw);
+  try {
+    await ref.read(repositoryProvider).ambilPesanan(pengirimanId, kode);
+    ref.invalidate(pengirimanProvider);
+    return '$kode diambil.';
+  } catch (e) {
+    return e.toString().replaceFirst('Exception: ', '');
+  }
+}
+
+/// Alternatif scan: kurir mengetik kode yang tercetak di bawah QR.
+Future<void> ketikKodeAmbil(
+  BuildContext context,
+  WidgetRef ref,
+  String pengirimanId,
+) async {
+  final hasil = await showDialog<String>(
+    context: context,
+    builder: (_) => const _DialogTeks(
+      judul: 'Ketik kode pesanan',
+      label: 'Kode, mis. PSN-0042',
+      aksi: 'Ambil',
+      kapital: true,
+    ),
+  );
+  if (hasil == null || !context.mounted) return;
+  final pesan = await _ambil(ref, pengirimanId, hasil);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(pesan)));
+}
+
+/// Dialog satu isian teks. Controller dimiliki State supaya baru dibuang setelah
+/// animasi tutup selesai.
+class _DialogTeks extends StatefulWidget {
+  const _DialogTeks({
+    required this.judul,
+    required this.label,
+    required this.aksi,
+    this.kapital = false,
+  });
+  final String judul;
+  final String label;
+  final String aksi;
+  final bool kapital;
+
+  @override
+  State<_DialogTeks> createState() => _DialogTeksState();
+}
+
+class _DialogTeksState extends State<_DialogTeks> {
+  final _teks = TextEditingController();
+
+  @override
+  void dispose() {
+    _teks.dispose();
+    super.dispose();
+  }
+
+  void _kirim() {
+    if (_teks.text.trim().isNotEmpty) {
+      Navigator.of(context).pop(_teks.text.trim());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.judul),
+    content: TextField(
+      controller: _teks,
+      autofocus: true,
+      textCapitalization: widget.kapital
+          ? TextCapitalization.characters
+          : TextCapitalization.sentences,
+      decoration: InputDecoration(labelText: widget.label),
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => _kirim(),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: _teks.text.trim().isEmpty ? null : _kirim,
+        child: Text(widget.aksi),
+      ),
+    ],
+  );
+}
+
+/// Scan QR pesanan saat ambil barang. Tiap kode yang cocok menandai satu tujuan diambil.
+class ScanAmbilPage extends ConsumerStatefulWidget {
+  const ScanAmbilPage({super.key, required this.id});
+  final String id;
+
+  @override
+  ConsumerState<ScanAmbilPage> createState() => _ScanAmbilPageState();
+}
+
+class _ScanAmbilPageState extends ConsumerState<ScanAmbilPage> {
+  final _terakhir = <String, DateTime>{};
+
+  Future<void> _proses(String raw) async {
+    final sekarang = DateTime.now();
+    final lalu = _terakhir[raw];
+    if (lalu != null &&
+        sekarang.difference(lalu) < const Duration(seconds: 2)) {
+      return; // kamera membaca QR yang sama berkali-kali
+    }
+    _terakhir[raw] = sekarang;
+    final pesan = await _ambil(ref, widget.id, raw);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(pesan)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = ref
+        .watch(pengirimanProvider)
+        .value
+        ?.where((x) => x.id == widget.id)
+        .firstOrNull;
+    final t = Theme.of(context).textTheme;
+    final diambil = g?.stops.where((s) => s.diambil).length ?? 0;
+    final total = g?.stops.length ?? 0;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scan pesanan')),
+      body: KolomTengah(
+        child: Column(
+          children: [
+            if (ScanStokPage.pakaiKamera)
+              SizedBox(
+                height: 240,
+                child: MobileScanner(
+                  onDetect: (cap) {
+                    for (final b in cap.barcodes) {
+                      final v = b.rawValue;
+                      if (v != null) _proses(v);
+                    }
+                  },
+                  errorBuilder: (context, error) => const Center(
+                    child: Text('Kamera tidak tersedia. Ketik kode pesanan.'),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$diambil dari $total pesanan diambil',
+                      style: t.titleSmall,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => ketikKodeAmbil(context, ref, widget.id),
+                    icon: const Icon(Icons.keyboard_outlined),
+                    label: const Text('Ketik kode'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final s in g?.stops ?? const <PengirimanStop>[])
+                    ListTile(
+                      leading: Icon(
+                        s.diambil
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: s.diambil ? warnaBaik : warnaNetral,
+                      ),
+                      title: Text('${s.urutan}. ${s.customerNama}'),
+                      subtitle: Text(s.kode ?? '', style: t.bodySmall),
+                    ),
+                ],
+              ),
+            ),
+            if (total > 0 && diambil == total)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  'Semua pesanan sudah diambil. Kembali untuk menekan Berangkat.',
+                  style: t.bodyMedium,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class PengirimanDetail extends ConsumerWidget {
   const PengirimanDetail({super.key, required this.id});
   final String id;
@@ -130,31 +333,14 @@ class PengirimanDetail extends ConsumerWidget {
     WidgetRef ref,
     PengirimanStop s,
   ) async {
-    final alasan = TextEditingController();
     final hasil = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Gagal kirim ke ${s.customerNama}'),
-        content: TextField(
-          controller: alasan,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Alasan'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => alasan.text.trim().isEmpty
-                ? null
-                : Navigator.of(ctx).pop(alasan.text.trim()),
-            child: const Text('Simpan'),
-          ),
-        ],
+      builder: (_) => _DialogTeks(
+        judul: 'Gagal kirim ke ${s.customerNama}',
+        label: 'Alasan',
+        aksi: 'Simpan',
       ),
     );
-    alasan.dispose();
     if (hasil == null || !context.mounted) return;
     await _aksi(
       context,
@@ -225,18 +411,59 @@ class PengirimanDetail extends ConsumerWidget {
                   ),
                   if (bisaBerangkat)
                     FilledButton(
-                      onPressed: () => _aksi(
-                        context,
-                        ref,
-                        () => ref
-                            .read(repositoryProvider)
-                            .berangkatPengiriman(g.id),
-                      ),
+                      onPressed: g.stops.every((s) => s.diambil)
+                          ? () => _aksi(
+                              context,
+                              ref,
+                              () => ref
+                                  .read(repositoryProvider)
+                                  .berangkatPengiriman(g.id),
+                            )
+                          : null,
                       child: const Text('Berangkat'),
                     ),
                 ],
               ),
             ),
+            if (g.status == PengirimanStatus.disiapkan)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Ambil barang: ${g.stops.where((s) => s.diambil).length} dari ${g.stops.length} pesanan sudah dicocokkan.'
+                      '${milikKurir ? '' : ' Menunggu kurir.'}',
+                      style: t.bodySmall,
+                    ),
+                    if (milikKurir)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(
+                                  builder: (_) => ScanAmbilPage(id: g.id),
+                                ),
+                              ),
+                              icon: const Icon(Icons.qr_code_scanner),
+                              label: const Text('Scan QR'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  ketikKodeAmbil(context, ref, g.id),
+                              icon: const Icon(Icons.keyboard_outlined),
+                              label: const Text('Ketik kode'),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             const Divider(),
             for (final s in g.stops) ...[
               Padding(
@@ -252,10 +479,24 @@ class PengirimanDetail extends ConsumerWidget {
                             style: t.titleSmall,
                           ),
                         ),
-                        LabelStatus(s.status.label, _warnaStop(s.status)),
+                        LabelStatus(
+                          g.status == PengirimanStatus.disiapkan
+                              ? (s.diambil ? 'Sudah diambil' : 'Belum diambil')
+                              : s.status.label,
+                          g.status == PengirimanStatus.disiapkan
+                              ? (s.diambil ? warnaBaik : warnaPerhatian)
+                              : _warnaStop(s.status),
+                        ),
                       ],
                     ),
-                    if (s.alamat != null) Text(s.alamat!, style: t.bodySmall),
+                    if (s.kode != null || s.alamat != null)
+                      Text(
+                        [
+                          if (s.kode != null) s.kode!,
+                          if (s.alamat != null) s.alamat!,
+                        ].join(' · '),
+                        style: t.bodySmall,
+                      ),
                     const SizedBox(height: 4),
                     Text(
                       s.items

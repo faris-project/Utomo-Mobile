@@ -598,6 +598,7 @@ class DemoRepository implements Repository {
     ),
   ];
   final _pesanan = <Pesanan>[];
+  int _noKode = 0;
 
   // Satu cabang demo: harga cabang dan kampanye disimpan langsung per produk.
   final _hargaCabang = <String, double>{};
@@ -876,6 +877,7 @@ class DemoRepository implements Repository {
         PengirimanStop(
           id: 'st${_pengiriman.length + 1}-$i',
           pesananId: id,
+          kode: o.kode,
           urutan: i + 1,
           status: StopStatus.menunggu,
           customerNama: o.customerNama,
@@ -903,11 +905,38 @@ class DemoRepository implements Repository {
   int _cariPengiriman(String id) => _pengiriman.indexWhere((g) => g.id == id);
 
   @override
+  Future<void> ambilPesanan(String pengirimanId, String kode) async {
+    final i = _cariPengiriman(pengirimanId);
+    if (i < 0 || _pengiriman[i].kurirId != _session?.id) {
+      throw Exception('Pengiriman ini bukan tugas Anda');
+    }
+    final g = _pengiriman[i];
+    if (g.status != PengirimanStatus.disiapkan) {
+      throw Exception('Pengiriman sudah berangkat');
+    }
+    final k = kode.trim().toUpperCase();
+    final stop = g.stops
+        .where((s) => s.status == StopStatus.menunggu && s.kode == k)
+        .firstOrNull;
+    if (stop == null) throw Exception('Kode $k tidak ada di pengiriman ini');
+    if (stop.diambil) throw Exception('Pesanan $k sudah diambil');
+    _pengiriman[i] = g.copyWith(
+      stops: [
+        for (final s in g.stops)
+          s.id == stop.id ? s.copyWith(diambil: true) : s,
+      ],
+    );
+  }
+
+  @override
   Future<void> berangkatPengiriman(String id) async {
     final i = _cariPengiriman(id);
     if (i < 0) throw Exception('Pengiriman tidak ditemukan');
     if (_pengiriman[i].status != PengirimanStatus.disiapkan) {
       throw Exception('Pengiriman sudah berangkat');
+    }
+    if (_pengiriman[i].stops.any((s) => !s.diambil)) {
+      throw Exception('Masih ada pesanan yang belum diambil');
     }
     _pengiriman[i] = _pengiriman[i].copyWith(
       status: PengirimanStatus.berangkat,
@@ -1012,6 +1041,9 @@ class DemoRepository implements Repository {
               : PesananStatus.draft);
     final baru = Pesanan(
       id: p.id ?? 'o${_pesanan.length + 1}',
+      kode: lama != null && lama >= 0
+          ? _pesanan[lama].kode
+          : 'PSN-${(++_noKode).toString().padLeft(4, '0')}',
       customerId: customer.id,
       customerNama: customer.nama,
       salesId: lama != null && lama >= 0 ? _pesanan[lama].salesId : oleh.id,
