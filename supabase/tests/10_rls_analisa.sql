@@ -141,6 +141,34 @@ do $$ declare kid uuid; got uuid; begin
   assert got = kid, 'kecamatan_id manual tidak boleh ditimpa NULL';
 end $$;
 
+-- ---------- kontrak dengan app Flutter: view customers_lengkap + insert EWKT
+do $$ declare r record; n int; begin
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+  -- persis yang dikirim SupabaseRepository.addCustomer (lokasi sebagai teks EWKT)
+  insert into customers (cabang_id, nama, kategori, status, produk, potensi_omzet, sales_id, lokasi)
+    values (pg_temp.cabang_id('PBG'), 'Via EWKT', 'toko_bangunan', 'aktif',
+            array['C-Truss','Reng'], 7500000, auth.uid(),
+            'SRID=4326;POINT(109.3641 -7.3881)');
+  select * into r from customers_lengkap where nama = 'Via EWKT';
+  assert r.lng between 109.3640 and 109.3642 and r.lat between -7.3882 and -7.3880,
+         'EWKT: urutan lng,lat benar: ' || r.lng || ',' || r.lat;
+  assert r.produk = array['C-Truss','Reng'], 'produk array terbaca';
+  select count(*) into n from customers_lengkap;
+  assert n >= 400, 'sales PBG melihat customer cabangnya lewat view: ' || n;
+  -- check-in via EWKT, hasil dibaca balik (jarak_m, valid) seperti SupabaseRepository.checkIn
+  insert into kunjungan (customer_id, sales_id, lokasi)
+    values ((select id from customers where nama = 'Via EWKT'), auth.uid(),
+            'SRID=4326;POINT(109.3641 -7.3881)')
+    returning jarak_m, valid into r;
+  assert r.valid and r.jarak_m < 1, 'check-in tepat di lokasi valid';
+  reset role;
+  -- view menghormati RLS: sales BMS tidak melihat customer PBG
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000004');
+  select count(*) into n from customers_lengkap;
+  assert n = 1, 'view customers_lengkap tidak bocor lintas cabang: ' || n;
+  reset role;
+end $$;
+
 -- ---------- fungsi analisa (sebagai owner)
 do $$ declare r record; n int; s numeric; begin
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000001');

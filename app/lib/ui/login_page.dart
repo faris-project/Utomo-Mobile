@@ -1,0 +1,116 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../config.dart';
+import '../providers.dart';
+
+class LoginPage extends ConsumerStatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  ConsumerState<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends ConsumerState<LoginPage> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  final _form = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!_form.currentState!.validate()) return;
+    await ref.read(sessionProvider.notifier).login(_email.text, _password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final sesi = ref.watch(sessionProvider);
+    final loading = sesi.isLoading;
+    final error = sesi.hasError ? _pesan(sesi.error!) : null;
+
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Form(
+              key: _form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(Icons.roofing, size: 56, color: Theme.of(context).colorScheme.primary),
+                  const SizedBox(height: 12),
+                  Text(AppConfig.namaPerusahaan,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineSmall),
+                  Text('Sales Distribution Intelligence',
+                      textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyMedium),
+                  const SizedBox(height: 28),
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(labelText: 'Email', border: OutlineInputBorder()),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Email wajib diisi' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Password', border: OutlineInputBorder()),
+                    validator: (v) => (v == null || v.isEmpty) ? 'Password wajib diisi' : null,
+                    onFieldSubmitted: (_) => _submit(),
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: loading ? null : _submit,
+                    child: loading
+                        ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('Masuk'),
+                  ),
+                  if (!AppConfig.useSupabase) ...[
+                    const SizedBox(height: 28),
+                    const Divider(),
+                    Text('MODE DEMO — data tiruan, tidak terhubung ke server',
+                        textAlign: TextAlign.center, style: Theme.of(context).textTheme.labelSmall),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      children: [
+                        for (final r in const ['owner', 'manajemen', 'admin', 'sales'])
+                          ActionChip(
+                            label: Text('Masuk sebagai $r'),
+                            onPressed: loading
+                                ? null
+                                : () => ref.read(sessionProvider.notifier).login('$r@demo', 'demo'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _pesan(Object e) {
+    final s = e.toString();
+    if (s.contains('Invalid login')) return 'Email atau password salah.';
+    return s.replaceFirst('Exception: ', '');
+  }
+}

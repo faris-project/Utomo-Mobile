@@ -1,0 +1,159 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:utomo_mobile/data/demo_repository.dart';
+import 'package:utomo_mobile/data/supabase_repository.dart';
+import 'package:utomo_mobile/models/models.dart';
+import 'package:utomo_mobile/providers.dart';
+
+void main() {
+  group('DemoRepository', () {
+    late DemoRepository repo;
+    late Profile owner;
+    setUp(() async {
+      repo = DemoRepository();
+      owner = await repo.login('owner@demo', 'x');
+    });
+
+    test('login menentukan peran dan cakupan cabang', () async {
+      expect(owner.role, UserRole.owner);
+      expect(owner.cabangId, isNull);
+      final sales = await repo.login('sales@demo', 'x');
+      expect(sales.role, UserRole.sales);
+      expect(sales.cabangId, DemoRepository.cabangId);
+      expect(sales.role.bisaAnalisa, isFalse);
+      expect(owner.role.bisaAnalisa, isTrue);
+    });
+
+    test('400 customer, semua punya lokasi dan kecamatan', () async {
+      final l = await repo.customers();
+      expect(l.length, 400);
+      expect(l.every((c) => c.lokasi != null && c.kecamatan != null), isTrue);
+    });
+
+    test('analisa: 18 kecamatan, konsisten dengan data customer', () async {
+      final rows = await repo.analisaWilayah();
+      final cust = await repo.customers();
+      expect(rows.length, 18);
+      expect(rows.fold<int>(0, (a, r) => a + r.jumlahCustomer), cust.length);
+      expect(rows.fold<int>(0, (a, r) => a + r.customerAktif),
+          cust.where((c) => c.status == CustomerStatus.aktif).length);
+      final kontribusi = rows.fold<double>(0, (a, r) => a + (r.kontribusiPersen ?? 0));
+      expect(kontribusi, closeTo(100, 1));
+      // urut skor prioritas menurun
+      final skor = rows.map((r) => r.skorPrioritas!).toList();
+      expect([...skor]..sort((a, b) => b.compareTo(a)), skor);
+      for (final r in rows) {
+        expect(r.skorPrioritas, inInclusiveRange(0, 100));
+        final pen = r.penetrasiPersen!;
+        expect(
+          r.status,
+          pen >= 60 ? StatusPenetrasi.tergarap : pen >= 25 ? StatusPenetrasi.berkembang : StatusPenetrasi.belumTergarap,
+        );
+      }
+    });
+
+    test('filter periode memperkecil omzet', () async {
+      final penuh = (await repo.analisaWilayah()).fold<double>(0, (a, r) => a + r.omzet);
+      final sebulan = (await repo.analisaWilayah(dari: DateTime.now(), sampai: DateTime.now()))
+          .fold<double>(0, (a, r) => a + r.omzet);
+      expect(sebulan, greaterThan(0));
+      expect(sebulan, lessThan(penuh));
+    });
+
+    test('check-in valid hanya dalam radius 100 m', () async {
+      final c = (await repo.customers()).first;
+      final dekat = await repo.checkIn(c, LatLng(c.lokasi!.latitude + 0.0005, c.lokasi!.longitude), owner); // ~55 m
+      expect(dekat.valid, isTrue);
+      final jauh = await repo.checkIn(c, LatLng(c.lokasi!.latitude + 0.002, c.lokasi!.longitude), owner); // ~222 m
+      expect(jauh.valid, isFalse);
+      expect(jauh.jarakM, greaterThan(100));
+    });
+
+    test('customer baru masuk daftar dan mendapat kecamatan terdekat', () async {
+      await repo.addCustomer(
+        const CustomerBaru(
+          nama: 'Toko Uji',
+          kategori: Kategori.aplikator,
+          status: CustomerStatus.prospek,
+          lokasi: LatLng(-7.388, 109.364),
+        ),
+        owner,
+      );
+      final baru = (await repo.customers()).last;
+      expect(baru.nama, 'Toko Uji');
+      expect(baru.kecamatan, 'Purbalingga');
+    });
+
+    test('monitoring sales: customer dikunjungi + belum = total', () async {
+      final rows = await repo.monitoringSales();
+      expect(rows, isNotEmpty);
+      for (final s in rows) {
+        expect(s.customerDikunjungi + s.customerBelumDikunjungi, s.jumlahCustomer);
+        expect(s.kunjunganValid, lessThanOrEqualTo(s.kunjunganTotal));
+      }
+    });
+
+    test('sales hanya melihat cabangnya', () async {
+      await repo.login('sales@demo', 'x');
+      expect((await repo.customers()).every((c) => c.cabangId == DemoRepository.cabangId), isTrue);
+    });
+  });
+
+  group('Parsing respons Supabase', () {
+    test('baris analisa_wilayah', () {
+      final w = WilayahStat.fromJson({
+        'kecamatan_id': 'k1', 'kecamatan': 'Kutasari', 'jumlah_customer': 12, 'customer_aktif': 5,
+        'potensi': 40, 'penetrasi_persen': 12.5, 'omzet': 15000000, 'kontribusi_persen': 8.2,
+        'status_penetrasi': 'belum_tergarap', 'skor_prioritas': 71.3,
+      });
+      expect(w.status, StatusPenetrasi.belumTergarap);
+      expect(w.insight, contains('Kutasari'));
+      expect(w.insight, contains('tambah sales'));
+    });
+
+    test('baris dengan nilai null (tanpa potensi) tidak crash', () {
+      final w = WilayahStat.fromJson({
+        'kecamatan_id': 'k2', 'kecamatan': 'Rembang', 'jumlah_customer': 0, 'customer_aktif': 0,
+        'potensi': 0, 'penetrasi_persen': null, 'omzet': 0, 'kontribusi_persen': null,
+        'status_penetrasi': 'tanpa_potensi', 'skor_prioritas': null,
+      });
+      expect(w.status, StatusPenetrasi.tanpaPotensi);
+      expect(w.penetrasiPersen, isNull);
+      expect(w.insight, contains('potensi belum diisi'));
+    });
+
+    test('customers_lengkap -> Customer (dengan dan tanpa lokasi)', () {
+      final base = {
+        'id': 'a', 'cabang_id': 'b', 'nama': 'Toko A', 'kategori': 'kontraktor', 'status': 'aktif',
+        'produk': ['C-Truss'], 'potensi_omzet': 5000000, 'kecamatan': 'Kalimanah',
+      };
+      final dgn = Customer.fromJson({...base, 'lat': -7.4, 'lng': 109.3});
+      expect(dgn.lokasi, const LatLng(-7.4, 109.3));
+      expect(dgn.kategori, Kategori.kontraktor);
+      expect(Customer.fromJson(base).lokasi, isNull);
+    });
+
+    test('EWKT lokasi memakai urutan lng lat', () {
+      expect(SupabaseRepository.ewkt(const LatLng(-7.388, 109.364)), 'SRID=4326;POINT(109.364 -7.388)');
+    });
+  });
+
+  group('CustomerFilter', () {
+    const c = Customer(
+      id: '1', cabangId: 'x', nama: 'Toko Maju', kategori: Kategori.tokoBangunan,
+      status: CustomerStatus.aktif, kecamatan: 'Kutasari',
+    );
+    test('kosong cocok semua', () => expect(const CustomerFilter().cocok(c), isTrue));
+    test('kategori, status, kecamatan, query', () {
+      expect(const CustomerFilter(kategori: {Kategori.kontraktor}).cocok(c), isFalse);
+      expect(const CustomerFilter(status: {CustomerStatus.aktif}).cocok(c), isTrue);
+      expect(const CustomerFilter(kecamatan: 'Mrebet').cocok(c), isFalse);
+      expect(const CustomerFilter(query: 'maju').cocok(c), isTrue);
+      expect(const CustomerFilter(query: 'zzz').cocok(c), isFalse);
+    });
+    test('copyWith kecamatan: null benar-benar menghapus', () {
+      final f = const CustomerFilter(kecamatan: 'Mrebet').copyWith(kecamatan: null);
+      expect(f.kecamatan, isNull);
+    });
+  });
+}
