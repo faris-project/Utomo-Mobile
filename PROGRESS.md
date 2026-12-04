@@ -147,3 +147,10 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Baris customer: nama semibold, status + potensi rata kanan. Kartu Sales jadi satu baris per sales.
 - Chip DEMO dihapus dari AppBar (ada di menu akun); catatan data uji lebih singkat.
 - Belum dikerjakan: 11 (font), 12 (AppBar ganda, perlu cek di perangkat). Belum commit/deploy. 30 tes lulus.
+
+## 2026-12-04 — Hierarki peran: Owner > Branch Manager > Supervisor > Sales
+- Enum `user_role`: `admin` diganti nama jadi `supervisor`, `branch_manager` ditambah (migrasi 009 dan 010). `manajemen` dihapus dari aplikasi; profil lamanya dinonaktifkan, nilai enum dibiarkan.
+- Owner: semua cabang dan semua pengaturan. BM: satu cabang, atur katalog produk (SKU, harga, aktif), kelola supervisor dan sales cabangnya. Supervisor: setujui pesanan, kelola customer, kelola sales cabangnya. Sales: tetap.
+- App: layar "Pengaturan produk" (menu akun, owner dan BM), `Repository.simpanProduk`, `UserRole.bisaAtur`.
+- Belum: stock (tabel belum ada), pengaturan wilayah/potensi untuk BM (tetap owner), layar kelola user.
+- **SQL belum dijalankan** (tidak ada psql di mesin ini); tes SQL diperbarui. 34 tes Flutter lulus. Belum commit.

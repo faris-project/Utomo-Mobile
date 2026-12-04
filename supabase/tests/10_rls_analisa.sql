@@ -11,10 +11,10 @@ insert into auth.users (id) values
   ('00000000-0000-0000-0000-000000000005'), ('00000000-0000-0000-0000-000000000006');
 insert into profiles (id, nama, role, cabang_id) values
   ('00000000-0000-0000-0000-000000000001', 'Owner',     'owner',     null),
-  ('00000000-0000-0000-0000-000000000002', 'Manajer',   'manajemen', null),
+  ('00000000-0000-0000-0000-000000000002', 'BM PBG',    'branch_manager', (select id from cabang where kode = 'PBG')),
   ('00000000-0000-0000-0000-000000000003', 'Sales PBG', 'sales',     (select id from cabang where kode = 'PBG')),
   ('00000000-0000-0000-0000-000000000004', 'Sales BMS', 'sales',     (select id from cabang where kode = 'BMS')),
-  ('00000000-0000-0000-0000-000000000005', 'Admin PBG', 'admin',     (select id from cabang where kode = 'PBG'));
+  ('00000000-0000-0000-0000-000000000005', 'Supervisor PBG', 'supervisor',     (select id from cabang where kode = 'PBG'));
 insert into customers (cabang_id, nama, kategori)
   select id, 'Toko BMS', 'toko_bangunan' from cabang where kode = 'BMS';
 
@@ -36,13 +36,13 @@ do $$ declare n int; begin
   select count(*) into n from customers; assert n = 401, 'owner harus lihat semua: ' || n;
   select count(*) into n from cabang;    assert n = 2, 'owner lihat 2 cabang';
   reset role;
-  perform pg_temp.as_user('00000000-0000-0000-0000-000000000002');   -- manajemen
-  select count(*) into n from customers; assert n = 401, 'manajemen lihat semua: ' || n;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000002');   -- BM PBG
+  select count(*) into n from customers; assert n = 400, 'BM hanya cabangnya: ' || n;
   reset role;
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000003');   -- sales PBG
   select count(*) into n from customers; assert n = 400, 'sales PBG hanya cabangnya: ' || n;
   select count(*) into n from cabang;    assert n = 1, 'sales PBG hanya lihat 1 cabang';
-  select count(*) into n from profiles;  assert n = 2, 'sales PBG lihat profil cabangnya: ' || n;
+  select count(*) into n from profiles;  assert n = 3, 'sales PBG lihat profil cabangnya: ' || n;
   reset role;
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000004');   -- sales BMS
   select count(*) into n from customers; assert n = 1, 'sales BMS hanya 1: ' || n;
@@ -68,21 +68,37 @@ do $$ declare ok boolean; begin
   reset role;
   assert (select role from profiles where id = '00000000-0000-0000-0000-000000000003') = 'sales',
          'role sales tidak boleh berubah lewat update sendiri';
-  -- manajemen read-only
+  -- BM PBG tidak boleh menulis ke cabang lain
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000002');
   ok := false;
   begin insert into customers (cabang_id, nama, kategori)
-        values (pg_temp.cabang_id('PBG'), 'x', 'toko_bangunan');
+        values (pg_temp.cabang_id('BMS'), 'x', 'toko_bangunan');
   exception when insufficient_privilege then ok := true; end;
-  assert ok, 'manajemen read-only';
+  assert ok, 'BM tidak boleh menulis ke cabang lain';
+  -- BM boleh mengatur harga produk; supervisor dan sales tidak
+  update produk set harga_default = harga_default where kode = 'CTRUSS';
+  insert into produk (kode, nama, satuan, harga_default) values ('UJIBM', 'Uji BM', 'pcs', 1);
   reset role;
-  -- admin PBG membuat owner
+  assert exists (select 1 from produk where kode = 'UJIBM'), 'BM boleh menambah SKU';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000005');
+  ok := false;
+  begin insert into produk (kode, nama, satuan, harga_default) values ('UJISPV', 'x', 'pcs', 1);
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'supervisor tidak boleh menambah SKU';
+  reset role;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000003');
+  ok := false;
+  begin insert into produk (kode, nama, satuan, harga_default) values ('UJISLS', 'x', 'pcs', 1);
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'sales tidak boleh menambah SKU';
+  reset role;
+  -- supervisor PBG membuat owner
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000005');
   ok := false;
   begin insert into profiles (id, nama, role, cabang_id)
         values ('00000000-0000-0000-0000-000000000006', 'x', 'owner', null);
   exception when insufficient_privilege then ok := true; end;
-  assert ok, 'admin tidak boleh membuat owner';
+  assert ok, 'supervisor tidak boleh membuat owner';
   reset role;
   -- anon
   set local role anon;

@@ -246,4 +246,64 @@ void main() {
       expect(f.kecamatan, isNull);
     });
   });
+
+  group('hierarki peran', () {
+    test('hak per peran', () {
+      expect(UserRole.parse('branch_manager'), UserRole.branchManager);
+      expect(
+        UserRole.parse('admin'),
+        UserRole.sales,
+      ); // nilai lama tidak dikenal
+      expect(UserRole.owner.bisaAtur, isTrue);
+      expect(UserRole.branchManager.bisaAtur, isTrue);
+      expect(UserRole.supervisor.bisaAtur, isFalse);
+      expect(UserRole.sales.bisaAtur, isFalse);
+      expect(UserRole.supervisor.bisaMenyetujui, isTrue);
+      expect(UserRole.sales.bisaMenyetujui, isFalse);
+      expect(UserRole.sales.bisaAnalisa, isFalse);
+    });
+
+    test('BM terikat cabang; owner lintas cabang; SKU bisa ditambah dan dinonaktifkan', () async {
+      final repo = DemoRepository();
+      final bm = await repo.login('bm@demo', 'x');
+      expect(bm.role, UserRole.branchManager);
+      expect(bm.cabangId, isNotNull);
+      final sebelum = (await repo.produk()).length;
+      await repo.simpanProduk(
+        const Produk(
+          id: '',
+          kode: 'UJI',
+          nama: 'Uji',
+          satuan: 'pcs',
+          hargaDefault: 1000,
+        ),
+      );
+      expect((await repo.produk()).length, sebelum + 1);
+      final baru = (await repo.produk()).last;
+      await repo.simpanProduk(
+        Produk(
+          id: baru.id,
+          kode: baru.kode,
+          nama: baru.nama,
+          satuan: baru.satuan,
+          hargaDefault: baru.hargaDefault,
+          aktif: false,
+        ),
+      );
+      expect((await repo.produk()).length, sebelum);
+      expect((await repo.produk(semua: true)).length, sebelum + 1);
+      expect(
+        () => repo.simpanProduk(
+          const Produk(
+            id: '',
+            kode: 'UJI',
+            nama: 'x',
+            satuan: 'x',
+            hargaDefault: 1,
+          ),
+        ),
+        throwsException,
+      );
+    });
+  });
 }

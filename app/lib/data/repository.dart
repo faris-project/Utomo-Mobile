@@ -31,7 +31,11 @@ abstract class Repository {
   Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai});
   Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai});
 
-  Future<List<Produk>> produk();
+  /// Katalog untuk pesanan: hanya yang aktif. [semua] untuk layar pengaturan.
+  Future<List<Produk>> produk({bool semua = false});
+
+  /// Tambah SKU baru (id kosong) atau ubah yang ada. Hanya owner dan BM.
+  Future<void> simpanProduk(Produk p);
 
   /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
   Future<List<Pesanan>> pesanan();

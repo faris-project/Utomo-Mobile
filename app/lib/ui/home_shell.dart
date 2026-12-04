@@ -8,6 +8,7 @@ import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'peta_page.dart';
+import 'pengaturan_produk.dart';
 import 'pesanan_list.dart';
 
 /// Menu yang sedang aktif, dikenali dari labelnya supaya halaman lain bisa pindah menu tanpa tahu urutan.
@@ -94,7 +95,11 @@ class HomeShell extends ConsumerWidget {
           tooltip: 'Akun',
           icon: const Icon(Icons.account_circle_outlined),
           onSelected: (v) {
-            if (v == 'keluar') {
+            if (v == 'produk') {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const PengaturanProduk()),
+              );
+            } else if (v == 'keluar') {
               ref.read(navMenuProvider.notifier).go('Beranda');
               ref.read(sessionProvider.notifier).logout();
             }
@@ -127,6 +132,11 @@ class HomeShell extends ConsumerWidget {
                 ),
               ),
             ),
+            if (profile.role.bisaAtur)
+              const PopupMenuItem(
+                value: 'produk',
+                child: Text('Pengaturan produk'),
+              ),
             const PopupMenuItem(value: 'keluar', child: Text('Keluar')),
           ],
         ),

@@ -41,7 +41,7 @@ void main() {
   });
 
   testWidgets(
-    'owner melihat menu analisa; sales hanya Customer, Pesanan, dan Peta',
+    'BM melihat menu analisa; sales hanya Customer, Pesanan, dan Peta',
     (t) async {
       await _app(t);
       await t.tap(find.text('Masuk sebagai owner'));
@@ -98,7 +98,7 @@ void main() {
 
   testWidgets('layar sempit memakai bottom navigation', (t) async {
     await _app(t, size: const Size(400, 800));
-    await t.tap(find.text('Masuk sebagai manajemen'));
+    await t.tap(find.text('Masuk sebagai bm'));
     await t.pumpAndSettle();
     expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.byType(NavigationRail), findsNothing);
@@ -123,7 +123,7 @@ void main() {
 
   testWidgets('daftar customer + form validasi nama wajib', (t) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai admin'));
+    await t.tap(find.text('Masuk sebagai supervisor'));
     await t.pumpAndSettle();
     await t.tap(
       find.descendant(
@@ -223,7 +223,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Keluar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Masuk sebagai admin'));
+    await t.tap(find.text('Masuk sebagai supervisor'));
     await t.pumpAndSettle();
 
     await t.tap(
@@ -315,7 +315,7 @@ void main() {
     'detail customer menampilkan customer lain di kecamatan yang sama',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai admin'));
+      await t.tap(find.text('Masuk sebagai supervisor'));
       await t.pumpAndSettle();
       await t.tap(
         find.descendant(
@@ -335,7 +335,7 @@ void main() {
     'Beranda admin: angka bisa diketuk ke daftar dan halaman analisa',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai admin'));
+      await t.tap(find.text('Masuk sebagai supervisor'));
       await t.pumpAndSettle();
       expect(find.text('Kinerja cabang'), findsOneWidget);
       await t.scrollUntilVisible(
@@ -414,5 +414,38 @@ void main() {
       find.textContaining('Kinerja sales, 30 hari terakhir'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Pengaturan produk hanya untuk owner dan BM', (t) async {
+    await _app(t);
+    await t.tap(find.text('Masuk sebagai bm'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Pengaturan produk'));
+    await t.pumpAndSettle();
+    expect(find.text('C-Truss'), findsOneWidget);
+    await t.tap(find.byTooltip('Tambah SKU'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Wajib diisi'),
+      findsWidgets,
+    ); // validasi jalan, dialog tetap terbuka
+    await t.tap(find.text('Batal'));
+    await t.pumpAndSettle();
+
+    await t.pageBack();
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Keluar'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Masuk sebagai supervisor'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    expect(find.text('Pengaturan produk'), findsNothing);
   });
 }

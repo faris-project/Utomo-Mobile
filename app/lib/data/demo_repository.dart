@@ -144,18 +144,16 @@ class DemoRepository implements Repository {
     final e = email.toLowerCase();
     final role = e.contains('owner')
         ? UserRole.owner
-        : e.contains('manajemen')
-        ? UserRole.manajemen
-        : e.contains('admin')
-        ? UserRole.admin
+        : e.contains('bm')
+        ? UserRole.branchManager
+        : e.contains('supervisor')
+        ? UserRole.supervisor
         : UserRole.sales;
     return _session = Profile(
-      id: role == UserRole.sales ? 's1' : 'u-${role.name}',
+      id: role == UserRole.sales ? 's1' : 'u-${role.kode}',
       nama: role == UserRole.sales ? _sales.first.$2 : role.label,
       role: role,
-      cabangId: (role == UserRole.owner || role == UserRole.manajemen)
-          ? null
-          : cabangId,
+      cabangId: role == UserRole.owner ? null : cabangId,
     );
   }
 
@@ -351,7 +349,7 @@ class DemoRepository implements Repository {
   }
 
   // ------------------------------------------------------------ pesanan
-  static const _katalog = <Produk>[
+  final _katalog = <Produk>[
     Produk(
       id: 'p1',
       kode: 'CTRUSS',
@@ -391,7 +389,30 @@ class DemoRepository implements Repository {
   final _pesanan = <Pesanan>[];
 
   @override
-  Future<List<Produk>> produk() async => _katalog;
+  Future<List<Produk>> produk({bool semua = false}) async =>
+      semua ? List.of(_katalog) : _katalog.where((p) => p.aktif).toList();
+
+  @override
+  Future<void> simpanProduk(Produk p) async {
+    final i = _katalog.indexWhere((e) => e.id == p.id);
+    if (i >= 0) {
+      _katalog[i] = p;
+    } else {
+      if (_katalog.any((e) => e.kode == p.kode)) {
+        throw Exception('Kode ${p.kode} sudah dipakai.');
+      }
+      _katalog.add(
+        Produk(
+          id: 'p${_katalog.length + 1}',
+          kode: p.kode,
+          nama: p.nama,
+          satuan: p.satuan,
+          hargaDefault: p.hargaDefault,
+          aktif: p.aktif,
+        ),
+      );
+    }
+  }
 
   @override
   Future<List<Pesanan>> pesanan() async {

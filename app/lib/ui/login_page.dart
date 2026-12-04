@@ -114,8 +114,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       children: [
                         for (final r in const [
                           'owner',
-                          'manajemen',
-                          'admin',
+                          'bm',
+                          'supervisor',
                           'sales',
                         ])
                           ActionChip(

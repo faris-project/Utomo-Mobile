@@ -49,6 +49,12 @@ final produkProvider = FutureProvider<List<Produk>>((ref) async {
   return ref.read(repositoryProvider).produk();
 });
 
+/// Semua SKU, termasuk yang nonaktif, untuk layar pengaturan.
+final produkSemuaProvider = FutureProvider<List<Produk>>((ref) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).produk(semua: true);
+});
+
 final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).pesanan();

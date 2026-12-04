@@ -55,7 +55,7 @@ class SupabaseRepository implements Repository {
     final p = await _loadProfile(res.user!.id);
     if (p == null) {
       await _db.auth.signOut();
-      throw Exception('Akun belum punya profil. Hubungi admin.');
+      throw Exception('Akun belum punya profil. Hubungi supervisor atau BM.');
     }
     return p;
   }
@@ -104,7 +104,7 @@ class SupabaseRepository implements Repository {
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
     if (oleh.cabangId == null) {
       throw Exception(
-        'Owner/manajemen belum punya cabang aktif untuk menambah customer.',
+        'Owner belum punya cabang aktif untuk menambah customer.',
       );
     }
     await _db.from('customers').insert({
@@ -181,13 +181,26 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<Produk>> produk() async {
-    final rows = await _db
-        .from('produk')
-        .select()
-        .eq('aktif', true)
-        .order('nama');
+  Future<List<Produk>> produk({bool semua = false}) async {
+    final q = _db.from('produk').select();
+    final rows = await (semua ? q : q.eq('aktif', true)).order('nama');
     return rows.map<Produk>(Produk.fromJson).toList();
+  }
+
+  @override
+  Future<void> simpanProduk(Produk p) async {
+    final data = {
+      'kode': p.kode,
+      'nama': p.nama,
+      'satuan': p.satuan,
+      'harga_default': p.hargaDefault,
+      'aktif': p.aktif,
+    };
+    if (p.id.isEmpty) {
+      await _db.from('produk').insert(data);
+    } else {
+      await _db.from('produk').update(data).eq('id', p.id);
+    }
   }
 
   static const _kolomPesanan =

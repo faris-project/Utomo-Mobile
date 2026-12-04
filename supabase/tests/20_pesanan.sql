@@ -11,9 +11,9 @@ insert into auth.users (id) values
 insert into profiles (id, nama, role, cabang_id) values
   ('00000000-0000-0000-0000-000000000011', 'Sales A',  'sales', (select id from cabang where kode = 'TS1')),
   ('00000000-0000-0000-0000-000000000012', 'Sales B',  'sales', (select id from cabang where kode = 'TS1')),
-  ('00000000-0000-0000-0000-000000000013', 'Admin 1',  'admin', (select id from cabang where kode = 'TS1')),
-  ('00000000-0000-0000-0000-000000000014', 'Admin 2',  'admin', (select id from cabang where kode = 'TS2')),
-  ('00000000-0000-0000-0000-000000000015', 'Manajer',  'manajemen', null);
+  ('00000000-0000-0000-0000-000000000013', 'Supervisor 1', 'supervisor', (select id from cabang where kode = 'TS1')),
+  ('00000000-0000-0000-0000-000000000014', 'Supervisor 2', 'supervisor', (select id from cabang where kode = 'TS2')),
+  ('00000000-0000-0000-0000-000000000015', 'BM TS2', 'branch_manager', (select id from cabang where kode = 'TS2'));
 insert into customers (id, cabang_id, nama, kategori, sales_id)
   select '00000000-0000-0000-0000-0000000000c1', id, 'Toko Uji', 'toko_bangunan',
          '00000000-0000-0000-0000-000000000011'
@@ -58,15 +58,15 @@ do $$ declare n int; begin
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000012');   -- sales B
   select count(*) into n from pesanan; assert n = 0, 'sales B tidak lihat pesanan sales A: ' || n;
   reset role;
-  perform pg_temp.as_user('00000000-0000-0000-0000-000000000013');   -- admin cabang sama
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000013');   -- supervisor cabang sama
   select count(*) into n from pesanan; assert n = 1, 'admin cabang lihat pesanan cabangnya: ' || n;
   select count(*) into n from pesanan_item; assert n = 1, 'admin lihat item: ' || n;
   reset role;
-  perform pg_temp.as_user('00000000-0000-0000-0000-000000000014');   -- admin cabang lain
-  select count(*) into n from pesanan; assert n = 0, 'admin cabang lain tidak lihat: ' || n;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000014');   -- supervisor cabang lain
+  select count(*) into n from pesanan; assert n = 0, 'supervisor cabang lain tidak lihat: ' || n;
   reset role;
-  perform pg_temp.as_user('00000000-0000-0000-0000-000000000015');   -- manajemen
-  select count(*) into n from pesanan; assert n = 1, 'manajemen lihat semua: ' || n;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000015');   -- BM cabang lain
+  select count(*) into n from pesanan; assert n = 0, 'BM cabang lain tidak lihat: ' || n;
   reset role;
 end $$;
 
@@ -85,12 +85,12 @@ do $$ declare ok boolean; pid uuid := current_setting('uji.pid')::uuid; begin
   begin update pesanan set status = 'disetujui' where id = pid;
   exception when others then ok := true; end;
   reset role;
-  assert (select status from pesanan where id = pid) = 'diajukan', 'manajemen tidak boleh menyetujui';
+  assert (select status from pesanan where id = pid) = 'diajukan', 'BM cabang lain tidak boleh menyetujui';
 
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000014');
   update pesanan set status = 'disetujui' where id = pid;
   reset role;
-  assert (select status from pesanan where id = pid) = 'diajukan', 'admin cabang lain tidak boleh menyetujui';
+  assert (select status from pesanan where id = pid) = 'diajukan', 'supervisor cabang lain tidak boleh menyetujui';
 end $$;
 
 -- ---------- persetujuan admin cabang, lalu terkunci
@@ -98,7 +98,7 @@ do $$ declare ok boolean; pid uuid := current_setting('uji.pid')::uuid; om numer
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000013');
   update pesanan set status = 'disetujui' where id = pid;
   reset role;
-  assert (select status from pesanan where id = pid) = 'disetujui', 'admin cabang boleh menyetujui';
+  assert (select status from pesanan where id = pid) = 'disetujui', 'supervisor cabang boleh menyetujui';
 
   select omzet into om from penjualan
     where customer_id = '00000000-0000-0000-0000-0000000000c1'

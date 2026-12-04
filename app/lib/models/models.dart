@@ -1,22 +1,28 @@
 import 'package:latlong2/latlong.dart';
 
 enum UserRole {
-  owner('Owner'),
-  manajemen('Manajemen'),
-  admin('Admin'),
-  sales('Sales');
+  owner('owner', 'Owner'),
+  branchManager('branch_manager', 'Branch Manager (BM)'),
+  supervisor('supervisor', 'Supervisor'),
+  sales('sales', 'Sales');
 
-  const UserRole(this.label);
+  const UserRole(this.kode, this.label);
+
+  /// Nilai enum `user_role` di database.
+  final String kode;
   final String label;
 
   /// Boleh melihat dashboard analisa dan monitoring sales.
   bool get bisaAnalisa => this != sales;
 
   /// Boleh menyetujui atau menolak pesanan yang diajukan sales.
-  bool get bisaMenyetujui => this == owner || this == admin;
+  bool get bisaMenyetujui => this != sales;
+
+  /// Boleh mengatur katalog produk (SKU, harga, status aktif).
+  bool get bisaAtur => this == owner || this == branchManager;
 
   static UserRole parse(String v) =>
-      UserRole.values.firstWhere((e) => e.name == v, orElse: () => sales);
+      UserRole.values.firstWhere((e) => e.kode == v, orElse: () => sales);
 }
 
 enum Kategori {
@@ -64,7 +70,7 @@ class Profile {
   final String nama;
   final UserRole role;
 
-  /// Kosong = akses semua cabang (owner/manajemen).
+  /// Kosong = akses semua cabang (owner).
   final String? cabangId;
 }
 
@@ -258,12 +264,14 @@ class Produk {
     required this.nama,
     required this.satuan,
     required this.hargaDefault,
+    this.aktif = true,
   });
   final String id;
   final String kode;
   final String nama;
   final String satuan;
   final double hargaDefault;
+  final bool aktif;
 
   factory Produk.fromJson(Map<String, dynamic> j) => Produk(
     id: j['id'] as String,
@@ -271,6 +279,7 @@ class Produk {
     nama: j['nama'] as String,
     satuan: j['satuan'] as String,
     hargaDefault: (j['harga_default'] as num).toDouble(),
+    aktif: j['aktif'] as bool? ?? true,
   );
 }
 
