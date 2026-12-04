@@ -848,10 +848,12 @@ class Pengiriman {
   Pengiriman copyWith({
     PengirimanStatus? status,
     List<PengirimanStop>? stops,
+    String? kurirId,
+    String? kurirNama,
   }) => Pengiriman(
     id: id,
-    kurirId: kurirId,
-    kurirNama: kurirNama,
+    kurirId: kurirId ?? this.kurirId,
+    kurirNama: kurirNama ?? this.kurirNama,
     status: status ?? this.status,
     dibuat: dibuat,
     catatan: catatan,

@@ -101,6 +101,13 @@ abstract class Repository {
 
   Future<void> berangkatPengiriman(String id);
 
+  /// Gudang: ganti kurir sebelum berangkat (tanda "diambil" direset).
+  Future<void> gantiKurir(String pengirimanId, String kurirId);
+
+  /// Gudang: batalkan pengiriman; tujuan yang belum selesai menjadi gagal
+  /// sehingga pesanannya bisa dijadwalkan ulang.
+  Future<void> batalkanPengiriman(String pengirimanId, String alasan);
+
   /// Kurir menutup satu tujuan. Terkirim mengeluarkan stok; gagal wajib beralasan.
   Future<void> selesaikanStop(
     String stopId, {

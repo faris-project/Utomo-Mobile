@@ -351,6 +351,54 @@ class PengirimanDetail extends ConsumerWidget {
     );
   }
 
+  Future<void> _ganti(BuildContext context, WidgetRef ref, Pengiriman g) async {
+    final kurir = [
+      for (final u in ref.read(penggunaProvider).value ?? const <Pengguna>[])
+        if (u.role == UserRole.miles && u.aktif && u.id != g.kurirId) u,
+    ];
+    final pilih = await showDialog<String>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: const Text('Ganti kurir'),
+        children: [
+          if (kurir.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              child: Text('Tidak ada kurir lain yang aktif.'),
+            ),
+          for (final u in kurir)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, u.id),
+              child: Text(u.nama),
+            ),
+        ],
+      ),
+    );
+    if (pilih == null || !context.mounted) return;
+    await _aksi(
+      context,
+      ref,
+      () => ref.read(repositoryProvider).gantiKurir(g.id, pilih),
+    );
+  }
+
+  Future<void> _batal(BuildContext context, WidgetRef ref, Pengiriman g) async {
+    final alasan = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DialogTeks(
+        judul: 'Batalkan pengiriman',
+        label: 'Alasan',
+        aksi: 'Batalkan',
+      ),
+    );
+    if (alasan == null || !context.mounted) return;
+    await _aksi(
+      context,
+      ref,
+      () => ref.read(repositoryProvider).batalkanPengiriman(g.id, alasan),
+    );
+  }
+
   Future<void> _navigasi(BuildContext context, PengirimanStop s) async {
     final url = Uri.https('www.google.com', '/maps/search/', {
       'api': '1',
@@ -425,6 +473,28 @@ class PengirimanDetail extends ConsumerWidget {
                 ],
               ),
             ),
+            if (g.status != PengirimanStatus.selesai &&
+                (saya?.role.bisaAturPengiriman ?? false))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (g.status == PengirimanStatus.disiapkan)
+                      OutlinedButton.icon(
+                        onPressed: () => _ganti(context, ref, g),
+                        icon: const Icon(Icons.swap_horiz),
+                        label: const Text('Ganti kurir'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: () => _batal(context, ref, g),
+                      icon: const Icon(Icons.cancel_outlined),
+                      label: const Text('Batalkan pengiriman'),
+                    ),
+                  ],
+                ),
+              ),
             if (g.status == PengirimanStatus.disiapkan)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),

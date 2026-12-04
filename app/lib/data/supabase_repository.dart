@@ -496,6 +496,19 @@ class SupabaseRepository implements Repository {
       _db.rpc('berangkat_pengiriman', params: {'p_id': id});
 
   @override
+  Future<void> gantiKurir(String pengirimanId, String kurirId) => _db.rpc(
+    'ganti_kurir',
+    params: {'p_pengiriman': pengirimanId, 'p_kurir': kurirId},
+  );
+
+  @override
+  Future<void> batalkanPengiriman(String pengirimanId, String alasan) =>
+      _db.rpc(
+        'batalkan_pengiriman',
+        params: {'p_pengiriman': pengirimanId, 'p_alasan': alasan},
+      );
+
+  @override
   Future<void> selesaikanStop(
     String stopId, {
     required bool terkirim,

@@ -764,6 +764,14 @@ class DemoRepository implements Repository {
       cabangNama: 'Purbalingga',
       aktif: true,
     ),
+    const Pengguna(
+      id: 'u-miles2',
+      nama: 'Kurir 2',
+      role: UserRole.miles,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      aktif: true,
+    ),
     for (final s in _sales)
       Pengguna(
         id: s.$1,
@@ -938,8 +946,79 @@ class DemoRepository implements Repository {
     if (_pengiriman[i].stops.any((s) => !s.diambil)) {
       throw Exception('Masih ada pesanan yang belum diambil');
     }
+    // Stok tersedia = saldo dikurangi muatan pengiriman lain yang masih di jalan.
+    final butuh = <String, double>{};
+    for (final s in _pengiriman[i].stops) {
+      for (final it in s.items) {
+        butuh[it.produkId] = (butuh[it.produkId] ?? 0) + it.qty;
+      }
+    }
+    final dijalan = <String, double>{};
+    for (final g in _pengiriman) {
+      if (g.id == id || g.status != PengirimanStatus.berangkat) continue;
+      for (final s in g.stops.where((s) => s.status == StopStatus.menunggu)) {
+        for (final it in s.items) {
+          dijalan[it.produkId] = (dijalan[it.produkId] ?? 0) + it.qty;
+        }
+      }
+    }
+    for (final e in butuh.entries) {
+      final ada = (_saldo[e.key] ?? 0) - (dijalan[e.key] ?? 0);
+      if (e.value > ada) {
+        final nama = _katalog.firstWhere((p) => p.id == e.key).nama;
+        throw Exception(
+          'Stok $nama kurang: butuh ${e.value}, tersedia ${ada < 0 ? 0 : ada}',
+        );
+      }
+    }
     _pengiriman[i] = _pengiriman[i].copyWith(
       status: PengirimanStatus.berangkat,
+    );
+  }
+
+  @override
+  Future<void> gantiKurir(String pengirimanId, String kurirId) async {
+    final i = _cariPengiriman(pengirimanId);
+    if (i < 0) throw Exception('Pengiriman tidak ditemukan');
+    final g = _pengiriman[i];
+    if (g.status != PengirimanStatus.disiapkan) {
+      throw Exception(
+        'Kurir hanya bisa diganti sebelum berangkat; bila sudah jalan, batalkan pengiriman',
+      );
+    }
+    final k = _pengguna
+        .where((u) => u.id == kurirId && u.role == UserRole.miles && u.aktif)
+        .firstOrNull;
+    if (k == null) {
+      throw Exception('Kurir tidak ditemukan atau tidak aktif di cabang ini');
+    }
+    _pengiriman[i] = g.copyWith(
+      kurirId: k.id,
+      kurirNama: k.nama,
+      stops: [for (final s in g.stops) s.copyWith(diambil: false)],
+    );
+  }
+
+  @override
+  Future<void> batalkanPengiriman(String pengirimanId, String alasan) async {
+    final i = _cariPengiriman(pengirimanId);
+    if (i < 0) throw Exception('Pengiriman tidak ditemukan');
+    final g = _pengiriman[i];
+    if (g.status == PengirimanStatus.selesai) {
+      throw Exception('Pengiriman sudah selesai');
+    }
+    if (alasan.trim().isEmpty) throw Exception('Isi alasan pembatalan');
+    _pengiriman[i] = g.copyWith(
+      status: PengirimanStatus.selesai,
+      stops: [
+        for (final s in g.stops)
+          s.status == StopStatus.menunggu
+              ? s.copyWith(
+                  status: StopStatus.gagal,
+                  catatan: 'Dibatalkan: ${alasan.trim()}',
+                )
+              : s,
+      ],
     );
   }
 
