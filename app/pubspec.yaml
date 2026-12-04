@@ -37,11 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   supabase_flutter: ^2.18.3
   flutter_riverpod: ^3.5.0
-  # Dipin <8.3: flutter_map_marker_cluster 8.2.2 belum kompatibel dengan
-  # flutter_map >= 8.3 (Marker.useDimensionsInMeters). Naikkan bila plugin diperbarui.
-  flutter_map: '>=8.2.2 <8.3.0'
   latlong2: ^0.9.1
-  flutter_map_marker_cluster: ^8.2.2
   geolocator: ^14.1.2
   intl: ^0.20.3
   url_launcher: ^6.3.3

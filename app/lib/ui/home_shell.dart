@@ -7,7 +7,6 @@ import '../providers.dart';
 import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
-import 'peta_page.dart';
 import 'pengaturan_produk.dart';
 import 'pesanan_list.dart';
 
@@ -39,7 +38,6 @@ class HomeShell extends ConsumerWidget {
       Icons.home_outlined,
       () => BerandaPage(profile: profile),
     );
-    final petaMenu = _Menu('Peta', Icons.map_outlined, () => const PetaPage());
     final menus = profile.role == UserRole.sales
         ? <_Menu>[
             berandaMenu,
@@ -53,11 +51,9 @@ class HomeShell extends ConsumerWidget {
               Icons.receipt_long_outlined,
               () => const PesananList(),
             ),
-            petaMenu,
           ]
         : <_Menu>[
             berandaMenu,
-            petaMenu,
             _Menu(
               'Customer',
               Icons.storefront_outlined,
@@ -179,48 +175,6 @@ class HomeShell extends ConsumerWidget {
             NavigationDestination(icon: Icon(m.icon), label: m.label),
         ],
       ),
-    );
-  }
-}
-
-/// Peta dibuat saat pertama dibuka lalu dipertahankan (disembunyikan, bukan
-/// dibuang) supaya pindah tab tidak membangun ulang peta dan kameranya.
-class _KontenMenu extends StatefulWidget {
-  const _KontenMenu({
-    required this.petaAktif,
-    required this.peta,
-    required this.lain,
-  });
-  final bool petaAktif;
-  final Widget Function() peta;
-  final Widget Function() lain;
-
-  @override
-  State<_KontenMenu> createState() => _KontenMenuState();
-}
-
-class _KontenMenuState extends State<_KontenMenu> {
-  bool _petaPernahDibuka = false;
-  Widget? _peta;
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.petaAktif) _petaPernahDibuka = true;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (_petaPernahDibuka)
-          Offstage(
-            key: const ValueKey('peta'),
-            offstage: !widget.petaAktif,
-            child: TickerMode(
-              enabled: widget.petaAktif,
-              child: _peta ??= widget.peta(),
-            ),
-          ),
-        if (!widget.petaAktif)
-          KeyedSubtree(key: const ValueKey('lain'), child: widget.lain()),
-      ],
     );
   }
 }

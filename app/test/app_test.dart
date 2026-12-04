@@ -39,7 +39,7 @@ void main() {
   });
 
   testWidgets(
-    'BM melihat menu analisa; sales hanya Customer, Pesanan, dan Peta',
+    'BM melihat menu analisa; sales hanya Beranda, Customer, dan Pesanan',
     (t) async {
       await _app(t);
       await t.tap(find.text('Masuk sebagai Owner'));
@@ -77,7 +77,7 @@ void main() {
       );
       expect(
         find.descendant(of: rail, matching: find.text('Peta')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(
         find.descendant(of: rail, matching: find.text('Analisa')),
@@ -250,7 +250,7 @@ void main() {
     await _app(t, size: const Size(360, 740));
     await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
-    for (final menu in ['Beranda', 'Peta', 'Customer', 'Pesanan', 'Analisa']) {
+    for (final menu in ['Beranda', 'Customer', 'Pesanan', 'Analisa']) {
       await t.tap(
         find.descendant(
           of: find.byType(NavigationBar),

@@ -61,7 +61,7 @@ class _Isi extends ConsumerWidget {
 
   void _keKecamatan(WidgetRef ref, String kecamatan) {
     ref.read(filterProvider.notifier).set(CustomerFilter(kecamatan: kecamatan));
-    ref.read(navMenuProvider.notifier).go('Peta');
+    ref.read(navMenuProvider.notifier).go('Customer');
   }
 
   @override

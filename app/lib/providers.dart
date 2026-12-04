@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config.dart';
@@ -79,7 +78,7 @@ final salesStatProvider = FutureProvider<List<SalesStat>>((ref) async {
   return ref.read(repositoryProvider).monitoringSales();
 });
 
-/// Filter bersama untuk peta dan daftar customer.
+/// Filter daftar customer.
 class CustomerFilter {
   const CustomerFilter({
     this.kategori = const {},
@@ -140,50 +139,4 @@ final customersTerfilterProvider = Provider<AsyncValue<List<Customer>>>((ref) {
   return ref
       .watch(customersProvider)
       .whenData((l) => l.where(f.cocok).toList());
-});
-
-/// Area peta yang sudah dimuat (kotak barat daya - timur laut), sedikit lebih
-/// luas dari layar supaya geser kecil tidak memicu query baru.
-typedef AreaPeta = ({LatLng barat, LatLng timur});
-
-class AreaPetaNotifier extends Notifier<AreaPeta?> {
-  @override
-  AreaPeta? build() => null;
-
-  /// Dipanggil saat kamera berhenti. Query baru hanya bila layar keluar dari
-  /// area yang sudah dimuat (geser jauh atau zoom out).
-  void lihat(LatLng barat, LatLng timur) {
-    final a = state;
-    if (a != null &&
-        barat.latitude >= a.barat.latitude &&
-        barat.longitude >= a.barat.longitude &&
-        timur.latitude <= a.timur.latitude &&
-        timur.longitude <= a.timur.longitude) {
-      return;
-    }
-    final dLat = (timur.latitude - barat.latitude) * 0.5;
-    final dLng = (timur.longitude - barat.longitude) * 0.5;
-    state = (
-      barat: LatLng(barat.latitude - dLat, barat.longitude - dLng),
-      timur: LatLng(timur.latitude + dLat, timur.longitude + dLng),
-    );
-  }
-}
-
-final areaPetaProvider = NotifierProvider<AreaPetaNotifier, AreaPeta?>(
-  AreaPetaNotifier.new,
-);
-
-/// Customer ber-lokasi di area peta saat ini (tanpa filter).
-final customersPetaProvider = FutureProvider<List<Customer>>((ref) async {
-  final profile = ref.watch(sessionProvider).value;
-  final area = ref.watch(areaPetaProvider);
-  if (area == null) return const [];
-  return ref
-      .read(repositoryProvider)
-      .customersDiArea(
-        area.barat,
-        area.timur,
-        milikSaya: profile?.role == UserRole.sales,
-      );
 });

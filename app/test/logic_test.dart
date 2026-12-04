@@ -30,26 +30,6 @@ void main() {
       expect(l.every((c) => c.lokasi != null && c.kecamatan != null), isTrue);
     });
 
-    test('customersDiArea hanya mengembalikan titik di dalam kotak', () async {
-      final semua = await repo.customers();
-      final ref = semua.first.lokasi!;
-      final barat = LatLng(ref.latitude - 0.02, ref.longitude - 0.02);
-      final timur = LatLng(ref.latitude + 0.02, ref.longitude + 0.02);
-      final area = await repo.customersDiArea(barat, timur);
-      expect(area, isNotEmpty);
-      expect(area.length, lessThan(semua.length));
-      expect(
-        area.every(
-          (c) =>
-              c.lokasi!.latitude >= barat.latitude &&
-              c.lokasi!.latitude <= timur.latitude &&
-              c.lokasi!.longitude >= barat.longitude &&
-              c.lokasi!.longitude <= timur.longitude,
-        ),
-        isTrue,
-      );
-    });
-
     test('analisa: 18 kecamatan, konsisten dengan data customer', () async {
       final rows = await repo.analisaWilayah();
       final cust = await repo.customers();

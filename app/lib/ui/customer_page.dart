@@ -22,7 +22,6 @@ class CustomerPage extends ConsumerWidget {
         .push<bool>(MaterialPageRoute(builder: (_) => const CustomerForm()));
     if (tersimpan == true) {
       ref.invalidate(customersProvider);
-      ref.invalidate(customersPetaProvider);
     }
   }
 

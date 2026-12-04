@@ -177,3 +177,7 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Peran Miles (tim pengiriman): satu driver memuat beberapa pesanan dan tujuan sekaligus (rute multi-tujuan). HP Android.
 
 - Migrasi 011 diterapkan ke Supabase (2026-12-04). Uji di database (transaksi dibatalkan): harga dasar 85000, harga cabang 90000, kampanye 70000, batas 70000, dan harga di bawah batas bawah ditolak. Tabel `harga_cabang` dan `kampanye` tetap kosong. RLS per peran belum diuji dengan login sungguhan.
+
+## 2026-12-04 — Peta dihapus, deploy ke Cloudflare
+- Halaman Peta, provider area, `customersDiArea`, dan paket `flutter_map`/`flutter_map_marker_cluster` dihapus. Analisa → ketuk kecamatan kini membuka Customer tersaring. Bundel JS 3,58 → 3,36 MB.
+- Deploy ke https://utomo-mobile.farisofficial22.workers.dev (mode demo, tombol peran). Versi: 9b77645a-076d-4dd3-9940-9cd91e6b4720.

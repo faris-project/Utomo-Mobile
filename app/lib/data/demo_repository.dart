@@ -170,23 +170,6 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<Customer>> customersDiArea(
-    LatLng baratDaya,
-    LatLng timurLaut, {
-    bool milikSaya = false,
-  }) async {
-    final semua = await customers(milikSaya: milikSaya);
-    return semua.where((c) {
-      final l = c.lokasi;
-      return l != null &&
-          l.latitude >= baratDaya.latitude &&
-          l.latitude <= timurLaut.latitude &&
-          l.longitude >= baratDaya.longitude &&
-          l.longitude <= timurLaut.longitude;
-    }).toList();
-  }
-
-  @override
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
     _customers.add(
       Customer(
