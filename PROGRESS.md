@@ -164,3 +164,14 @@ Build web memakan 4 sampai 12 menit di mesin pengembangan ini. Folder `build/web
 - Mode demo (tanpa `SUPABASE_URL`/`SUPABASE_ANON_KEY`): form username/password disembunyikan; layar login hanya menampilkan empat tombol "Masuk sebagai Owner / Branch Manager (BM) / Supervisor / Sales". Form password tetap muncul bila build memakai Supabase.
 - Tes "validasi form login" dihapus (form tidak ada di mode demo, dan `AppConfig` konstanta saat kompilasi). 33 tes lulus.
 - Akun trial Supabase (`akun-trial.txt`, tidak di git) tetap ada untuk menguji RLS sungguhan.
+
+## 2026-12-04 — Harga per cabang, batas bawah, kampanye (migrasi 011)
+- Aturan: batas bawah satu angka per produk untuk semua cabang (hanya Owner); BM mengatur harga cabangnya (>= batas bawah); harga pesanan mengikuti harga cabang dan tidak bisa diubah sales; di bawah batas bawah ditolak kecuali ada kampanye aktif buatan BM (harga kampanye boleh di bawah batas).
+- DB (011): `produk.harga_minimum`, tabel `harga_cabang` dan `kampanye`, fungsi `harga_berlaku`/`harga_batas`/`katalog_cabang`, trigger cek harga pada `harga_cabang` dan `pesanan_item`. Tulis katalog global kini hanya Owner (BM tidak lagi menulis `produk`).
+- App: Owner mengatur SKU, harga dasar, batas bawah; BM mengatur harga cabang dan kampanye; form pesanan menampilkan harga cabang (baca-saja).
+- Nilai awal batas bawah produk yang ada = 90% harga dasar (tiruan), Owner perlu menggantinya.
+- **Migrasi 011 belum diterapkan ke Supabase dan SQL belum dijalankan.** 35 tes Flutter lulus.
+
+## Keputusan gudang dan pengiriman (belum dikerjakan)
+- Barcode: belum ada di barang; dibuat dan dicetak sendiri.
+- Peran Miles (tim pengiriman): satu driver memuat beberapa pesanan dan tujuan sekaligus (rute multi-tujuan). HP Android.

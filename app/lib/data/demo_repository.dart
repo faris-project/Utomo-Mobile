@@ -356,6 +356,7 @@ class DemoRepository implements Repository {
       nama: 'C-Truss',
       satuan: 'batang',
       hargaDefault: 85000,
+      hargaMinimum: 77000,
     ),
     Produk(
       id: 'p2',
@@ -363,6 +364,7 @@ class DemoRepository implements Repository {
       nama: 'Spandex',
       satuan: 'lembar',
       hargaDefault: 120000,
+      hargaMinimum: 108000,
     ),
     Produk(
       id: 'p3',
@@ -370,6 +372,7 @@ class DemoRepository implements Repository {
       nama: 'Bondex',
       satuan: 'lembar',
       hargaDefault: 150000,
+      hargaMinimum: 135000,
     ),
     Produk(
       id: 'p4',
@@ -377,6 +380,7 @@ class DemoRepository implements Repository {
       nama: 'Reng',
       satuan: 'batang',
       hargaDefault: 22000,
+      hargaMinimum: 20000,
     ),
     Produk(
       id: 'p5',
@@ -384,19 +388,71 @@ class DemoRepository implements Repository {
       nama: 'Screw',
       satuan: 'dus',
       hargaDefault: 65000,
+      hargaMinimum: 59000,
     ),
   ];
   final _pesanan = <Pesanan>[];
 
+  // Satu cabang demo: harga cabang dan kampanye disimpan langsung per produk.
+  final _hargaCabang = <String, double>{};
+  final _kampanye = <Kampanye>[];
+
+  Produk _asli(String id) => _katalog.firstWhere((p) => p.id == id);
+
+  double? _hargaKampanye(String produkId, DateTime t) {
+    final h = _kampanye
+        .where((k) => k.produkId == produkId && k.berjalanPada(t))
+        .map((k) => k.harga);
+    return h.isEmpty ? null : h.reduce(min);
+  }
+
+  double _berlaku(Produk p, DateTime t) {
+    final dasar = max(_hargaCabang[p.id] ?? p.hargaDefault, p.hargaMinimum);
+    final k = _hargaKampanye(p.id, t);
+    return k == null ? dasar : min(k, dasar);
+  }
+
+  /// Terendah yang diizinkan: batas bawah, atau harga kampanye bila lebih rendah.
+  double _batas(Produk p, DateTime t) =>
+      min(p.hargaMinimum, _hargaKampanye(p.id, t) ?? p.hargaMinimum);
+
   @override
-  Future<List<Produk>> produk({bool semua = false}) async =>
-      semua ? List.of(_katalog) : _katalog.where((p) => p.aktif).toList();
+  Future<List<Produk>> produk({bool semua = false, String? cabangId}) async {
+    final hariIni = DateTime.now();
+    return [
+      for (final p in _katalog)
+        if (semua || p.aktif)
+          Produk(
+            id: p.id,
+            kode: p.kode,
+            nama: p.nama,
+            satuan: p.satuan,
+            hargaDefault: p.hargaDefault,
+            aktif: p.aktif,
+            hargaMinimum: p.hargaMinimum,
+            hargaCabang: cabangId == null ? null : _hargaCabang[p.id],
+            hargaBerlaku: cabangId == null
+                ? max(p.hargaDefault, p.hargaMinimum)
+                : _berlaku(p, hariIni),
+            kampanye: cabangId != null && _hargaKampanye(p.id, hariIni) != null,
+          ),
+    ];
+  }
 
   @override
   Future<void> simpanProduk(Produk p) async {
+    final bersih = Produk(
+      id: p.id,
+      kode: p.kode,
+      nama: p.nama,
+      satuan: p.satuan,
+      hargaDefault: p.hargaDefault,
+      aktif: p.aktif,
+      hargaMinimum: p.hargaMinimum,
+    );
     final i = _katalog.indexWhere((e) => e.id == p.id);
     if (i >= 0) {
-      _katalog[i] = p;
+      _katalog[i] = bersih;
     } else {
       if (_katalog.any((e) => e.kode == p.kode)) {
         throw Exception('Kode ${p.kode} sudah dipakai.');
@@ -409,8 +465,48 @@ class DemoRepository implements Repository {
           satuan: p.satuan,
           hargaDefault: p.hargaDefault,
           aktif: p.aktif,
+          hargaMinimum: p.hargaMinimum,
         ),
       );
+    }
+  }
+
+  @override
+  Future<void> simpanHargaCabang(
+    String produkId,
+    String cabangId,
+    double harga,
+  ) async {
+    final p = _asli(produkId);
+    if (harga < p.hargaMinimum) {
+      throw Exception(
+        'Harga di bawah batas bawah (${p.hargaMinimum.round()}).',
+      );
+    }
+    _hargaCabang[produkId] = harga;
+  }
+
+  @override
+  Future<List<Kampanye>> kampanye(String cabangId) async =>
+      List.of(_kampanye.reversed);
+
+  @override
+  Future<void> simpanKampanye(Kampanye k, String cabangId) async {
+    final baru = Kampanye(
+      id: k.id.isEmpty ? 'k${_kampanye.length + 1}' : k.id,
+      produkId: k.produkId,
+      produkNama: _asli(k.produkId).nama,
+      nama: k.nama,
+      harga: k.harga,
+      mulai: k.mulai,
+      selesai: k.selesai,
+      aktif: k.aktif,
+    );
+    final i = _kampanye.indexWhere((e) => e.id == baru.id);
+    if (i >= 0) {
+      _kampanye[i] = baru;
+    } else {
+      _kampanye.add(baru);
     }
   }
 
@@ -436,6 +532,15 @@ class DemoRepository implements Repository {
       throw Exception('Pesanan harus punya minimal satu produk');
     }
     final customer = _customers.firstWhere((c) => c.id == p.customerId);
+    for (final i in p.items) {
+      final asli = _asli(i.produk.id);
+      if (i.harga < _batas(asli, p.tanggal)) {
+        throw Exception('Harga ${asli.nama} di bawah batas bawah.');
+      }
+      if (oleh.role == UserRole.sales && i.harga != _berlaku(asli, p.tanggal)) {
+        throw Exception('Harga ${asli.nama} mengikuti harga cabang.');
+      }
+    }
     final items = [
       for (final i in p.items)
         PesananItem(

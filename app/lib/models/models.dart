@@ -18,8 +18,11 @@ enum UserRole {
   /// Boleh menyetujui atau menolak pesanan yang diajukan sales.
   bool get bisaMenyetujui => this != sales;
 
-  /// Boleh mengatur katalog produk (SKU, harga, status aktif).
+  /// Boleh membuka pengaturan produk: BM mengatur harga cabang dan kampanye.
   bool get bisaAtur => this == owner || this == branchManager;
+
+  /// Katalog global (SKU, harga dasar, batas bawah): hanya owner.
+  bool get bisaAturSku => this == owner;
 
   static UserRole parse(String v) =>
       UserRole.values.firstWhere((e) => e.kode == v, orElse: () => sales);
@@ -265,13 +268,33 @@ class Produk {
     required this.satuan,
     required this.hargaDefault,
     this.aktif = true,
+    this.hargaMinimum = 0,
+    this.hargaCabang,
+    this.hargaBerlaku,
+    this.kampanye = false,
   });
   final String id;
   final String kode;
   final String nama;
   final String satuan;
+
+  /// Harga dasar, dipakai bila cabang belum punya harga sendiri.
   final double hargaDefault;
   final bool aktif;
+
+  /// Batas bawah: satu angka untuk semua cabang, diatur owner.
+  final double hargaMinimum;
+
+  /// Harga yang diatur BM untuk cabang ini (kosong = ikut harga dasar).
+  final double? hargaCabang;
+
+  /// Harga yang dipakai di pesanan cabang ini (sudah memperhitungkan kampanye).
+  final double? hargaBerlaku;
+
+  /// Ada kampanye aktif hari ini untuk cabang ini.
+  final bool kampanye;
+
+  double get harga => hargaBerlaku ?? hargaDefault;
 
   factory Produk.fromJson(Map<String, dynamic> j) => Produk(
     id: j['id'] as String,
@@ -280,6 +303,49 @@ class Produk {
     satuan: j['satuan'] as String,
     hargaDefault: (j['harga_default'] as num).toDouble(),
     aktif: j['aktif'] as bool? ?? true,
+    hargaMinimum: (j['harga_minimum'] as num?)?.toDouble() ?? 0,
+    hargaCabang: (j['harga_cabang'] as num?)?.toDouble(),
+    hargaBerlaku: (j['harga_berlaku'] as num?)?.toDouble(),
+    kampanye: j['kampanye'] as bool? ?? false,
+  );
+}
+
+/// Kampanye harga cabang: selama aktif, harganya boleh di bawah batas bawah.
+class Kampanye {
+  const Kampanye({
+    required this.id,
+    required this.produkId,
+    required this.produkNama,
+    required this.nama,
+    required this.harga,
+    required this.mulai,
+    required this.selesai,
+    required this.aktif,
+  });
+  final String id;
+  final String produkId;
+  final String produkNama;
+  final String nama;
+  final double harga;
+  final DateTime mulai;
+  final DateTime selesai;
+  final bool aktif;
+
+  bool berjalanPada(DateTime t) {
+    final d = DateTime(t.year, t.month, t.day);
+    DateTime hari(DateTime x) => DateTime(x.year, x.month, x.day);
+    return aktif && !d.isBefore(hari(mulai)) && !d.isAfter(hari(selesai));
+  }
+
+  factory Kampanye.fromJson(Map<String, dynamic> j) => Kampanye(
+    id: j['id'] as String,
+    produkId: j['produk_id'] as String,
+    produkNama: (j['produk'] as Map?)?['nama'] as String? ?? '',
+    nama: j['nama'] as String,
+    harga: (j['harga'] as num).toDouble(),
+    mulai: DateTime.parse(j['mulai'] as String),
+    selesai: DateTime.parse(j['selesai'] as String),
+    aktif: j['aktif'] as bool,
   );
 }
 

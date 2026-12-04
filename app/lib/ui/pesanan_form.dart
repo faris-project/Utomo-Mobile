@@ -83,6 +83,14 @@ class _PesananFormState extends ConsumerState<PesananForm> {
     super.dispose();
   }
 
+  /// Harga mengikuti katalog cabang (termasuk kampanye); draft lama ikut harga terkini.
+  void _samakanHarga(List<Produk> katalog) {
+    for (final b in _baris) {
+      final p = katalog.where((p) => p.id == b.produkId).firstOrNull;
+      if (p != null && b.hargaNilai != p.harga) b.harga.text = _angka(p.harga);
+    }
+  }
+
   double get _total =>
       _baris.fold<double>(0, (a, b) => a + b.qtyNilai * b.hargaNilai);
 
@@ -121,7 +129,7 @@ class _PesananFormState extends ConsumerState<PesananForm> {
                   ItemBaru(
                     produk: katalog.firstWhere((p) => p.id == b.produkId),
                     qty: b.qtyNilai,
-                    harga: b.hargaNilai,
+                    harga: katalog.firstWhere((p) => p.id == b.produkId).harga,
                   ),
               ],
             ),
@@ -164,96 +172,103 @@ class _PesananFormState extends ConsumerState<PesananForm> {
           error: e,
           onCoba: () => ref.invalidate(produkProvider),
         ),
-        data: (produk) => Form(
-          key: _form,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 640),
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  if (terkunci)
-                    InputDecorator(
-                      decoration: const InputDecoration(labelText: 'Customer'),
-                      child: Text(_customerNama ?? ''),
-                    )
-                  else
-                    Autocomplete<Customer>(
-                      displayStringForOption: (c) => c.nama,
-                      optionsBuilder: (v) {
-                        final q = v.text.trim().toLowerCase();
-                        if (q.isEmpty) return const Iterable<Customer>.empty();
-                        return customers
-                            .where((c) => c.nama.toLowerCase().contains(q))
-                            .take(20);
-                      },
-                      onSelected: (c) => setState(() {
-                        _customerId = c.id;
-                        _customerNama = c.nama;
-                      }),
-                      fieldViewBuilder: (context, ctrl, focus, onSubmit) =>
-                          TextFormField(
-                            controller: ctrl,
-                            focusNode: focus,
-                            decoration: const InputDecoration(
-                              labelText: 'Customer',
-                              hintText: 'Ketik nama customer',
+        data: (produk) {
+          _samakanHarga(produk);
+          return Form(
+            key: _form,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: [
+                    if (terkunci)
+                      InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Customer',
+                        ),
+                        child: Text(_customerNama ?? ''),
+                      )
+                    else
+                      Autocomplete<Customer>(
+                        displayStringForOption: (c) => c.nama,
+                        optionsBuilder: (v) {
+                          final q = v.text.trim().toLowerCase();
+                          if (q.isEmpty) {
+                            return const Iterable<Customer>.empty();
+                          }
+                          return customers
+                              .where((c) => c.nama.toLowerCase().contains(q))
+                              .take(20);
+                        },
+                        onSelected: (c) => setState(() {
+                          _customerId = c.id;
+                          _customerNama = c.nama;
+                        }),
+                        fieldViewBuilder: (context, ctrl, focus, onSubmit) =>
+                            TextFormField(
+                              controller: ctrl,
+                              focusNode: focus,
+                              decoration: const InputDecoration(
+                                labelText: 'Customer',
+                                hintText: 'Ketik nama customer',
+                              ),
+                              onChanged: (_) => _customerId = null,
+                              validator: (_) => _customerId == null
+                                  ? 'Pilih customer dari daftar'
+                                  : null,
                             ),
-                            onChanged: (_) => _customerId = null,
-                            validator: (_) => _customerId == null
-                                ? 'Pilih customer dari daftar'
-                                : null,
-                          ),
-                    ),
-                  const SizedBox(height: 12),
-                  InkWell(
-                    onTap: _pilihTanggal,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InputDecorator(
-                      decoration: const InputDecoration(
-                        labelText: 'Tanggal pesanan',
-                        suffixIcon: Icon(Icons.event_outlined),
                       ),
-                      child: Text(tanggalPendek(_tanggal)),
+                    const SizedBox(height: 12),
+                    InkWell(
+                      onTap: _pilihTanggal,
+                      borderRadius: BorderRadius.circular(8),
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Tanggal pesanan',
+                          suffixIcon: Icon(Icons.event_outlined),
+                        ),
+                        child: Text(tanggalPendek(_tanggal)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    'Produk',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  for (var i = 0; i < _baris.length; i++)
-                    _BarisProduk(
-                      key: ObjectKey(_baris[i]),
-                      baris: _baris[i],
-                      katalog: produk,
-                      bisaHapus: _baris.length > 1,
-                      onUbah: () => setState(() {}),
-                      onHapus: () =>
-                          setState(() => _baris.removeAt(i).dispose()),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Produk',
+                      style: Theme.of(context).textTheme.titleMedium,
                     ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => setState(() => _baris.add(_Baris())),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Tambah produk'),
+                    const SizedBox(height: 8),
+                    for (var i = 0; i < _baris.length; i++)
+                      _BarisProduk(
+                        key: ObjectKey(_baris[i]),
+                        baris: _baris[i],
+                        katalog: produk,
+                        bisaHapus: _baris.length > 1,
+                        onUbah: () => setState(() {}),
+                        onHapus: () =>
+                            setState(() => _baris.removeAt(i).dispose()),
+                      ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => setState(() => _baris.add(_Baris())),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Tambah produk'),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _catatan,
-                    maxLines: 2,
-                    decoration: const InputDecoration(
-                      labelText: 'Catatan (opsional)',
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: _catatan,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'Catatan (opsional)',
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(
@@ -341,9 +356,7 @@ class _BarisProduk extends StatelessWidget {
                   onChanged: (v) {
                     baris.produkId = v;
                     final p = katalog.firstWhere((p) => p.id == v);
-                    if (baris.harga.text.trim().isEmpty) {
-                      baris.harga.text = _angka(p.hargaDefault);
-                    }
+                    baris.harga.text = _angka(p.harga);
                     onUbah();
                   },
                 ),
@@ -381,11 +394,11 @@ class _BarisProduk extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: baris.harga,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Harga satuan',
+                  readOnly: true,
+                  decoration: InputDecoration(
+                    labelText: (produk?.kampanye ?? false)
+                        ? 'Harga kampanye'
+                        : 'Harga cabang',
                     prefixText: 'Rp ',
                   ),
                   validator: (v) =>

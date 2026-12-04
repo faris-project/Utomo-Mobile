@@ -45,14 +45,23 @@ final customersProvider = FutureProvider<List<Customer>>((ref) async {
 });
 
 final produkProvider = FutureProvider<List<Produk>>((ref) async {
-  ref.watch(sessionProvider);
-  return ref.read(repositoryProvider).produk();
+  final profile = ref.watch(sessionProvider).value;
+  return ref.read(repositoryProvider).produk(cabangId: profile?.cabangId);
 });
 
 /// Semua SKU, termasuk yang nonaktif, untuk layar pengaturan.
 final produkSemuaProvider = FutureProvider<List<Produk>>((ref) async {
-  ref.watch(sessionProvider);
-  return ref.read(repositoryProvider).produk(semua: true);
+  final profile = ref.watch(sessionProvider).value;
+  return ref
+      .read(repositoryProvider)
+      .produk(semua: true, cabangId: profile?.cabangId);
+});
+
+final kampanyeProvider = FutureProvider<List<Kampanye>>((ref) async {
+  final profile = ref.watch(sessionProvider).value;
+  final cabang = profile?.cabangId;
+  if (cabang == null) return const [];
+  return ref.read(repositoryProvider).kampanye(cabang);
 });
 
 final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {

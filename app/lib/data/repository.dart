@@ -32,10 +32,24 @@ abstract class Repository {
   Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai});
 
   /// Katalog untuk pesanan: hanya yang aktif. [semua] untuk layar pengaturan.
-  Future<List<Produk>> produk({bool semua = false});
+  /// Harga di hasil mengikuti [cabangId] (kosong = harga dasar).
+  Future<List<Produk>> produk({bool semua = false, String? cabangId});
 
-  /// Tambah SKU baru (id kosong) atau ubah yang ada. Hanya owner dan BM.
+  /// Tambah SKU baru (id kosong) atau ubah yang ada, termasuk harga dasar dan
+  /// batas bawah. Hanya owner.
   Future<void> simpanProduk(Produk p);
+
+  /// Harga produk di satu cabang. BM cabang itu atau owner; minimal batas bawah.
+  Future<void> simpanHargaCabang(
+    String produkId,
+    String cabangId,
+    double harga,
+  );
+
+  Future<List<Kampanye>> kampanye(String cabangId);
+
+  /// Buat (id kosong) atau ubah kampanye. Hanya BM cabang itu atau owner.
+  Future<void> simpanKampanye(Kampanye k, String cabangId);
 
   /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
   Future<List<Pesanan>> pesanan();

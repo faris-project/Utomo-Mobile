@@ -414,36 +414,52 @@ void main() {
     );
   });
 
-  testWidgets('Pengaturan produk hanya untuk owner dan BM', (t) async {
+  testWidgets(
+    'BM mengatur harga cabang: batas bawah ditolak; supervisor tak punya menu',
+    (t) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Pengaturan produk'));
+      await t.pumpAndSettle();
+      expect(find.text('Harga cabang'), findsOneWidget);
+      expect(find.byTooltip('Tambah SKU'), findsNothing); // SKU hanya owner
+      await t.tap(find.text('C-Truss'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextFormField), '1000');
+      await t.tap(find.text('Simpan'));
+      await t.pumpAndSettle();
+      expect(find.text('Di bawah batas bawah'), findsOneWidget);
+      await t.enterText(find.byType(TextFormField), '90000');
+      await t.tap(find.text('Simpan'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('90.000'), findsWidgets);
+
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Keluar'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Masuk sebagai Supervisor'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      expect(find.text('Pengaturan produk'), findsNothing);
+    },
+  );
+
+  testWidgets('Owner melihat tombol Tambah SKU', (t) async {
     await _app(t);
-    await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
+    await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Akun'));
     await t.pumpAndSettle();
     await t.tap(find.text('Pengaturan produk'));
     await t.pumpAndSettle();
-    expect(find.text('C-Truss'), findsOneWidget);
-    await t.tap(find.byTooltip('Tambah SKU'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Simpan'));
-    await t.pumpAndSettle();
-    expect(
-      find.text('Wajib diisi'),
-      findsWidgets,
-    ); // validasi jalan, dialog tetap terbuka
-    await t.tap(find.text('Batal'));
-    await t.pumpAndSettle();
-
-    await t.pageBack();
-    await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Akun'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Keluar'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Masuk sebagai Supervisor'));
-    await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Akun'));
-    await t.pumpAndSettle();
-    expect(find.text('Pengaturan produk'), findsNothing);
+    expect(find.byTooltip('Tambah SKU'), findsOneWidget);
+    expect(find.byTooltip('Kampanye'), findsNothing); // owner lintas cabang
   });
 }

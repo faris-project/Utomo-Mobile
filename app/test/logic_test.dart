@@ -263,21 +263,17 @@ void main() {
       expect(UserRole.sales.bisaAnalisa, isFalse);
     });
 
-    test('BM terikat cabang; owner lintas cabang; SKU bisa ditambah dan dinonaktifkan', () async {
+    test('SKU: tambah, nonaktifkan, kode ganda ditolak', () async {
       final repo = DemoRepository();
-      final bm = await repo.login('bm@demo', 'x');
-      expect(bm.role, UserRole.branchManager);
-      expect(bm.cabangId, isNotNull);
       final sebelum = (await repo.produk()).length;
-      await repo.simpanProduk(
-        const Produk(
-          id: '',
-          kode: 'UJI',
-          nama: 'Uji',
-          satuan: 'pcs',
-          hargaDefault: 1000,
-        ),
+      const uji = Produk(
+        id: '',
+        kode: 'UJI',
+        nama: 'Uji',
+        satuan: 'pcs',
+        hargaDefault: 1000,
       );
+      await repo.simpanProduk(uji);
       expect((await repo.produk()).length, sebelum + 1);
       final baru = (await repo.produk()).last;
       await repo.simpanProduk(
@@ -292,18 +288,55 @@ void main() {
       );
       expect((await repo.produk()).length, sebelum);
       expect((await repo.produk(semua: true)).length, sebelum + 1);
+      expect(() => repo.simpanProduk(uji), throwsException);
+    });
+
+    test('harga cabang, batas bawah, dan kampanye', () async {
+      final repo = DemoRepository();
+      final bm = await repo.login('bm@demo', 'x');
+      expect(bm.role, UserRole.branchManager);
+      expect(bm.cabangId, isNotNull);
+      final ct = (await repo.produk(cabangId: bm.cabangId)).first;
+      expect(ct.harga, 85000); // belum ada harga cabang: harga dasar
+      expect(ct.hargaMinimum, 77000);
+
       expect(
-        () => repo.simpanProduk(
-          const Produk(
-            id: '',
-            kode: 'UJI',
-            nama: 'x',
-            satuan: 'x',
-            hargaDefault: 1,
-          ),
-        ),
+        () => repo.simpanHargaCabang(ct.id, bm.cabangId!, 70000),
         throwsException,
       );
+      await repo.simpanHargaCabang(ct.id, bm.cabangId!, 90000);
+      expect((await repo.produk(cabangId: bm.cabangId)).first.harga, 90000);
+
+      final sales = await repo.login('sales@demo', 'x');
+      final cust = (await repo.customers()).first;
+      PesananBaru pesan(double harga) => PesananBaru(
+        customerId: cust.id,
+        tanggal: DateTime.now(),
+        items: [ItemBaru(produk: ct, qty: 1, harga: harga)],
+      );
+      expect(() => repo.simpanPesanan(pesan(80000), sales), throwsException);
+      expect(() => repo.simpanPesanan(pesan(95000), sales), throwsException);
+      await repo.simpanPesanan(pesan(90000), sales);
+
+      final hariIni = DateTime.now();
+      await repo.simpanKampanye(
+        Kampanye(
+          id: '',
+          produkId: ct.id,
+          produkNama: ct.nama,
+          nama: 'Uji',
+          harga: 70000,
+          mulai: hariIni,
+          selesai: hariIni,
+          aktif: true,
+        ),
+        bm.cabangId!,
+      );
+      final kamp = (await repo.produk(cabangId: bm.cabangId)).first;
+      expect(kamp.harga, 70000);
+      expect(kamp.kampanye, isTrue);
+      await repo.simpanPesanan(pesan(70000), sales);
+      expect(() => repo.simpanPesanan(pesan(60000), sales), throwsException);
     });
   });
 }

@@ -181,10 +181,15 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<Produk>> produk({bool semua = false}) async {
-    final q = _db.from('produk').select();
-    final rows = await (semua ? q : q.eq('aktif', true)).order('nama');
-    return rows.map<Produk>(Produk.fromJson).toList();
+  Future<List<Produk>> produk({bool semua = false, String? cabangId}) async {
+    final rows = await _db.rpc(
+      'katalog_cabang',
+      params: {'p_cabang': cabangId},
+    );
+    final list = (rows as List)
+        .map<Produk>((r) => Produk.fromJson(r as Map<String, dynamic>))
+        .toList();
+    return semua ? list : list.where((p) => p.aktif).toList();
   }
 
   @override
@@ -194,12 +199,57 @@ class SupabaseRepository implements Repository {
       'nama': p.nama,
       'satuan': p.satuan,
       'harga_default': p.hargaDefault,
+      'harga_minimum': p.hargaMinimum,
       'aktif': p.aktif,
     };
     if (p.id.isEmpty) {
       await _db.from('produk').insert(data);
     } else {
       await _db.from('produk').update(data).eq('id', p.id);
+    }
+  }
+
+  @override
+  Future<void> simpanHargaCabang(
+    String produkId,
+    String cabangId,
+    double harga,
+  ) async {
+    await _db.from('harga_cabang').upsert({
+      'produk_id': produkId,
+      'cabang_id': cabangId,
+      'harga': harga,
+    });
+  }
+
+  @override
+  Future<List<Kampanye>> kampanye(String cabangId) async {
+    final rows = await _db
+        .from('kampanye')
+        .select(
+          'id, produk_id, nama, harga, mulai, selesai, aktif, produk:produk(nama)',
+        )
+        .eq('cabang_id', cabangId)
+        .order('mulai', ascending: false);
+    return rows.map<Kampanye>(Kampanye.fromJson).toList();
+  }
+
+  @override
+  Future<void> simpanKampanye(Kampanye k, String cabangId) async {
+    String tgl(DateTime d) => d.toIso8601String().substring(0, 10);
+    final data = {
+      'cabang_id': cabangId,
+      'produk_id': k.produkId,
+      'nama': k.nama,
+      'harga': k.harga,
+      'mulai': tgl(k.mulai),
+      'selesai': tgl(k.selesai),
+      'aktif': k.aktif,
+    };
+    if (k.id.isEmpty) {
+      await _db.from('kampanye').insert(data);
+    } else {
+      await _db.from('kampanye').update(data).eq('id', k.id);
     }
   }
 

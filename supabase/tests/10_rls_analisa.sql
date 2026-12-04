@@ -75,22 +75,34 @@ do $$ declare ok boolean; begin
         values (pg_temp.cabang_id('BMS'), 'x', 'toko_bangunan');
   exception when insufficient_privilege then ok := true; end;
   assert ok, 'BM tidak boleh menulis ke cabang lain';
-  -- BM boleh mengatur harga produk; supervisor dan sales tidak
-  update produk set harga_default = harga_default where kode = 'CTRUSS';
-  insert into produk (kode, nama, satuan, harga_default) values ('UJIBM', 'Uji BM', 'pcs', 1);
+  -- BM tidak boleh menambah SKU atau mengubah batas bawah; boleh mengatur harga cabangnya
+  ok := false;
+  begin insert into produk (kode, nama, satuan, harga_default) values ('UJIBM', 'x', 'pcs', 1);
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'BM tidak boleh menambah SKU';
+  update produk set harga_minimum = 1 where kode = 'CTRUSS';
   reset role;
-  assert exists (select 1 from produk where kode = 'UJIBM'), 'BM boleh menambah SKU';
+  assert (select harga_minimum from produk where kode = 'CTRUSS') > 1, 'BM tidak boleh mengubah batas bawah';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000002');
+  insert into harga_cabang (produk_id, cabang_id, harga)
+    select id, pg_temp.cabang_id('PBG'), harga_minimum + 1000 from produk where kode = 'CTRUSS';
+  ok := false;
+  begin insert into harga_cabang (produk_id, cabang_id, harga)
+        select id, pg_temp.cabang_id('PBG'), 1 from produk where kode = 'RENG';
+  exception when others then ok := true; end;
+  assert ok, 'harga cabang di bawah batas bawah harus ditolak';
+  ok := false;
+  begin insert into harga_cabang (produk_id, cabang_id, harga)
+        select id, pg_temp.cabang_id('BMS'), harga_default from produk where kode = 'RENG';
+  exception when insufficient_privilege then ok := true; end;
+  assert ok, 'BM tidak boleh mengatur harga cabang lain';
+  reset role;
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000005');
   ok := false;
-  begin insert into produk (kode, nama, satuan, harga_default) values ('UJISPV', 'x', 'pcs', 1);
+  begin insert into harga_cabang (produk_id, cabang_id, harga)
+        select id, pg_temp.cabang_id('PBG'), harga_default from produk where kode = 'SCREW';
   exception when insufficient_privilege then ok := true; end;
-  assert ok, 'supervisor tidak boleh menambah SKU';
-  reset role;
-  perform pg_temp.as_user('00000000-0000-0000-0000-000000000003');
-  ok := false;
-  begin insert into produk (kode, nama, satuan, harga_default) values ('UJISLS', 'x', 'pcs', 1);
-  exception when insufficient_privilege then ok := true; end;
-  assert ok, 'sales tidak boleh menambah SKU';
+  assert ok, 'supervisor tidak boleh mengatur harga';
   reset role;
   -- supervisor PBG membuat owner
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000005');

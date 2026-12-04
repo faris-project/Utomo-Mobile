@@ -134,3 +134,35 @@ end $$;
 
 select 'UJI PESANAN LULUS' as hasil;
 rollback;
+
+-- ---------- harga: batas bawah, harga cabang, dan kampanye
+do $$ declare ok boolean; pid uuid; fl numeric; begin
+  select harga_minimum into fl from produk where kode = 'CTRUSS';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000011');
+  insert into pesanan (customer_id) values ('00000000-0000-0000-0000-0000000000c1')
+    returning id into pid;
+  ok := false;
+  begin insert into pesanan_item (pesanan_id, produk_id, qty, harga)
+        select pid, id, 1, fl - 1000 from produk where kode = 'CTRUSS';
+  exception when others then ok := true; end;
+  assert ok, 'harga di bawah batas bawah harus ditolak';
+  ok := false;
+  begin insert into pesanan_item (pesanan_id, produk_id, qty, harga)
+        select pid, id, 1, harga_default + 1000 from produk where kode = 'CTRUSS';
+  exception when others then ok := true; end;
+  assert ok, 'sales tidak boleh mengubah harga dari harga berlaku';
+  reset role;
+
+  -- BM mengaktifkan kampanye: harga kampanye boleh di bawah batas bawah
+  insert into kampanye (cabang_id, produk_id, nama, harga, mulai, selesai)
+    select (select id from cabang where kode = 'TS1'), id, 'Uji', fl - 5000, current_date, current_date
+    from produk where kode = 'CTRUSS';
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000011');
+  insert into pesanan_item (pesanan_id, produk_id, qty, harga)
+    select pid, id, 1, fl - 5000 from produk where kode = 'CTRUSS';
+  reset role;
+  assert exists (select 1 from pesanan_item where pesanan_id = pid and harga = fl - 5000),
+         'harga kampanye harus diterima selama aktif';
+  assert (select harga_berlaku(id, (select id from cabang where kode = 'TS1'), current_date)
+          from produk where kode = 'CTRUSS') = fl - 5000, 'harga berlaku mengikuti kampanye';
+end $$;
