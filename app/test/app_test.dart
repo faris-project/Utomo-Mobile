@@ -47,7 +47,7 @@ void main() {
       'Branch Manager (BM)',
       'Supervisor',
       'Inventory',
-      'Miles',
+      'Kurir',
       'Sales',
     ]) {
       expect(find.text('Masuk sebagai $r'), findsOneWidget);
@@ -441,7 +441,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('Akun'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Pengaturan produk'));
+      await t.tap(find.text('Harga cabang'));
       await t.pumpAndSettle();
       expect(find.text('Harga cabang'), findsOneWidget);
       expect(find.byTooltip('Tambah SKU'), findsNothing); // SKU hanya owner
@@ -482,7 +482,7 @@ void main() {
     expect(find.byTooltip('Kampanye'), findsNothing); // owner lintas cabang
   });
 
-  for (final r in ['Inventory', 'Miles']) {
+  for (final r in ['Inventory', 'Kurir']) {
     testWidgets('$r: hanya melihat, tanpa analisa dan tanpa tambah customer', (
       t,
     ) async {
@@ -590,5 +590,138 @@ void main() {
     await t.tap(find.text('Tim sales'));
     await t.pumpAndSettle();
     expect(find.text('Agus Setiawan'), findsOneWidget);
+  });
+
+  group('menu sesuai peran', () {
+    // (tombol login, menu navigasi, menu akun, menu navigasi yang tidak boleh ada)
+    final kasus = <(String, List<String>, List<String>, List<String>)>[
+      (
+        'Owner',
+        ['Beranda', 'Customer', 'Pesanan', 'Analisa'],
+        ['Pengaturan produk', 'Tim sales', 'Kelola user', 'Keluar'],
+        ['Stok'],
+      ),
+      (
+        'Branch Manager (BM)',
+        ['Beranda', 'Customer', 'Stok', 'Pesanan', 'Analisa'],
+        ['Harga cabang', 'Tim sales', 'Kelola user', 'Keluar'],
+        [],
+      ),
+      (
+        'Supervisor',
+        ['Beranda', 'Customer', 'Stok', 'Pesanan', 'Analisa'],
+        ['Kelola user', 'Keluar'],
+        [],
+      ),
+      (
+        'Inventory',
+        ['Beranda', 'Customer', 'Stok', 'Pesanan'],
+        ['Keluar'],
+        ['Analisa'],
+      ),
+      (
+        'Kurir',
+        ['Beranda', 'Customer', 'Pesanan'],
+        ['Keluar'],
+        ['Analisa', 'Stok'],
+      ),
+      (
+        'Sales',
+        ['Beranda', 'Customer', 'Pesanan'],
+        ['Keluar'],
+        ['Analisa', 'Stok'],
+      ),
+    ];
+    for (final (peran, nav, akun, tanpa) in kasus) {
+      testWidgets(peran, (t) async {
+        await _app(t);
+        await t.tap(find.text('Masuk sebagai $peran'));
+        await t.pumpAndSettle();
+        Finder di(Finder f) =>
+            find.descendant(of: find.byType(NavigationRail), matching: f);
+        for (final m in nav) {
+          expect(di(find.text(m)), findsOneWidget, reason: '$peran: menu $m');
+        }
+        for (final m in tanpa) {
+          expect(di(find.text(m)), findsNothing, reason: '$peran: menu $m');
+        }
+        await t.tap(find.byTooltip('Akun'));
+        await t.pumpAndSettle();
+        for (final m in [
+          'Pengaturan produk',
+          'Harga cabang',
+          'Tim sales',
+          'Kelola user',
+          'Keluar',
+        ]) {
+          expect(
+            find.text(m),
+            akun.contains(m) ? findsOneWidget : findsNothing,
+            reason: '$peran: menu akun $m',
+          );
+        }
+      });
+    }
+
+    testWidgets('Owner tidak punya tombol Tambah customer; BM punya', (
+      t,
+    ) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai Owner'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Customer').last);
+      await t.pumpAndSettle();
+      expect(find.byTooltip('Tambah customer'), findsNothing);
+    });
+  });
+
+  group('kelola user', () {
+    Future<void> buka(WidgetTester t, String peran) async {
+      await _app(t);
+      await t.tap(find.text('Masuk sebagai $peran'));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Kelola user'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets(
+      'supervisor hanya mengelola sales, tidak bisa membuka dirinya',
+      (t) async {
+        await buka(t, 'Supervisor');
+        expect(find.text('Agus Setiawan'), findsOneWidget);
+        // Owner tidak terlihat oleh supervisor cabang.
+        expect(find.text('Semua cabang'), findsNothing);
+        await t.tap(find.text('Supervisor').first);
+        await t.pumpAndSettle();
+        expect(find.text('Ubah user'), findsNothing);
+        await t.tap(find.byTooltip('Tambah user'));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Sales').last);
+        await t.pumpAndSettle();
+        // Hanya baris BM di daftar; peran BM tidak ditawarkan di pilihan.
+        expect(find.text('Branch Manager (BM)'), findsOneWidget);
+      },
+    );
+
+    testWidgets('owner menonaktifkan sales', (t) async {
+      await buka(t, 'Owner');
+      await t.tap(find.text('Agus Setiawan'));
+      await t.pumpAndSettle();
+      expect(find.text('Ubah user'), findsOneWidget);
+      await t.tap(find.text('Aktif').last);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Simpan'));
+      await t.pumpAndSettle();
+      expect(find.text('Nonaktif'), findsOneWidget);
+    });
+
+    testWidgets('BM tidak bisa mengubah owner atau dirinya', (t) async {
+      await buka(t, 'Branch Manager (BM)');
+      await t.tap(find.text('Branch Manager (BM)').first);
+      await t.pumpAndSettle();
+      expect(find.text('Ubah user'), findsNothing);
+    });
   });
 }

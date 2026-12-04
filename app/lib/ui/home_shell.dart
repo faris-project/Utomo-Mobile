@@ -7,6 +7,7 @@ import '../providers.dart';
 import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
+import 'kelola_user.dart';
 import 'pengaturan_produk.dart';
 import 'penugasan_tim.dart';
 import 'pesanan_list.dart';
@@ -103,6 +104,10 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const PenugasanTimPage()),
               );
+            } else if (v == 'user') {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const KelolaUser()),
+              );
             } else if (v == 'keluar') {
               ref.read(navMenuProvider.notifier).go('Beranda');
               ref.read(sessionProvider.notifier).logout();
@@ -137,12 +142,18 @@ class HomeShell extends ConsumerWidget {
               ),
             ),
             if (profile.role.bisaAtur)
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'produk',
-                child: Text('Pengaturan produk'),
+                child: Text(
+                  profile.role.bisaAturSku
+                      ? 'Pengaturan produk'
+                      : 'Harga cabang',
+                ),
               ),
             if (profile.role.bisaAtur)
               const PopupMenuItem(value: 'tim', child: Text('Tim sales')),
+            if (profile.role.bisaKelolaUser)
+              const PopupMenuItem(value: 'user', child: Text('Kelola user')),
             const PopupMenuItem(value: 'keluar', child: Text('Keluar')),
           ],
         ),

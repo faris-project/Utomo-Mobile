@@ -68,6 +68,23 @@ abstract class Repository {
   /// Buat (id kosong) atau ubah kampanye. Hanya BM cabang itu atau owner.
   Future<void> simpanKampanye(Kampanye k, String cabangId);
 
+  /// User yang terlihat oleh peran ini (owner: semua cabang).
+  Future<List<Pengguna>> pengguna();
+  Future<List<Cabang>> cabangAktif();
+
+  /// Ubah nama, username, peran, atau status aktif. Peran yang boleh diatur
+  /// mengikuti [UserRole.peranDikelola]; database menolak sisanya.
+  Future<void> simpanPengguna(Pengguna p);
+
+  /// Tautkan akun Authentication (dicari lewat email) ke profil baru.
+  Future<void> tambahPengguna({
+    required String email,
+    required String nama,
+    String? username,
+    required UserRole role,
+    required String cabangId,
+  });
+
   /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
   Future<List<Pesanan>> pesanan();
   Future<void> simpanPesanan(PesananBaru p, Profile oleh);

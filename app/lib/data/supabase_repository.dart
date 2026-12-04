@@ -367,6 +367,75 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<Pengguna>> pengguna() async {
+    final rows = await _db
+        .from('profiles')
+        .select('id, nama, username, role, cabang_id, aktif, cabang(nama)')
+        .order('nama');
+    return rows
+        .map<Pengguna>(
+          (r) => Pengguna(
+            id: r['id'] as String,
+            nama: r['nama'] as String,
+            username: r['username'] as String?,
+            role: UserRole.parse(r['role'] as String),
+            cabangId: r['cabang_id'] as String?,
+            cabangNama: (r['cabang'] as Map?)?['nama'] as String?,
+            aktif: r['aktif'] as bool,
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<List<Cabang>> cabangAktif() async {
+    final rows = await _db
+        .from('cabang')
+        .select('id, nama')
+        .eq('aktif', true)
+        .order('nama');
+    return rows
+        .map<Cabang>(
+          (r) => Cabang(id: r['id'] as String, nama: r['nama'] as String),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> simpanPengguna(Pengguna p) async {
+    final rows = await _db
+        .from('profiles')
+        .update({
+          'nama': p.nama,
+          'username': p.username,
+          'role': p.role.kode,
+          'aktif': p.aktif,
+        })
+        .eq('id', p.id)
+        .select('id');
+    // RLS yang menolak tidak melempar error, hanya mengubah 0 baris.
+    if (rows.isEmpty) throw Exception('Tidak punya izin mengubah user ini');
+  }
+
+  @override
+  Future<void> tambahPengguna({
+    required String email,
+    required String nama,
+    String? username,
+    required UserRole role,
+    required String cabangId,
+  }) => _db.rpc(
+    'tambah_profil',
+    params: {
+      'p_email': email,
+      'p_nama': nama,
+      'p_username': username,
+      'p_role': role.kode,
+      'p_cabang': cabangId,
+    },
+  );
+
+  @override
   Future<void> simpanKampanye(Kampanye k, String cabangId) async {
     String tgl(DateTime d) => d.toIso8601String().substring(0, 10);
     final data = {

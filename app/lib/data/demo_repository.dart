@@ -730,6 +730,77 @@ class DemoRepository implements Repository {
   Future<List<Kampanye>> kampanye(String cabangId) async =>
       List.of(_kampanye.reversed);
 
+  late final _pengguna = <Pengguna>[
+    const Pengguna(
+      id: 'u-owner',
+      nama: 'Owner',
+      role: UserRole.owner,
+      aktif: true,
+    ),
+    const Pengguna(
+      id: 'u-branch_manager',
+      nama: 'Branch Manager (BM)',
+      role: UserRole.branchManager,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      aktif: true,
+    ),
+    const Pengguna(
+      id: 'u-supervisor',
+      nama: 'Supervisor',
+      role: UserRole.supervisor,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      aktif: true,
+    ),
+    for (final s in _sales)
+      Pengguna(
+        id: s.$1,
+        nama: s.$2,
+        role: UserRole.sales,
+        cabangId: cabangId,
+        cabangNama: 'Purbalingga',
+        aktif: true,
+      ),
+  ];
+
+  @override
+  Future<List<Pengguna>> pengguna() async => _session?.cabangId == null
+      ? List.of(_pengguna)
+      : _pengguna.where((u) => u.cabangId == _session!.cabangId).toList();
+
+  @override
+  Future<List<Cabang>> cabangAktif() async => const [
+    Cabang(id: cabangId, nama: 'Purbalingga'),
+  ];
+
+  @override
+  Future<void> simpanPengguna(Pengguna p) async {
+    final i = _pengguna.indexWhere((u) => u.id == p.id);
+    if (i >= 0) _pengguna[i] = p;
+  }
+
+  @override
+  Future<void> tambahPengguna({
+    required String email,
+    required String nama,
+    String? username,
+    required UserRole role,
+    required String cabangId,
+  }) async {
+    _pengguna.add(
+      Pengguna(
+        id: 'u${_pengguna.length + 1}',
+        nama: nama,
+        username: username,
+        role: role,
+        cabangId: cabangId,
+        cabangNama: 'Purbalingga',
+        aktif: true,
+      ),
+    );
+  }
+
   @override
   Future<void> simpanKampanye(Kampanye k, String cabangId) async {
     final baru = Kampanye(

@@ -5,7 +5,7 @@ enum UserRole {
   branchManager('branch_manager', 'Branch Manager (BM)'),
   supervisor('supervisor', 'Supervisor'),
   inventory('inventory', 'Inventory'),
-  miles('miles', 'Miles'),
+  miles('miles', 'Kurir'),
   sales('sales', 'Sales');
 
   const UserRole(this.kode, this.label);
@@ -43,6 +43,17 @@ enum UserRole {
 
   /// Katalog global (SKU, harga dasar, batas bawah): hanya owner.
   bool get bisaAturSku => this == owner;
+
+  /// Peran yang boleh dibuat dan diubah oleh peran ini. Cermin kebijakan RLS
+  /// `profiles_*_write`; yang menjaga tetap database.
+  List<UserRole> get peranDikelola => switch (this) {
+    owner => UserRole.values,
+    branchManager => const [supervisor, inventory, miles, sales],
+    supervisor => const [sales],
+    inventory || miles || sales => const [],
+  };
+
+  bool get bisaKelolaUser => peranDikelola.isNotEmpty;
 
   static UserRole parse(String v) =>
       UserRole.values.firstWhere((e) => e.kode == v, orElse: () => sales);
@@ -95,6 +106,47 @@ class Profile {
 
   /// Kosong = akses semua cabang (owner).
   final String? cabangId;
+}
+
+/// Baris di layar Kelola user.
+class Pengguna {
+  const Pengguna({
+    required this.id,
+    required this.nama,
+    required this.role,
+    required this.aktif,
+    this.username,
+    this.cabangId,
+    this.cabangNama,
+  });
+  final String id;
+  final String nama;
+  final String? username;
+  final UserRole role;
+  final String? cabangId;
+  final String? cabangNama;
+  final bool aktif;
+
+  Pengguna salin({
+    String? nama,
+    String? username,
+    UserRole? role,
+    bool? aktif,
+  }) => Pengguna(
+    id: id,
+    nama: nama ?? this.nama,
+    username: username,
+    role: role ?? this.role,
+    cabangId: cabangId,
+    cabangNama: cabangNama,
+    aktif: aktif ?? this.aktif,
+  );
+}
+
+class Cabang {
+  const Cabang({required this.id, required this.nama});
+  final String id;
+  final String nama;
 }
 
 class Customer {

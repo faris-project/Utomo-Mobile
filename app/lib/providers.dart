@@ -69,6 +69,15 @@ final kampanyeProvider = FutureProvider<List<Kampanye>>((ref) async {
   return ref.read(repositoryProvider).kampanye(cabang);
 });
 
+final penggunaProvider = FutureProvider<List<Pengguna>>((ref) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).pengguna();
+});
+
+final cabangProvider = FutureProvider<List<Cabang>>(
+  (ref) => ref.read(repositoryProvider).cabangAktif(),
+);
+
 final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).pesanan();

@@ -29,8 +29,10 @@ class CustomerPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(customersTerfilterProvider);
     final semua = ref.watch(customersProvider).value ?? const [];
+    final profil = ref.watch(sessionProvider).value;
+    // Owner lintas cabang: customer wajib punya cabang, jadi ditambah oleh peran cabang.
     final bisaTulis =
-        ref.watch(sessionProvider).value?.role.bisaTulisCustomer ?? false;
+        (profil?.role.bisaTulisCustomer ?? false) && profil?.cabangId != null;
 
     return KolomTengah(
       child: Column(

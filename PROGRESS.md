@@ -220,3 +220,11 @@ Belum dikerjakan, urut yang disarankan:
 7. Build Android (`flutter build apk --debug`) belum terverifikasi (timeout 10 menit); izin kamera dan lokasi di HP belum teruji.
 8. Customer tanpa sales hanya terlihat owner dan BM; pertimbangkan layar penugasan customer ke sales.
 9. Font/logo vektor: keputusan tunda.
+
+## 2026-12-04 — Layar Kelola user dan audit menu per peran
+- Menu akun "Kelola user" untuk Owner, BM, dan Supervisor. Daftar user (nama, peran, cabang, username, status), ubah nama/username/peran/aktif, tambah user lewat email akun yang sudah dibuat di Authentication. Peran yang ditawarkan: Owner semua, BM supervisor/inventory/kurir/sales (sama dengan migrasi 013), Supervisor sales. Diri sendiri dan peran di atasnya tidak bisa dibuka.
+- Migrasi 020 `tambah_profil` (security definer; semula bernomor 012, dinomori ulang setelah merge dengan migrasi 012–019 dari komputer lain): mencari akun di `auth.users` lewat email dan menambah baris `profiles`, dengan aturan hierarki yang sama seperti RLS. Pembuatan akun dan password tetap di Supabase Authentication.
+- Audit menu per peran (dites): Owner/BM/Supervisor melihat Beranda, Customer, Pesanan, Analisa; Sales tanpa Analisa. Menu akun: Owner "Pengaturan produk", BM "Harga cabang" (sebelumnya sama-sama "Pengaturan produk"), Supervisor dan Sales tanpa pengaturan harga. Owner tidak lagi punya tombol Tambah customer (tanpa cabang, sebelumnya gagal saat disimpan).
+- Peran `miles` ditampilkan sebagai "Kurir" (hanya label; nilai enum di database tetap `miles`).
+- 53 tes Flutter lulus, `flutter analyze` bersih. Migrasi 020 diterapkan ke Supabase (2026-12-04): fungsi security definer, hanya `authenticated` yang boleh menjalankan. Belum diuji dengan login sungguhan. Belum di-commit.
+- Batas: `tambah_profil` bisa menautkan akun mana pun yang belum punya profil bila emailnya diketahui; cukup untuk uji coba.
