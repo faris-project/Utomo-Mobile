@@ -200,7 +200,9 @@ class _Perhatian extends StatelessWidget {
               '(${r.macet.first.labelStatus.toLowerCase()})',
           onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
         ),
-      if (r.perluDisiapkan.isNotEmpty)
+      // BM dan Owner sudah punya bagian Gudang yang memuat angka ini.
+      if (r.perluDisiapkan.isNotEmpty &&
+          (role == UserRole.supervisor || role == UserRole.regionalManager))
         BarisAngka(
           label: 'Menunggu inventory menyiapkan',
           warna: warnaPesanan(PesananStatus.disetujui),

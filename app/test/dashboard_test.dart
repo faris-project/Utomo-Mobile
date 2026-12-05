@@ -1,7 +1,7 @@
 import 'dart:ui' show Size;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:material_ui/material_ui.dart' show NavigationRail, Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:utomo_mobile/data/demo_repository.dart';
@@ -134,4 +134,22 @@ void main() {
       );
     }
   }
+
+  testWidgets(
+    'RM punya menu Analisa, tujuan ketukan Kinerja cabang dan sales',
+    (t) async {
+      await _buka(
+        t,
+        'Masuk sebagai Regional Manager (RM)',
+        const Size(1200, 900),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Analisa'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

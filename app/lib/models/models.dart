@@ -25,7 +25,10 @@ enum UserRole {
 
   /// Boleh melihat dashboard analisa dan monitoring sales.
   bool get bisaAnalisa =>
-      this == owner || this == branchManager || this == supervisor;
+      this == owner ||
+      this == regionalManager ||
+      this == branchManager ||
+      this == supervisor;
 
   /// Ikut rantai persetujuan pesanan: BM, lalu RM, lalu Owner. Supervisor tidak.
   bool get bisaMenyetujui =>
