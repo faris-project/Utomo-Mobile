@@ -138,6 +138,9 @@ abstract class Repository {
     String? catatan,
   });
 
+  /// Keputusan BM, RM, dan Owner atas pesanan ini, urut waktu.
+  Future<List<Persetujuan>> riwayatPersetujuan(String pesananId);
+
   /// Inventory mencocokkan satu barang: kode dari QR rak (atau diketik) dan jumlah.
   /// Jumlah harus sama dengan pesanan.
   Future<void> siapkanItem(String itemId, String kodeProduk, double qty);

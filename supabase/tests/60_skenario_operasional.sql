@@ -335,8 +335,12 @@ do $$ declare pd uuid; pa uuid; pt uuid; ps uuid; pb uuid; p_ts2 uuid; hantu uui
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(2), ps)));
   perform pg_temp.cek('G1', 'owner lintas cabang (kurir TS2, pesanan TS2)', '%-%-%-%-%',
     pg_temp.nilai(pg_temp.u(0), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(6), p_ts2)));
-  perform pg_temp.cek('G1', 'BM membuat pengiriman', '%-%-%-%-%',
+  perform pg_temp.cek('G1', 'BM tidak boleh membuat pengiriman', 'ERR%Tidak boleh membuat%',
     pg_temp.nilai(pg_temp.u(7), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
+  perform pg_temp.cek('G1', 'supervisor tidak boleh membuat pengiriman', 'ERR%Tidak boleh membuat%',
+    pg_temp.nilai(pg_temp.u(1), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
+  perform pg_temp.cek('G1', 'inventory membuat pengiriman', '%-%-%-%-%',
+    pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(4), ps)));
   perform pg_temp.cek('G1', 'pesanan yang sama ke pengiriman kedua', 'ERR%sudah masuk pengiriman lain%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), ps)));
 end $$;
@@ -395,6 +399,10 @@ do $$ declare pd uuid; pa uuid; pb uuid; pm uuid; i1 uuid; i2 uuid; s0 numeric; 
     pg_temp.nilai(pg_temp.u(3), format('select siapkan_item(%L, ''CTRUSS'', null)', ia)));
   perform pg_temp.cek('G3', 'kurir mencoba menyiapkan', 'ERR%tidak ditemukan%',
     pg_temp.nilai(pg_temp.u(4), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
+  perform pg_temp.cek('G3', 'BM mencoba menyiapkan', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(7), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
+  perform pg_temp.cek('G3', 'supervisor mencoba menyiapkan', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(1), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
   perform pg_temp.cek('G3', 'sales mencoba menyiapkan', 'ERR%tidak ditemukan%',
     pg_temp.nilai(pg_temp.u(2), format('select siapkan_item(%L, ''CTRUSS'', 8)', ia)));
   perform pg_temp.cek('G3', 'inventory cabang lain', 'ERR%tidak ditemukan%',
@@ -614,6 +622,10 @@ do $$ declare p1 uuid; p2 uuid; p3 uuid; g uuid; g2 uuid; sbl numeric; begin
   perform pg_temp.cek('G6', 'kurir dinonaktifkan tidak bisa berangkat', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
   update profiles set aktif = true where id = pg_temp.u(4)::uuid;
+  perform pg_temp.cek('G6', 'BM tidak bisa ganti kurir', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(7), format('select ganti_kurir(%L, %L)', g, pg_temp.u(8))));
+  perform pg_temp.cek('G6', 'supervisor tidak bisa membatalkan pengiriman', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(1), format('select batalkan_pengiriman(%L, ''x'')', g)));
   perform pg_temp.cek('G6', 'ganti kurir oleh gudang', 'OK%',
     pg_temp.nilai(pg_temp.u(3), format('select ganti_kurir(%L, %L)', g, pg_temp.u(8))));
   perform pg_temp.cek('G6', 'kurir lama tidak bisa berangkat', 'ERR%',
@@ -669,7 +681,7 @@ do $$ declare p1 uuid; p2 uuid; p3 uuid; g uuid; g2 uuid; sbl numeric; begin
   perform pg_temp.cek('G6', 'batal siap saat sudah di pengiriman', 'ERR%sudah masuk pengiriman%',
     pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, ''x'')', p1)));
   perform pg_temp.cek('G6', 'batalkan pengiriman yang belum berangkat', 'OK%',
-    pg_temp.nilai(pg_temp.u(7), format('select batalkan_pengiriman(%L, %L)', g, 'Customer batal')));
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_pengiriman(%L, %L)', g, 'Customer batal')));
   perform pg_temp.cek('G6', 'stok tak berubah (barang belum di truk)', sbl::text, pg_temp.saldo('RENG')::text);
   perform pg_temp.cek('G6', 'pesanan tetap siap angkut', 'false', (select (siap_at is null)::text from pesanan where id = p1));
   perform pg_temp.cek('G6', 'kurir tak bisa memuat pengiriman dibatalkan', 'ERR%',

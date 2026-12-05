@@ -593,6 +593,25 @@ class SupabaseRepository implements Repository {
   );
 
   @override
+  Future<List<Persetujuan>> riwayatPersetujuan(String pesananId) async {
+    final rows = await _db
+        .from('pesanan_persetujuan')
+        .select('tingkat, hasil, catatan, created_at, oleh:profiles!oleh(nama)')
+        .eq('pesanan_id', pesananId)
+        .order('created_at');
+    return [
+      for (final r in rows)
+        Persetujuan(
+          tingkat: r['tingkat'] as int,
+          setuju: r['hasil'] == 'setuju',
+          waktu: DateTime.parse(r['created_at'] as String).toLocal(),
+          nama: (r['oleh'] as Map?)?['nama'] as String?,
+          catatan: r['catatan'] as String?,
+        ),
+    ];
+  }
+
+  @override
   Future<void> siapkanItem(String itemId, String kodeProduk, double qty) =>
       _db.rpc(
         'siapkan_item',

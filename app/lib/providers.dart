@@ -204,3 +204,8 @@ final riwayatKunjunganProvider =
       ref.watch(sessionProvider);
       return ref.read(repositoryProvider).riwayatKunjungan(tim: tim);
     });
+
+final riwayatPersetujuanProvider = FutureProvider.autoDispose
+    .family<List<Persetujuan>, (String, int, PesananStatus)>(
+      (ref, k) => ref.read(repositoryProvider).riwayatPersetujuan(k.$1),
+    );

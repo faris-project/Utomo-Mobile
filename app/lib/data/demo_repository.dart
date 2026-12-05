@@ -1018,6 +1018,9 @@ class DemoRepository implements Repository {
     required List<String> pesananIds,
     String? catatan,
   }) async {
+    if (!(_session?.role.bisaAturPengiriman ?? false)) {
+      throw Exception('Tidak boleh membuat pengiriman');
+    }
     final kurir = _pengguna
         .where((u) => u.id == kurirId && u.role == UserRole.miles && u.aktif)
         .firstOrNull;
@@ -1140,6 +1143,9 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> gantiKurir(String pengirimanId, String kurirId) async {
+    if (!(_session?.role.bisaAturPengiriman ?? false)) {
+      throw Exception('Pengiriman tidak ditemukan');
+    }
     final i = _cariPengiriman(pengirimanId);
     if (i < 0) throw Exception('Pengiriman tidak ditemukan');
     final g = _pengiriman[i];
@@ -1163,6 +1169,9 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> batalkanPengiriman(String pengirimanId, String alasan) async {
+    if (!(_session?.role.bisaAturPengiriman ?? false)) {
+      throw Exception('Pengiriman tidak ditemukan');
+    }
     final i = _cariPengiriman(pengirimanId);
     if (i < 0) throw Exception('Pengiriman tidak ditemukan');
     final g = _pengiriman[i];
@@ -1343,10 +1352,19 @@ class DemoRepository implements Repository {
             : 'Owner'}), bukan peran Anda',
       );
     }
+    if (!setuju && (catatan ?? '').trim().isEmpty) {
+      throw Exception('Isi alasan penolakan');
+    }
+    (_riwayat[id] ??= []).add(
+      Persetujuan(
+        tingkat: o.tahapSetuju + 1,
+        setuju: setuju,
+        waktu: DateTime.now(),
+        nama: me.nama,
+        catatan: (catatan ?? '').trim().isEmpty ? null : catatan!.trim(),
+      ),
+    );
     if (!setuju) {
-      if ((catatan ?? '').trim().isEmpty) {
-        throw Exception('Isi alasan penolakan');
-      }
       _pesanan[i] = o.copyWith(status: PesananStatus.ditolak);
     } else if (o.tahapSetuju < 2) {
       _pesanan[i] = o.copyWith(tahapSetuju: o.tahapSetuju + 1);
@@ -1354,6 +1372,12 @@ class DemoRepository implements Repository {
       _pesanan[i] = o.copyWith(status: PesananStatus.disetujui);
     }
   }
+
+  final _riwayat = <String, List<Persetujuan>>{};
+
+  @override
+  Future<List<Persetujuan>> riwayatPersetujuan(String pesananId) async =>
+      List.of(_riwayat[pesananId] ?? const []);
 
   @override
   Future<void> siapkanItem(String itemId, String kodeProduk, double qty) async {

@@ -515,6 +515,34 @@ void main() {
       },
     );
 
+    test('hanya inventory yang menyiapkan dan menjadwalkan pengiriman; riwayat persetujuan tercatat', () async {
+      final repo = DemoRepository();
+      final ids = await buatPesanan(repo, n: 1, qty: 5);
+      await setujuiPenuh(repo, ids);
+
+      final riwayat = await repo.riwayatPersetujuan(ids.single);
+      expect(riwayat.map((r) => r.peran), ['BM', 'RM', 'Owner']);
+      expect(riwayat.every((r) => r.setuju), isTrue);
+
+      final o = (await repo.pesanan()).single;
+      for (final email in ['bm@demo', 'supervisor@demo']) {
+        final u = await repo.login(email, 'x');
+        expect(u.role.bisaSiapkan, isFalse, reason: email);
+        expect(u.role.bisaAturPengiriman, isFalse, reason: email);
+        expect(
+          () =>
+              repo.siapkanItem(o.items.single.id, o.items.single.produkKode, 5),
+          throwsException,
+          reason: email,
+        );
+        expect(
+          () => repo.buatPengiriman(kurirId: 'u-miles', pesananIds: ids),
+          throwsException,
+          reason: email,
+        );
+      }
+    });
+
     test('pengiriman: muatan harus cocok, terkirim tak menyentuh stok, gagal mengembalikan', () async {
       final repo = DemoRepository();
       final ids = await buatPesanan(repo, n: 2, qty: 5);

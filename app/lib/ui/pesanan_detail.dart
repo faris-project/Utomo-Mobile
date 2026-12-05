@@ -249,6 +249,11 @@ class PesananDetail extends ConsumerWidget {
                   ],
                 ),
               ),
+              _RiwayatPersetujuan(
+                id: p.id,
+                tahap: p.tahapSetuju,
+                status: p.status,
+              ),
               if (p.status == PesananStatus.disetujui && !p.siap)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -286,6 +291,51 @@ class PesananDetail extends ConsumerWidget {
                 ),
               ),
             ),
+    );
+  }
+}
+
+/// Siapa yang sudah memutuskan, kapan, dan alasan bila ditolak.
+class _RiwayatPersetujuan extends ConsumerWidget {
+  const _RiwayatPersetujuan({
+    required this.id,
+    required this.tahap,
+    required this.status,
+  });
+  final String id;
+  final int tahap;
+  final PesananStatus status;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    // Tahap dan status ikut kunci supaya keputusan baru langsung dimuat ulang.
+    final riwayat =
+        ref.watch(riwayatPersetujuanProvider((id, tahap, status))).value ??
+        const <Persetujuan>[];
+    if (riwayat.isEmpty) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Riwayat persetujuan', style: t.labelMedium),
+          const SizedBox(height: 4),
+          for (final r in riwayat)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Text(
+                [
+                  '${r.peran}${r.nama != null ? ' (${r.nama})' : ''} '
+                      '${r.setuju ? 'menyetujui' : 'menolak'}',
+                  tanggalPendek(r.waktu),
+                  if (r.catatan != null) 'alasan: ${r.catatan}',
+                ].join(' · '),
+                style: t.bodyMedium,
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

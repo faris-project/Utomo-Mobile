@@ -24,12 +24,8 @@ enum UserRole {
   bool get bisaMenyetujui =>
       this == branchManager || this == regionalManager || this == owner;
 
-  /// Boleh menyiapkan barang (scan rak, jumlah, konfirmasi siap angkut). Cermin `stok_tulis`.
-  bool get bisaSiapkan =>
-      this == owner ||
-      this == branchManager ||
-      this == supervisor ||
-      this == inventory;
+  /// Boleh menyiapkan barang (scan rak, jumlah, konfirmasi siap angkut). Cermin `gudang_tulis`.
+  bool get bisaSiapkan => this == owner || this == inventory;
 
   /// Boleh mencatat barang masuk, opname, dan mencetak label. Owner lintas cabang, jadi tidak di sini.
   bool get bisaKelolaStok =>
@@ -54,12 +50,9 @@ enum UserRole {
   /// Melihat menu Pengiriman: kurir (tugasnya) dan semua peran gudang/manajemen.
   bool get lihatPengiriman => this != sales && this != regionalManager;
 
-  /// Menyusun pengiriman dan memberangkatkannya. Kurir hanya menjalankan.
-  bool get bisaAturPengiriman =>
-      this == owner ||
-      this == branchManager ||
-      this == supervisor ||
-      this == inventory;
+  /// Menyusun, memberangkatkan, mengganti kurir, dan membatalkan pengiriman. Kurir hanya
+  /// menjalankan. Cermin `gudang_tulis`.
+  bool get bisaAturPengiriman => this == owner || this == inventory;
 
   /// Katalog global (SKU, harga dasar, batas bawah): hanya owner.
   bool get bisaAturSku => this == owner;
@@ -977,4 +970,26 @@ class PesananBaru {
   final String? catatan;
   final List<ItemBaru> items;
   final bool ajukan;
+}
+
+/// Satu keputusan di rantai persetujuan pesanan (tingkat 1 BM, 2 RM, 3 Owner).
+class Persetujuan {
+  const Persetujuan({
+    required this.tingkat,
+    required this.setuju,
+    required this.waktu,
+    this.nama,
+    this.catatan,
+  });
+  final int tingkat;
+  final bool setuju;
+  final DateTime waktu;
+  final String? nama;
+  final String? catatan;
+
+  String get peran => switch (tingkat) {
+    1 => 'BM',
+    2 => 'RM',
+    _ => 'Owner',
+  };
 }
