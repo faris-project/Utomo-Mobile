@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../providers.dart';
 import 'format.dart';
+import 'grafik.dart';
 import 'komponen.dart';
 import 'stok_page.dart' show ScanStokPage;
 import 'theme.dart';
@@ -46,15 +47,21 @@ Future<void> _aksi(
 }
 
 /// Kurir: tugas pengirimannya. Gudang dan manajemen: semua pengiriman cabang
-/// dan penyusunan pengiriman baru.
-class PengirimanPage extends ConsumerWidget {
+/// dan penyusunan pengiriman baru. Daftar bisa disaring menurut status.
+class PengirimanPage extends ConsumerStatefulWidget {
   const PengirimanPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PengirimanPage> createState() => _PengirimanPageState();
+}
+
+class _PengirimanPageState extends ConsumerState<PengirimanPage> {
+  PengirimanStatus? _status;
+
+  @override
+  Widget build(BuildContext context) {
     final saya = ref.watch(sessionProvider).value;
     final data = ref.watch(pengirimanProvider);
-    final t = Theme.of(context).textTheme;
     final kurir = saya?.role == UserRole.miles;
     return KolomTengah(
       child: Column(
@@ -82,44 +89,143 @@ class PengirimanPage extends ConsumerWidget {
                 error: e,
                 onCoba: () => ref.invalidate(pengirimanProvider),
               ),
-              data: (rows) => rows.isEmpty
-                  ? StatusKosong(
-                      judul: 'Belum ada pengiriman',
-                      pesan: kurir
-                          ? 'Tugas pengiriman dari gudang akan muncul di sini.'
-                          : 'Susun pengiriman dari pesanan yang sudah siap angkut.',
-                    )
-                  : ListView(
-                      children: [
-                        for (final g in rows)
-                          ListTile(
-                            title: Text(
-                              '${g.stops.length} tujuan',
-                              style: t.titleSmall,
-                            ),
-                            subtitle: Text(
-                              [
-                                if (!kurir) g.kurirNama,
-                                tanggalPendek(g.dibuat),
-                                '${g.selesai}/${g.stops.length} selesai',
-                              ].join(' · '),
-                              style: t.bodySmall,
-                            ),
-                            trailing: LabelStatus(
-                              g.status.label,
-                              _warna(g.status),
-                            ),
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => PengirimanDetail(id: g.id),
+              data: (rows) {
+                if (rows.isEmpty) {
+                  return StatusKosong(
+                    judul: 'Belum ada pengiriman',
+                    pesan: kurir
+                        ? 'Tugas pengiriman dari gudang akan muncul di sini.'
+                        : 'Susun pengiriman dari pesanan yang sudah siap angkut.',
+                  );
+                }
+                final tampil = [
+                  for (final g in rows)
+                    if (_status == null || g.status == _status) g,
+                ];
+                return ListView(
+                  children: [
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          for (final s in <PengirimanStatus?>[
+                            null,
+                            ...PengirimanStatus.values,
+                          ])
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(
+                                  '${s?.label ?? 'Semua'} '
+                                  '${rows.where((g) => s == null || g.status == s).length}',
+                                ),
+                                selected: _status == s,
+                                onSelected: (_) => setState(() => _status = s),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
+                    if (tampil.isEmpty)
+                      const StatusKosong(
+                        judul: 'Tidak ada pengiriman di status ini',
+                        pesan: 'Pilih status lain di atas.',
+                      ),
+                    for (final g in tampil)
+                      _BarisPengiriman(g: g, kurir: kurir),
+                  ],
+                );
+              },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Satu pengiriman dengan bilah hasil tujuannya: terkirim, gagal, dan yang belum selesai.
+class _BarisPengiriman extends StatelessWidget {
+  const _BarisPengiriman({required this.g, required this.kurir});
+  final Pengiriman g;
+  final bool kurir;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final n = g.stops.length;
+    final kirim = g.stops.where((s) => s.status == StopStatus.terkirim).length;
+    final gagal = g.stops.where((s) => s.status == StopStatus.gagal).length;
+    final sisa = n - kirim - gagal;
+    return InkWell(
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: (_) => PengirimanDetail(id: g.id)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('$n tujuan', style: t.titleSmall)),
+                LabelStatus(g.status.label, _warna(g.status)),
+                const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
+              ],
+            ),
+            const SizedBox(height: 6),
+            if (n > 0)
+              Semantics(
+                label: '$kirim terkirim, $gagal gagal, $sisa belum selesai',
+                child: ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: SizedBox(
+                      height: 8,
+                      child: Row(
+                        children: [
+                          if (kirim > 0)
+                            Expanded(
+                              flex: kirim,
+                              child: Container(color: warnaGrafikPilih),
+                            ),
+                          if (gagal > 0) ...[
+                            if (kirim > 0) const SizedBox(width: 2),
+                            Expanded(
+                              flex: gagal,
+                              child: Container(color: warnaBuruk),
+                            ),
+                          ],
+                          if (sisa > 0) ...[
+                            if (kirim + gagal > 0) const SizedBox(width: 2),
+                            Expanded(
+                              flex: sisa,
+                              child: Container(color: const Color(0xFFE6E8EA)),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            const SizedBox(height: 6),
+            Text(
+              [
+                if (!kurir) g.kurirNama,
+                tanggalPendek(g.dibuat),
+                '$kirim terkirim',
+                if (gagal > 0) '$gagal gagal',
+                if (sisa > 0) '$sisa belum selesai',
+              ].join(' · '),
+              style: t.bodySmall,
+            ),
+          ],
+        ),
       ),
     );
   }

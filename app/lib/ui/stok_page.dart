@@ -7,21 +7,58 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../models/models.dart';
 import '../providers.dart';
+import 'grafik.dart';
 import 'komponen.dart';
+import 'pesanan_detail.dart';
+import 'theme.dart';
 
 String _angka(double v) =>
     v == v.roundToDouble() ? '${v.round()}' : v.toString();
 
-/// Stok cabang: saldo, dipesan, dan yang tersedia. Dari sini inventory menerima barang,
-/// menghitung ulang (opname) dengan scan, dan mencetak label.
-class StokPage extends ConsumerWidget {
+enum _KondisiStok {
+  semua('Semua'),
+  habis('Habis'),
+  kurang('Kurang untuk pesanan'),
+  cukup('Cukup');
+
+  const _KondisiStok(this.label);
+  final String label;
+
+  bool cocok(StokItem s) => switch (this) {
+    semua => true,
+    habis => s.saldo <= 0,
+    kurang => s.saldo > 0 && s.tersedia < 0,
+    cukup => s.saldo > 0 && s.tersedia >= 0,
+  };
+}
+
+Color _warnaKondisi(StokItem s) => s.saldo <= 0
+    ? warnaBuruk
+    : s.tersedia < 0
+    ? warnaPerhatian
+    : warnaBaik;
+
+String _labelKondisi(StokItem s) => s.saldo <= 0
+    ? 'Habis'
+    : s.tersedia < 0
+    ? 'Kurang untuk pesanan'
+    : 'Cukup';
+
+/// Stok cabang: saldo, dipesan, dan yang tersedia. Bisa dicari dan disaring menurut kondisi;
+/// ketuk satu produk untuk melihat pesanan mana yang memesannya. Dari sini inventory menerima
+/// barang, menghitung ulang (opname) dengan scan, dan mencetak label.
+class StokPage extends ConsumerStatefulWidget {
   const StokPage({super.key});
 
-  Future<void> _buka(
-    BuildContext context,
-    WidgetRef ref,
-    Widget halaman,
-  ) async {
+  @override
+  ConsumerState<StokPage> createState() => _StokPageState();
+}
+
+class _StokPageState extends ConsumerState<StokPage> {
+  _KondisiStok _kondisi = _KondisiStok.semua;
+  String _cari = '';
+
+  Future<void> _buka(BuildContext context, Widget halaman) async {
     final pesan = await Navigator.of(context)
         .push<String>(MaterialPageRoute(builder: (_) => halaman));
     if (pesan != null && context.mounted) {
@@ -30,8 +67,69 @@ class StokPage extends ConsumerWidget {
     }
   }
 
+  void _rincian(BuildContext context, StokItem s) {
+    final t = Theme.of(context).textTheme;
+    final pesanan = [
+      for (final o in ref.read(pesananProvider).value ?? const <Pesanan>[])
+        if (o.status == PesananStatus.disetujui &&
+            !o.siap &&
+            o.items.any((i) => i.produkId == s.produk.id))
+          o,
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.8,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            children: [
+              Text(s.produk.nama, style: t.titleLarge),
+              Text(s.produk.kode, style: t.bodySmall),
+              const SizedBox(height: 8),
+              LabelStatus(_labelKondisi(s), _warnaKondisi(s), tebal: true),
+              const SizedBox(height: 8),
+              Text(
+                'Stok ${_angka(s.saldo)} · dipesan ${_angka(s.dipesan)} · '
+                'tersedia ${_angka(s.tersedia)} ${s.produk.satuan}',
+                style: t.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+              Text('Pesanan yang menunggu barang ini', style: t.titleSmall),
+              if (pesanan.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Tidak ada pesanan disetujui yang belum disiapkan untuk produk ini.',
+                    style: t.bodySmall,
+                  ),
+                ),
+              for (final o in pesanan)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(o.customerNama),
+                  subtitle: Text(
+                    '${o.kode ?? 'Pesanan'} · ${_angka(o.items.where((i) => i.produkId == s.produk.id).fold(0.0, (a, i) => a + i.qty))} ${s.produk.satuan}',
+                    style: t.bodySmall,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => PesananDetail(id: o.id)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final profile = ref.watch(sessionProvider).value;
     final data = ref.watch(stokProvider);
     final t = Theme.of(context).textTheme;
@@ -43,67 +141,131 @@ class StokPage extends ConsumerWidget {
         error: e,
         onCoba: () => ref.invalidate(stokProvider),
       ),
-      data: (rows) => KolomTengah(
-        child: ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          children: [
-            if (kelola)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () =>
-                          _buka(context, ref, const ScanStokPage()),
-                      icon: const Icon(Icons.qr_code_scanner),
-                      label: const Text('Terima barang'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () =>
-                          _buka(context, ref, const ScanStokPage(opname: true)),
-                      icon: const Icon(Icons.fact_check_outlined),
-                      label: const Text('Hitung stok'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _buka(context, ref, const LabelPage()),
-                      icon: const Icon(Icons.print_outlined),
-                      label: const Text('Label'),
-                    ),
-                  ],
+      data: (rows) {
+        final kata = _cari.trim().toLowerCase();
+        final tampil = [
+          for (final s in rows)
+            if (_kondisi.cocok(s) &&
+                (kata.isEmpty ||
+                    s.produk.nama.toLowerCase().contains(kata) ||
+                    s.produk.kode.toLowerCase().contains(kata)))
+              s,
+        ];
+        final maks = rows.fold<double>(0, (a, s) => s.saldo > a ? s.saldo : a);
+        return KolomTengah(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              if (kelola)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: () => _buka(context, const ScanStokPage()),
+                        icon: const Icon(Icons.qr_code_scanner),
+                        label: const Text('Terima barang'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _buka(context, const ScanStokPage(opname: true)),
+                        icon: const Icon(Icons.fact_check_outlined),
+                        label: const Text('Hitung stok'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _buka(context, const LabelPage()),
+                        icon: const Icon(Icons.print_outlined),
+                        label: const Text('Label'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            if (rows.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(32),
-                child: Text(
-                  'Belum ada produk aktif.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            for (final s in rows)
-              ListTile(
-                title: Text(s.produk.nama, style: t.titleSmall),
-                subtitle: Text(
-                  '${s.produk.kode} · stok ${_angka(s.saldo)} · dipesan ${_angka(s.dipesan)}',
-                  style: t.bodySmall,
-                ),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${_angka(s.tersedia)} ${s.produk.satuan}',
-                      style: t.titleSmall,
+              if (rows.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(32),
+                  child: Text(
+                    'Belum ada produk aktif.',
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      hintText: 'Cari nama atau kode produk',
+                      prefixIcon: Icon(Icons.search),
                     ),
-                    Text('tersedia', style: t.bodySmall),
-                  ],
+                    onChanged: (v) => setState(() => _cari = v),
+                  ),
                 ),
-              ),
-          ],
-        ),
-      ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      for (final k in _KondisiStok.values)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(
+                              '${k.label} ${rows.where(k.cocok).length}',
+                            ),
+                            selected: _kondisi == k,
+                            onSelected: (_) => setState(() => _kondisi = k),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (rows.isNotEmpty && tampil.isEmpty)
+                const StatusKosong(
+                  judul: 'Tidak ada produk yang cocok',
+                  pesan: 'Ubah kata pencarian atau pilih kondisi lain.',
+                ),
+              for (final s in tampil)
+                InkWell(
+                  onTap: () => _rincian(context, s),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(s.produk.nama, style: t.titleSmall),
+                            ),
+                            Text(
+                              '${_angka(s.tersedia)} ${s.produk.satuan}',
+                              style: t.titleSmall,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        BatangProporsi(nilai: s.saldo, maks: maks),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${s.produk.kode} · stok ${_angka(s.saldo)} · dipesan ${_angka(s.dipesan)}',
+                          style: t.bodySmall,
+                        ),
+                        const SizedBox(height: 4),
+                        LabelStatus(_labelKondisi(s), _warnaKondisi(s)),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
