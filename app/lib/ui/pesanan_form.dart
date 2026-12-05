@@ -31,9 +31,18 @@ String _angka(double v) =>
 /// Form pesanan baru, atau ubah pesanan yang masih draft/diajukan ([edit]).
 /// [customer] mengunci customer bila form dibuka dari daftar customer.
 class PesananForm extends ConsumerStatefulWidget {
-  const PesananForm({super.key, this.customer, this.edit});
+  const PesananForm({
+    super.key,
+    this.customer,
+    this.edit,
+    this.awal = const [],
+  });
   final Customer? customer;
   final Pesanan? edit;
+
+  /// Barang yang sudah terisi saat form baru dibuka (mis. pesan ulang dari daftar belanja).
+  /// Harga mengikuti katalog cabang saat ini.
+  final List<({String produkId, double qty})> awal;
 
   @override
   ConsumerState<PesananForm> createState() => _PesananFormState();
@@ -68,6 +77,10 @@ class _PesananFormState extends ConsumerState<PesananForm> {
             harga: _angka(i.harga),
           ),
         );
+      }
+    } else if (widget.awal.isNotEmpty) {
+      for (final a in widget.awal) {
+        _baris.add(_Baris(produkId: a.produkId, qty: _angka(a.qty)));
       }
     } else {
       _baris.add(_Baris());

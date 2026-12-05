@@ -480,6 +480,8 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await t.ensureVisible(find.text('Kinerja sales'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Kinerja sales'));
     await t.pumpAndSettle();
     expect(

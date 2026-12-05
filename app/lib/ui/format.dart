@@ -25,10 +25,11 @@ String rupiahPenuh(num v) =>
 String tanggalPendek(DateTime d) => DateFormat('d MMM y', 'id_ID').format(d);
 
 /// Tautan WhatsApp dari nomor lokal: 0812... atau +62812... menjadi https://wa.me/62812...
-Uri linkWhatsapp(String nomor) {
+Uri linkWhatsapp(String nomor, {String? teks}) {
   var n = nomor.replaceAll(RegExp(r'[^0-9]'), '');
   if (n.startsWith('0')) n = '62${n.substring(1)}';
-  return Uri.parse('https://wa.me/$n');
+  final u = Uri.parse('https://wa.me/$n');
+  return teks == null ? u : u.replace(queryParameters: {'text': teks});
 }
 
 /// Tautan peta ke satu titik; membuka aplikasi peta di ponsel, atau Google Maps di web.

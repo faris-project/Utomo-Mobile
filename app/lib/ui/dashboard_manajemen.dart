@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/models.dart';
@@ -8,10 +7,12 @@ import '../providers.dart';
 import 'absensi_page.dart';
 import 'beranda_page.dart';
 import 'format.dart';
+import 'grafik.dart';
 import 'home_shell.dart';
 import 'komponen.dart';
 import 'pesanan_detail.dart';
 import 'pesanan_list.dart';
+import 'retensi.dart';
 import 'theme.dart';
 
 /// Beranda jenjang manajerial. Semakin tinggi jenjangnya, semakin luas cakupan dan semakin
@@ -37,7 +38,7 @@ class DashboardManajemen extends ConsumerWidget {
     final lintasCabang =
         _role == UserRole.regionalManager || _role == UserRole.owner;
     return KolomTengah(
-      lebarMaks: 800,
+      lebarMaks: 1100,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -53,7 +54,17 @@ class DashboardManajemen extends ConsumerWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _Omzet(r: r),
+                  KpiRingkasan(r: r),
+                  // Supervisor menjaga customer timnya, jadi retensi didahulukan; atasannya
+                  // melihat grafik omzet dulu lalu retensi.
+                  if (_role == UserRole.supervisor)
+                    KartuRetensi(pindah: () => go('Customer')),
+                  DuaKolom(
+                    kiri: KartuTren(tren: r.tren),
+                    kanan: KartuAlur(r: r),
+                  ),
+                  if (_role != UserRole.supervisor)
+                    KartuRetensi(pindah: () => go('Customer')),
                   _Perhatian(role: _role, r: r),
                   if (_role == UserRole.branchManager)
                     _PerSupervisor(pesanan: list),
@@ -66,7 +77,6 @@ class DashboardManajemen extends ConsumerWidget {
                     _KinerjaSalesTim(pesanan: list)
                   else
                     const _KinerjaSalesTop(),
-                  if (_role != UserRole.supervisor) _Tren(tren: r.tren),
                 ],
               );
             },
@@ -118,41 +128,171 @@ class _Cakupan extends ConsumerWidget {
   }
 }
 
-/// Angka utama: omzet disetujui bulan berjalan dan pembandingnya yang adil (periode sama).
-class _Omzet extends StatelessWidget {
-  const _Omzet({required this.r});
+/// Dua kolom di layar lebar, bertumpuk di layar sempit.
+class DuaKolom extends StatelessWidget {
+  const DuaKolom({super.key, required this.kiri, required this.kanan});
+  final Widget kiri;
+  final Widget kanan;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: LayoutBuilder(
+      builder: (context, c) => c.maxWidth >= 760
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 3, child: kiri),
+                const SizedBox(width: 16),
+                Expanded(flex: 2, child: kanan),
+              ],
+            )
+          : Column(children: [kiri, const SizedBox(height: 16), kanan]),
+    ),
+  );
+}
+
+/// Tiga angka utama bulan ini. Omzet diakui saat terkirim; pesanan masuk dihitung dari
+/// persetujuan penuh, jadi keduanya bisa berbeda.
+class KpiRingkasan extends ConsumerWidget {
+  const KpiRingkasan({super.key, required this.r});
   final RingkasanPesanan r;
 
   @override
-  Widget build(BuildContext context) {
-    final d = r.perubahanPersen;
-    final banding = d == null
-        ? 'belum ada pembanding bulan lalu'
-        : '${d >= 0 ? 'naik' : 'turun'} ${persen(d.abs())} dari periode sama bulan lalu '
-              '(${rupiah(r.omzetBulanLaluSepadan)})';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final putus = r.persenDisetujui;
+    final omzet = KartuAngka(
+      label: 'Omzet terkirim bulan ini',
+      nilai: rupiah(r.omzetBulanIni),
+      perubahan: r.perubahanPersen,
+      keterangan: r.perubahanPersen == null
+          ? 'belum ada pembanding bulan lalu · ${r.terkirimBulanIni} pesanan terkirim'
+          : '${r.terkirimBulanIni} pesanan terkirim',
+      garis: [for (final o in r.tren) o.omzet],
+      onTap: () => ref.read(navMenuProvider.notifier).go('Pesanan'),
+    );
+    final masuk = KartuAngka(
+      label: 'Pesanan masuk bulan ini',
+      nilai: '${r.disetujuiBulanIni}',
+      keterangan:
+          '${rupiah(r.nilaiMasukBulanIni)}'
+          '${putus == null ? '' : ' · ${persen(putus)} dari yang diputuskan disetujui'}',
+      onTap: () => bukaDaftarPesanan(context, PesananStatus.disetujui),
+    );
+    final menunggu = KartuAngka(
+      label: 'Menunggu persetujuan',
+      nilai: '${r.totalMenunggu}',
+      keterangan: r.macet.isEmpty
+          ? 'tidak ada yang macet'
+          : '${r.macet.length} macet lebih dari $hariMacet hari',
+      onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+    );
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: UtamaBeranda(
-        nilai: rupiah(r.omzetBulanIni),
-        keterangan:
-            'omzet terkirim bulan ini · $banding · pesanan masuk '
-            '${r.disetujuiBulanIni} (${rupiah(r.nilaiMasukBulanIni)})',
+      padding: const EdgeInsets.only(bottom: 16),
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= 760
+            ? IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 5, child: omzet),
+                    const SizedBox(width: 16),
+                    Expanded(flex: 4, child: masuk),
+                    const SizedBox(width: 16),
+                    Expanded(flex: 4, child: menunggu),
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  omzet,
+                  const SizedBox(height: 12),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: masuk),
+                        const SizedBox(width: 12),
+                        Expanded(child: menunggu),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
       ),
     );
   }
 }
 
-void _bukaPerluSiapkan(BuildContext context) =>
-    Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: const Text('Perlu disiapkan')),
-          body: const PesananList(perluSiapAwal: true),
-        ),
+class KartuTren extends StatelessWidget {
+  const KartuTren({super.key, required this.tren});
+  final List<OmzetBulan> tren;
+
+  @override
+  Widget build(BuildContext context) => KartuGrafik(
+    judul: 'Omzet terkirim per bulan',
+    keterangan: '$bulanTren bulan terakhir. Sentuh atau arahkan ke satu bulan.',
+    child: GrafikTren(tren: tren),
+  );
+}
+
+class KartuAlur extends ConsumerWidget {
+  const KartuAlur({super.key, required this.r, this.lihatPengiriman = true});
+  final RingkasanPesanan r;
+
+  /// Sales tidak punya menu Pengiriman; tahap siap angkut membuka daftar pesanannya.
+  final bool lihatPengiriman;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final go = ref.read(navMenuProvider.notifier).go;
+    return KartuGrafik(
+      judul: 'Alur pesanan',
+      keterangan:
+          'Posisi pesanan saat ini. Ketuk satu tahap untuk melihat daftarnya.',
+      child: DiagramAlur(
+        tahap: [
+          TahapAlur(
+            label: 'Menunggu persetujuan',
+            jumlah: r.totalMenunggu,
+            catatan:
+                'BM ${r.menunggu[0]} · RM ${r.menunggu[1]} · Owner ${r.menunggu[2]}',
+            onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+          ),
+          TahapAlur(
+            label: 'Perlu disiapkan',
+            jumlah: r.perluDisiapkan.length,
+            catatan: r.perluDisiapkan.isEmpty
+                ? null
+                : 'tertua ${umurPesanan(r.perluDisiapkan.first.tanggal)}',
+            onTap: () => bukaPerluSiapkan(context),
+          ),
+          TahapAlur(
+            label: 'Siap angkut',
+            jumlah: r.siapAngkut,
+            onTap: () => go(lihatPengiriman ? 'Pengiriman' : 'Pesanan'),
+          ),
+          TahapAlur(
+            label: 'Terkirim bulan ini',
+            jumlah: r.terkirimBulanIni,
+            onTap: () => go('Pesanan'),
+          ),
+        ],
       ),
     );
+  }
+}
 
-String _umur(DateTime t) {
+void bukaPerluSiapkan(BuildContext context) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => Scaffold(
+      appBar: AppBar(title: const Text('Perlu disiapkan')),
+      body: const PesananList(perluSiapAwal: true),
+    ),
+  ),
+);
+
+String umurPesanan(DateTime t) {
   final h = DateTime.now().difference(t).inDays;
   return h <= 0 ? 'hari ini' : '$h hari lalu';
 }
@@ -214,7 +354,7 @@ class _Perhatian extends StatelessWidget {
           warna: warnaPesanan(PesananStatus.ditolak),
           nilai: '${r.macet.length}',
           catatan:
-              'tertua: ${r.macet.first.customerNama}, ${_umur(r.macet.first.tanggal)} '
+              'tertua: ${r.macet.first.customerNama}, ${umurPesanan(r.macet.first.tanggal)} '
               '(${r.macet.first.labelStatus.toLowerCase()})',
           onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
         ),
@@ -225,8 +365,8 @@ class _Perhatian extends StatelessWidget {
           label: 'Menunggu inventory menyiapkan',
           warna: warnaPesanan(PesananStatus.disetujui),
           nilai: '${r.perluDisiapkan.length}',
-          catatan: 'tertua: ${_umur(r.perluDisiapkan.first.tanggal)}',
-          onTap: () => _bukaPerluSiapkan(context),
+          catatan: 'tertua: ${umurPesanan(r.perluDisiapkan.first.tanggal)}',
+          onTap: () => bukaPerluSiapkan(context),
         ),
     ];
     return BagianBeranda(
@@ -243,7 +383,7 @@ class _Perhatian extends StatelessWidget {
 }
 
 /// Satu unit pembanding (sales, supervisor, atau cabang) dengan batang proporsi omzetnya.
-class _BarisBanding extends StatelessWidget {
+class _BarisBanding extends StatefulWidget {
   const _BarisBanding({
     required this.nama,
     required this.omzet,
@@ -258,35 +398,48 @@ class _BarisBanding extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_BarisBanding> createState() => _BarisBandingState();
+}
+
+class _BarisBandingState extends State<_BarisBanding> {
+  bool _sorot = false;
+
+  @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text(nama, style: t.bodyLarge)),
-                  Text(rupiah(omzet), style: t.titleSmall),
-                  const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
-                ],
-              ),
-              const SizedBox(height: 4),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(2),
-                child: LinearProgressIndicator(
-                  value: maks <= 0 ? 0 : (omzet / maks).clamp(0, 1).toDouble(),
-                  minHeight: 4,
+    return MouseRegion(
+      onEnter: (_) => setState(() => _sorot = true),
+      onExit: (_) => setState(() => _sorot = false),
+      child: InkWell(
+        onTap: widget.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(widget.nama, style: t.bodyLarge)),
+                    Text(rupiah(widget.omzet), style: t.titleSmall),
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: warnaNetral,
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(catatan, style: t.bodySmall),
-            ],
+                const SizedBox(height: 6),
+                BatangProporsi(
+                  nilai: widget.omzet,
+                  maks: widget.maks,
+                  sorot: _sorot,
+                ),
+                const SizedBox(height: 6),
+                Text(widget.catatan, style: t.bodySmall),
+              ],
+            ),
           ),
         ),
       ),
@@ -552,8 +705,8 @@ class _AlurGudang extends ConsumerWidget {
           nilai: '${r.perluDisiapkan.length}',
           catatan: r.perluDisiapkan.isEmpty
               ? 'tidak ada antrean'
-              : 'tertua: ${_umur(r.perluDisiapkan.first.tanggal)}',
-          onTap: () => _bukaPerluSiapkan(context),
+              : 'tertua: ${umurPesanan(r.perluDisiapkan.first.tanggal)}',
+          onTap: () => bukaPerluSiapkan(context),
         ),
         BarisAngka(
           label: 'Siap angkut, belum dijadwalkan',
@@ -580,78 +733,6 @@ class _AlurGudang extends ConsumerWidget {
             onTap: () => go('Stok'),
           ),
       ]),
-    );
-  }
-}
-
-/// Jawab: apakah omzet disetujui naik atau turun dalam enam bulan terakhir.
-class _Tren extends StatelessWidget {
-  const _Tren({required this.tren});
-  final List<OmzetBulan> tren;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = Theme.of(context).textTheme;
-    final maks = tren.fold<double>(0, (a, b) => a > b.omzet ? a : b.omzet);
-    final bulan = DateFormat('MMM', 'id_ID');
-    final warna = Theme.of(context).colorScheme.primary;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Semantics(
-        label:
-            'Omzet terkirim per bulan: ${[for (final o in tren) '${bulan.format(o.bulan)} ${rupiah(o.omzet)}'].join(', ')}',
-        child: ExcludeSemantics(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Omzet terkirim per bulan, 6 bulan terakhir',
-                style: t.titleMedium,
-              ),
-              const SizedBox(height: 12),
-              if (maks == 0)
-                Text('Belum ada pesanan terkirim.', style: t.bodySmall)
-              else
-                SizedBox(
-                  height: 120,
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      for (final o in tren)
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                Text(
-                                  o.omzet == 0 ? '' : rupiah(o.omzet),
-                                  style: t.labelSmall,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Container(
-                                  height: o.omzet == 0
-                                      ? 2
-                                      : 70 * o.omzet / maks,
-                                  color: o == tren.last
-                                      ? warna
-                                      : warna.withValues(alpha: 0.4),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(bulan.format(o.bulan), style: t.bodySmall),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

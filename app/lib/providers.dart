@@ -5,6 +5,7 @@ import 'config.dart';
 import 'data/demo_repository.dart';
 import 'data/repository.dart';
 import 'data/supabase_repository.dart';
+import 'models/belanja.dart';
 import 'models/models.dart';
 
 final repositoryProvider = Provider<Repository>(
@@ -110,6 +111,33 @@ final siapKirimProvider = FutureProvider<List<Pesanan>>((ref) async {
         o,
   ];
 });
+
+/// Daftar belanja dan status retensi tiap customer, dihitung dari pesanan yang boleh dibaca
+/// peran ini (sales hanya miliknya, supervisor timnya, dan seterusnya).
+final belanjaProvider = Provider<AsyncValue<Map<String, BelanjaCustomer>>>(
+  (ref) => ref
+      .watch(pesananProvider)
+      .whenData((l) => hitungBelanja(l, DateTime.now())),
+);
+
+/// Tampilan halaman Customer: daftar biasa atau retensi, dan filter status awalnya. Dipakai
+/// kartu di Beranda untuk membuka halaman Customer langsung di daftar yang dimaksud.
+class TampilanCustomer {
+  const TampilanCustomer({this.retensi = false, this.status});
+  final bool retensi;
+  final StatusRetensi? status;
+}
+
+class TampilanCustomerNotifier extends Notifier<TampilanCustomer> {
+  @override
+  TampilanCustomer build() => const TampilanCustomer();
+  void set(TampilanCustomer t) => state = t;
+}
+
+final tampilanCustomerProvider =
+    NotifierProvider<TampilanCustomerNotifier, TampilanCustomer>(
+      TampilanCustomerNotifier.new,
+    );
 
 final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {
   ref.watch(sessionProvider);

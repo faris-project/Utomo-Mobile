@@ -9,6 +9,7 @@ import '../providers.dart';
 import 'format.dart';
 import 'komponen.dart';
 import 'pesanan_form.dart';
+import 'retensi.dart';
 import 'theme.dart';
 
 Future<void> tampilkanDetailCustomer(BuildContext context, Customer c) {
@@ -89,7 +90,8 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
   Widget build(BuildContext context) {
     final c = widget.customer;
     final t = Theme.of(context).textTheme;
-    final sales = ref.watch(sessionProvider).value?.role == UserRole.sales;
+    final peran = ref.watch(sessionProvider).value?.role;
+    final sales = peran == UserRole.sales;
     // Satu kecamatan, terdekat dulu (yang belum punya lokasi di akhir).
     final lain = <Customer>[
       for (final o in ref.watch(customersProvider).value ?? const <Customer>[])
@@ -203,6 +205,12 @@ class _CustomerDetailState extends ConsumerState<CustomerDetail> {
                     ),
             ),
             const Divider(),
+            if (sales || (peran?.dashboardKomprehensif ?? false)) ...[
+              const SizedBox(height: 8),
+              DaftarBelanjaCustomer(customer: c),
+              const SizedBox(height: 8),
+              const Divider(),
+            ],
             if (lain.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(

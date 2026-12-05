@@ -87,7 +87,12 @@ void main() {
       expect(r.omzetBulanLaluSepadan, 200, reason: 'tanggal 25 belum terjadi');
       expect(r.perubahanPersen, 50);
       expect(r.tren.last.omzet, 300);
-      expect(r.tren[4].omzet, 1100, reason: 'bulan lalu penuh di tren');
+      expect(r.tren.length, bulanTren);
+      expect(
+        r.tren[bulanTren - 2].omzet,
+        1100,
+        reason: 'bulan lalu penuh di tren',
+      );
       expect(r.perluDisiapkan.map((p) => p.id), ['d']);
     });
 
@@ -155,6 +160,29 @@ void main() {
     ),
   ]) {
     for (final size in [const Size(360, 740), const Size(1200, 900)]) {
+      for (final (tombol, wajib) in [
+        ('Masuk sebagai Sales', ['Omzet terkirim per bulan', 'Alur pesanan']),
+        ('Masuk sebagai Inventory', ['Antrean gudang']),
+        ('Masuk sebagai Kurir', ['Tujuan pengiriman Anda']),
+      ]) {
+        for (final size in [const Size(360, 740), const Size(1200, 900)]) {
+          testWidgets(
+            'Beranda peran operasional: $tombol punya grafik, ${size.width.toInt()} px',
+            (t) async {
+              await _buka(t, tombol, size);
+              for (final judul in wajib) {
+                await t.scrollUntilVisible(
+                  find.text(judul),
+                  200,
+                  scrollable: find.byType(Scrollable).first,
+                );
+                expect(find.text(judul), findsOneWidget);
+              }
+            },
+          );
+        }
+      }
+
       testWidgets(
         '$tombol: ringkasan sesuai jenjang, ${size.width.toInt()} px',
         (t) async {

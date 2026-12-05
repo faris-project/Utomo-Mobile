@@ -9,6 +9,7 @@ import 'filter_bar.dart';
 import 'format.dart';
 import 'komponen.dart';
 import 'pesanan_form.dart';
+import 'retensi.dart';
 import 'theme.dart';
 
 class CustomerPage extends ConsumerWidget {
@@ -34,57 +35,82 @@ class CustomerPage extends ConsumerWidget {
     final bisaTulis =
         (profil?.role.bisaTulisCustomer ?? false) && profil?.cabangId != null;
 
+    final tampilan = ref.watch(tampilanCustomerProvider);
+    final bisaRetensi =
+        profil != null &&
+        (profil.role == UserRole.sales || profil.role.dashboardKomprehensif);
+    final retensi = bisaRetensi && tampilan.retensi;
+
     return KolomTengah(
       child: Column(
         children: [
-          FilterBar(
-            aksi: bisaTulis
-                ? IconButton.filled(
-                    tooltip: 'Tambah customer',
-                    onPressed: () => _tambah(context, ref),
-                    icon: const Icon(Icons.add),
-                  )
-                : null,
-          ),
-          const Divider(),
-          Expanded(
-            child: data.when(
-              loading: () => const RangkaDaftar(),
-              error: (e, _) => StatusError(
-                apa: 'daftar customer',
-                error: e,
-                onCoba: () => ref.invalidate(customersProvider),
+          if (bisaRetensi)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(value: false, label: Text('Semua customer')),
+                  ButtonSegment(value: true, label: Text('Retensi')),
+                ],
+                selected: {retensi},
+                onSelectionChanged: (s) => ref
+                    .read(tampilanCustomerProvider.notifier)
+                    .set(TampilanCustomer(retensi: s.first)),
               ),
-              data: (list) {
-                if (list.isNotEmpty) {
-                  return ListView.separated(
-                    itemCount: list.length,
-                    separatorBuilder: (_, _) => const Divider(),
-                    itemBuilder: (_, i) => _BarisCustomer(
-                      customer: list[i],
-                      tombolPesan: tombolPesan,
-                    ),
-                  );
-                }
-                if (semua.isEmpty) {
-                  return StatusKosong(
-                    judul: 'Belum ada customer',
-                    pesan: tombolPesan
-                        ? 'Customer yang ditugaskan kepada Anda muncul di sini. Anda juga bisa menambah customer baru.'
-                        : 'Tambahkan customer pertama untuk cabang ini.',
-                    aksi: bisaTulis ? 'Tambah customer' : null,
-                    onAksi: bisaTulis ? () => _tambah(context, ref) : null,
-                  );
-                }
-                return StatusKosong(
-                  judul: 'Tidak ada yang cocok',
-                  pesan: 'Tidak ada customer yang sesuai dengan pencarian atau filter.',
-                  aksi: 'Hapus pencarian dan filter',
-                  onAksi: ref.read(filterProvider.notifier).reset,
-                );
-              },
             ),
-          ),
+          if (retensi)
+            const Expanded(child: RetensiView())
+          else ...[
+            FilterBar(
+              aksi: bisaTulis
+                  ? IconButton.filled(
+                      tooltip: 'Tambah customer',
+                      onPressed: () => _tambah(context, ref),
+                      icon: const Icon(Icons.add),
+                    )
+                  : null,
+            ),
+            const Divider(),
+            Expanded(
+              child: data.when(
+                loading: () => const RangkaDaftar(),
+                error: (e, _) => StatusError(
+                  apa: 'daftar customer',
+                  error: e,
+                  onCoba: () => ref.invalidate(customersProvider),
+                ),
+                data: (list) {
+                  if (list.isNotEmpty) {
+                    return ListView.separated(
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) => const Divider(),
+                      itemBuilder: (_, i) => _BarisCustomer(
+                        customer: list[i],
+                        tombolPesan: tombolPesan,
+                      ),
+                    );
+                  }
+                  if (semua.isEmpty) {
+                    return StatusKosong(
+                      judul: 'Belum ada customer',
+                      pesan: tombolPesan
+                          ? 'Customer yang ditugaskan kepada Anda muncul di sini. Anda juga bisa menambah customer baru.'
+                          : 'Tambahkan customer pertama untuk cabang ini.',
+                      aksi: bisaTulis ? 'Tambah customer' : null,
+                      onAksi: bisaTulis ? () => _tambah(context, ref) : null,
+                    );
+                  }
+                  return StatusKosong(
+                    judul: 'Tidak ada yang cocok',
+                    pesan: 'Tidak ada customer yang sesuai dengan pencarian atau filter.',
+                    aksi: 'Hapus pencarian dan filter',
+                    onAksi: ref.read(filterProvider.notifier).reset,
+                  );
+                },
+              ),
+            ),
+          ],
         ],
       ),
     );

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/models.dart';
 import '../providers.dart';
 import 'absensi_page.dart';
+import 'beranda_peran.dart';
 import 'customer_page.dart';
 import 'dashboard_manajemen.dart';
 import 'format.dart';
@@ -179,6 +180,7 @@ class BerandaPage extends ConsumerWidget {
         children: [
           const CatatanDataUji(),
           if (profile.role.bisaAbsen) const AbsensiCard(),
+          GrafikPeran(role: profile.role),
           ...kartu,
         ],
       ),

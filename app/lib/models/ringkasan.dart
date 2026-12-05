@@ -3,6 +3,9 @@ import 'models.dart';
 /// Pesanan diajukan yang belum diputus lebih dari ini dianggap macet.
 const hariMacet = 3;
 
+/// Panjang riwayat omzet yang dihitung untuk grafik tren.
+const bulanTren = 12;
+
 class OmzetBulan {
   const OmzetBulan(this.bulan, this.omzet);
   final DateTime bulan;
@@ -26,6 +29,7 @@ class RingkasanPesanan {
     required this.perluDisiapkan,
     required this.macet,
     required this.menungguBatal,
+    required this.siapAngkut,
     required this.tren,
   });
 
@@ -53,7 +57,10 @@ class RingkasanPesanan {
   /// Pesanan disetujui yang pembatalannya menunggu keputusan.
   final List<Pesanan> menungguBatal;
 
-  /// Omzet terkirim enam bulan terakhir, bulan berjalan paling akhir.
+  /// Siap angkut dan belum terkirim (sudah disiapkan inventory, belum sampai ke customer).
+  final int siapAngkut;
+
+  /// Omzet terkirim [bulanTren] bulan terakhir, bulan berjalan paling akhir.
   final List<OmzetBulan> tren;
 
   int get totalMenunggu => menunggu.fold(0, (a, b) => a + b);
@@ -81,8 +88,9 @@ class RingkasanPesanan {
     final siapkan = <Pesanan>[];
     final macet = <Pesanan>[];
     final batal = <Pesanan>[];
+    var siapAngkut = 0;
     final perBulan = {
-      for (var i = 0; i < 6; i++) i: 0.0,
+      for (var i = 0; i < bulanTren; i++) i: 0.0,
     }; // i = berapa bulan lalu
     for (final p in list) {
       switch (p.status) {
@@ -94,10 +102,14 @@ class RingkasanPesanan {
           if (p.pembatalan != null) batal.add(p);
           final t = p.terkirimAt;
           if (t == null) {
-            if (!p.siap) siapkan.add(p);
+            if (p.siap) {
+              siapAngkut++;
+            } else {
+              siapkan.add(p);
+            }
             break;
           }
-          for (var i = 0; i < 6; i++) {
+          for (var i = 0; i < bulanTren; i++) {
             if (bulan(t, -i)) perBulan[i] = perBulan[i]! + p.total;
           }
           if (bulan(t, 0)) {
@@ -128,8 +140,9 @@ class RingkasanPesanan {
       perluDisiapkan: siapkan,
       macet: macet,
       menungguBatal: batal,
+      siapAngkut: siapAngkut,
       tren: [
-        for (var i = 5; i >= 0; i--)
+        for (var i = bulanTren - 1; i >= 0; i--)
           OmzetBulan(DateTime(now.year, now.month - i), perBulan[i]!),
       ],
     );
