@@ -117,10 +117,11 @@ do $$ declare ok boolean; pid uuid := current_setting('uji.pid')::uuid; om numer
   reset role;
   assert (select status from pesanan where id = pid) = 'disetujui', 'disetujui setelah tiga tingkat';
 
+  -- Omzet baru dicatat saat tujuan pengiriman ditutup Terkirim (migrasi 028), bukan saat disetujui.
   select omzet into om from penjualan
     where customer_id = '00000000-0000-0000-0000-0000000000c1'
       and periode = date_trunc('month', current_date)::date;
-  assert om = 850000, 'omzet bulan ini harus masuk penjualan: ' || coalesce(om::text, 'null');
+  assert om is null, 'omzet tidak boleh tercatat saat disetujui: ' || coalesce(om::text, 'null');
 
   perform pg_temp.as_user('00000000-0000-0000-0000-000000000011');
   ok := false;

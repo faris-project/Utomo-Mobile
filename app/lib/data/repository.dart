@@ -138,6 +138,18 @@ abstract class Repository {
     String? catatan,
   });
 
+  /// Sales, supervisor, atau BM mengajukan pembatalan pesanan yang sudah disetujui penuh
+  /// (belum berangkat). Alasan wajib.
+  Future<void> ajukanPembatalan(String pesananId, String alasan);
+
+  /// Atasan pengaju memutuskan: BM untuk pengaju sales/supervisor, RM untuk pengaju BM, Owner
+  /// untuk semuanya. Pengaju tidak boleh memutuskan sendiri; menolak wajib beralasan.
+  Future<void> putuskanPembatalan(
+    String pesananId, {
+    required bool setuju,
+    String? catatan,
+  });
+
   /// Keputusan BM, RM, dan Owner atas pesanan ini, urut waktu.
   Future<List<Persetujuan>> riwayatPersetujuan(String pesananId);
 

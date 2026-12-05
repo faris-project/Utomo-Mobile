@@ -99,8 +99,8 @@ class BerandaPage extends ConsumerWidget {
                 .where(
                   (p) =>
                       p.status == PesananStatus.disetujui &&
-                      p.tanggal.year == now.year &&
-                      p.tanggal.month == now.month,
+                      p.terkirimAt?.year == now.year &&
+                      p.terkirimAt?.month == now.month,
                 )
                 .fold<double>(0, (a, p) => a + p.total);
             final putus = n(PesananStatus.disetujui) + n(PesananStatus.ditolak);
@@ -110,7 +110,7 @@ class BerandaPage extends ConsumerWidget {
                 UtamaBeranda(
                   nilai: rupiah(bulanIni),
                   keterangan:
-                      'disetujui bulan ini'
+                      'terkirim bulan ini'
                       '${putus == 0 ? '' : ' · ${persen(n(PesananStatus.disetujui) / putus * 100)} dari $putus pesanan yang diputuskan'}',
                 ),
                 DaftarBeranda([

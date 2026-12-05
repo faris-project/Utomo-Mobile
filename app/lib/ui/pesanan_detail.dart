@@ -57,7 +57,9 @@ class PesananDetail extends ConsumerWidget {
     try {
       await kerja();
       ref.invalidate(pesananProvider);
-      // Pesanan disetujui masuk ke omzet, jadi hasil analisa ikut berubah.
+      ref.invalidate(stokProvider);
+      ref.invalidate(pengirimanProvider);
+      // Omzet masuk ke omzet, jadi hasil analisa ikut berubah.
       ref.invalidate(analisaProvider);
       ref.invalidate(salesStatProvider);
       messenger.showSnackBar(SnackBar(content: Text(sukses)));
@@ -96,6 +98,17 @@ class PesananDetail extends ConsumerWidget {
       1 => 'Owner',
       _ => null,
     };
+    final bisaAjukanBatal =
+        p.status == PesananStatus.disetujui &&
+        !p.terkirim &&
+        p.pembatalan == null &&
+        (milikSendiri ||
+            profile.role == UserRole.supervisor ||
+            profile.role == UserRole.branchManager);
+    final bisaPutusBatal =
+        p.pembatalan != null &&
+        p.pembatalan!.diajukanOleh != profile.id &&
+        (profile.role == UserRole.owner || profile.role == p.giliranPutusBatal);
     final aksi = <Widget>[
       if (milikSendiri && p.status.bisaDiedit)
         OutlinedButton(
@@ -159,6 +172,71 @@ class PesananDetail extends ConsumerWidget {
           },
           child: const Text('Setujui'),
         ),
+      if (bisaAjukanBatal)
+        OutlinedButton(
+          onPressed: () async {
+            final alasan = await showDialog<String>(
+              context: context,
+              builder: (_) => DialogTeks(
+                judul: 'Ajukan pembatalan?',
+                label: 'Alasan pembatalan',
+                aksi: 'Ajukan',
+              ),
+            );
+            if (alasan == null || !context.mounted) return;
+            await _jalankan(
+              context,
+              ref,
+              () => repo.ajukanPembatalan(p.id, alasan),
+              'Pembatalan diajukan, menunggu keputusan atasan.',
+            );
+          },
+          child: const Text('Ajukan pembatalan'),
+        ),
+      if (bisaPutusBatal) ...[
+        OutlinedButton(
+          onPressed: () async {
+            final alasan = await showDialog<String>(
+              context: context,
+              builder: (_) => DialogTeks(
+                judul: 'Tolak pembatalan?',
+                label: 'Alasan penolakan',
+                aksi: 'Tolak',
+              ),
+            );
+            if (alasan == null || !context.mounted) return;
+            await _jalankan(
+              context,
+              ref,
+              () =>
+                  repo.putuskanPembatalan(p.id, setuju: false, catatan: alasan),
+              'Pembatalan ditolak, pesanan tetap berjalan.',
+            );
+          },
+          child: const Text('Tolak'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            if (!await _konfirmasi(
+                  context,
+                  'Setujui pembatalan?',
+                  'Pesanan untuk ${p.customerNama} dibatalkan. Barang yang sudah '
+                      'disiapkan kembali ke stok. Tidak bisa dibatalkan lagi.',
+                  'Batalkan pesanan',
+                ) ||
+                !context.mounted) {
+              return;
+            }
+            await _jalankan(
+              context,
+              ref,
+              () => repo.putuskanPembatalan(p.id, setuju: true),
+              'Pesanan dibatalkan.',
+            );
+          },
+          child: const Text('Setujui pembatalan'),
+        ),
+      ],
       if (p.status == PesananStatus.disetujui && profile.role.bisaSiapkan)
         FilledButton(
           onPressed: () => Navigator.of(context).push<void>(
@@ -254,6 +332,25 @@ class PesananDetail extends ConsumerWidget {
                 tahap: p.tahapSetuju,
                 status: p.status,
               ),
+              if (p.pembatalan != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Pembatalan diajukan oleh ${p.pembatalan!.nama ?? p.pembatalan!.peran.label} '
+                    '(${tanggalPendek(p.pembatalan!.waktu)}), menunggu '
+                    '${p.giliranPutusBatal == UserRole.regionalManager ? 'RM' : 'BM'}. '
+                    'Alasan: ${p.pembatalan!.alasan}',
+                    style: t.bodyMedium,
+                  ),
+                ),
+              if (p.status == PesananStatus.dibatalkan && p.alasanBatal != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Dibatalkan. Alasan: ${p.alasanBatal}',
+                    style: t.bodyMedium,
+                  ),
+                ),
               if (p.status == PesananStatus.disetujui && !p.siap)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

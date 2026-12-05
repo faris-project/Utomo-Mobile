@@ -543,6 +543,114 @@ void main() {
       }
     });
 
+    test('pembatalan pesanan disetujui: diajukan, diputus BM, stok kembali, pengiriman dilepas', () async {
+      final repo = DemoRepository();
+      final ids = await buatPesanan(repo, n: 1, qty: 5);
+      await setujuiPenuh(repo, ids);
+      await siapkan(repo, ids);
+      final id = ids.single;
+      Future<Pesanan> ambil() async =>
+          (await repo.pesanan()).firstWhere((o) => o.id == id);
+      Future<double> saldo() async =>
+          (await repo.stok((await repo.login('inventory@demo', 'x')).cabangId!))
+              .first
+              .saldo;
+      final sesudahSiap = await saldo();
+
+      await repo.login('inventory@demo', 'x');
+      await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: ids);
+
+      await repo.login('sales@demo', 'x');
+      expect(
+        () => repo.ajukanPembatalan(id, '  '),
+        throwsException,
+        reason: 'alasan wajib',
+      );
+      await repo.ajukanPembatalan(id, 'Customer batal');
+      expect(
+        () => repo.ajukanPembatalan(id, 'lagi'),
+        throwsException,
+        reason: 'pengajuan ganda',
+      );
+      expect(
+        () => repo.putuskanPembatalan(id, setuju: true),
+        throwsException,
+        reason: 'pengaju tidak memutuskan sendiri',
+      );
+      for (final akun in ['supervisor@demo', 'rm@demo']) {
+        await repo.login(akun, 'x');
+        expect(
+          () => repo.putuskanPembatalan(id, setuju: true),
+          throwsException,
+          reason: '$akun bukan giliran',
+        );
+      }
+
+      await repo.login('bm@demo', 'x');
+      expect(
+        () => repo.putuskanPembatalan(id, setuju: false),
+        throwsException,
+        reason: 'menolak wajib beralasan',
+      );
+      await repo.putuskanPembatalan(id, setuju: false, catatan: 'Masih jadi');
+      expect((await ambil()).status, PesananStatus.disetujui);
+      expect((await ambil()).pembatalan, isNull);
+
+      await repo.login('supervisor@demo', 'x');
+      await repo.ajukanPembatalan(id, 'Salah pesan');
+      await repo.login('bm@demo', 'x');
+      await repo.putuskanPembatalan(id, setuju: true);
+      final o = await ambil();
+      expect(o.status, PesananStatus.dibatalkan);
+      expect(o.alasanBatal, 'Salah pesan');
+      expect(o.siap, isFalse, reason: 'penyiapan direset');
+      expect(await saldo(), sesudahSiap + 5, reason: 'stok kembali');
+      final g = (await repo.pengiriman()).single;
+      expect(g.status, PengirimanStatus.selesai);
+      expect(g.stops.single.status, StopStatus.gagal);
+      expect(
+        () => repo.ajukanPembatalan(id, 'x'),
+        throwsException,
+        reason: 'sudah dibatalkan',
+      );
+    });
+
+    test('pesanan di jalan atau sudah terkirim tidak bisa dibatalkan; omzet dihitung saat terkirim', () async {
+      final repo = DemoRepository();
+      final ids = await buatPesanan(repo, n: 1, qty: 5);
+      await setujuiPenuh(repo, ids);
+      await siapkan(repo, ids);
+      final id = ids.single;
+      Future<Pesanan> ambil() async =>
+          (await repo.pesanan()).firstWhere((o) => o.id == id);
+      expect((await ambil()).terkirim, isFalse);
+
+      await repo.buatPengiriman(kurirId: 'u-miles', pesananIds: ids);
+      final g = (await repo.pengiriman()).single;
+      await repo.login('miles@demo', 'x');
+      await repo.ambilPesanan(g.id, g.stops.single.kode!, {
+        for (final i in (await ambil()).items) i.produkId: i.qty,
+      });
+      await repo.berangkatPengiriman(g.id);
+
+      await repo.login('bm@demo', 'x');
+      expect(
+        () => repo.ajukanPembatalan(id, 'Batal'),
+        throwsException,
+        reason: 'sedang di jalan',
+      );
+
+      await repo.login('miles@demo', 'x');
+      await repo.selesaikanStop(g.stops.single.id, terkirim: true);
+      expect((await ambil()).terkirim, isTrue);
+      await repo.login('bm@demo', 'x');
+      expect(
+        () => repo.ajukanPembatalan(id, 'Batal'),
+        throwsException,
+        reason: 'sudah terkirim',
+      );
+    });
+
     test('pengiriman: muatan harus cocok, terkirim tak menyentuh stok, gagal mengembalikan', () async {
       final repo = DemoRepository();
       final ids = await buatPesanan(repo, n: 2, qty: 5);
@@ -762,7 +870,11 @@ void main() {
       expect(m['Menunggu RM'], 1);
       expect(m['Menunggu Owner'], 1);
       expect(m['Ditolak'], 2);
-      expect(m['Siap angkut'], 4); // 5 siap, 1 gagal kirim kembali ke penyiapan
+      expect(
+        m['Siap angkut'],
+        2,
+      ); // 5 siap, 1 gagal kirim kembali ke penyiapan, 2 sudah terkirim
+      expect(m['Terkirim'], 2);
       // perlu disiapkan: 3 awal + 1 yang gagal kirim dan direset
       expect(m['Perlu disiapkan'], 4);
       expect(

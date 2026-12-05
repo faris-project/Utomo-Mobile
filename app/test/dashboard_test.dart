@@ -17,6 +17,7 @@ Pesanan _p(
   double total = 100,
   int tahap = 0,
   bool siap = false,
+  DateTime? terkirim,
 }) => Pesanan(
   id: id,
   customerId: 'c',
@@ -27,6 +28,7 @@ Pesanan _p(
   total: total,
   tahapSetuju: tahap,
   siapAt: siap ? tgl : null,
+  terkirimAt: terkirim,
 );
 
 Future<void> _buka(WidgetTester t, String tombol, Size size) async {
@@ -52,17 +54,56 @@ void main() {
   group('RingkasanPesanan', () {
     final now = DateTime(2026, 12, 10);
 
-    test('omzet bulan ini dibanding bulan lalu pada tanggal yang sama', () {
+    test('omzet dihitung saat terkirim, dibanding bulan lalu pada tanggal yang sama', () {
       final r = RingkasanPesanan.hitung([
-        _p('a', DateTime(2026, 12, 2), PesananStatus.disetujui, total: 300),
-        _p('b', DateTime(2026, 11, 5), PesananStatus.disetujui, total: 200),
-        _p('c', DateTime(2026, 11, 25), PesananStatus.disetujui, total: 900),
+        _p(
+          'a',
+          DateTime(2026, 12, 2),
+          PesananStatus.disetujui,
+          total: 300,
+          terkirim: DateTime(2026, 12, 4),
+        ),
+        _p(
+          'b',
+          DateTime(2026, 11, 5),
+          PesananStatus.disetujui,
+          total: 200,
+          terkirim: DateTime(2026, 11, 6),
+        ),
+        _p(
+          'c',
+          DateTime(2026, 11, 20),
+          PesananStatus.disetujui,
+          total: 900,
+          terkirim: DateTime(2026, 11, 25),
+        ),
+        _p('d', DateTime(2026, 12, 3), PesananStatus.disetujui, total: 500),
+        _p('e', DateTime(2026, 12, 3), PesananStatus.dibatalkan, total: 700),
       ], now);
-      expect(r.omzetBulanIni, 300);
+      expect(r.omzetBulanIni, 300, reason: 'd belum terkirim, e dibatalkan');
+      expect(r.terkirimBulanIni, 1);
+      expect(r.disetujuiBulanIni, 2, reason: 'pesanan masuk: a dan d');
+      expect(r.nilaiMasukBulanIni, 800);
       expect(r.omzetBulanLaluSepadan, 200, reason: 'tanggal 25 belum terjadi');
       expect(r.perubahanPersen, 50);
       expect(r.tren.last.omzet, 300);
       expect(r.tren[4].omzet, 1100, reason: 'bulan lalu penuh di tren');
+      expect(r.perluDisiapkan.map((p) => p.id), ['d']);
+    });
+
+    test('pembatalan yang menunggu keputusan terdaftar', () {
+      final menunggu = _p('x', DateTime(2026, 12, 3), PesananStatus.disetujui)
+          .copyWith(
+            pembatalan: PembatalanPesanan(
+              alasan: 'Customer batal',
+              diajukanOleh: 'u1',
+              peran: UserRole.sales,
+              waktu: DateTime(2026, 12, 9),
+            ),
+          );
+      final r = RingkasanPesanan.hitung([menunggu], now);
+      expect(r.menungguBatal.single.id, 'x');
+      expect(menunggu.giliranPutusBatal, UserRole.branchManager);
     });
 
     test('tanpa pembanding tidak ada persen; menunggu per tingkat; macet', () {

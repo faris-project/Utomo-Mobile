@@ -11,24 +11,34 @@ class OmzetBulan {
 
 /// Angka pesanan untuk satu cakupan (tim, cabang, atau semua). Murni dari daftar pesanan,
 /// jadi bisa dihitung ulang per supervisor, per cabang, atau per sales dengan fungsi yang sama.
+///
+/// Omzet diakui saat Terkirim (`terkirimAt`), bukan saat disetujui. Disetujui penuh dihitung
+/// sebagai pesanan masuk.
 class RingkasanPesanan {
   RingkasanPesanan._({
     required this.omzetBulanIni,
     required this.omzetBulanLaluSepadan,
+    required this.terkirimBulanIni,
     required this.disetujuiBulanIni,
+    required this.nilaiMasukBulanIni,
     required this.ditolakBulanIni,
     required this.menunggu,
     required this.perluDisiapkan,
     required this.macet,
+    required this.menungguBatal,
     required this.tren,
   });
 
-  /// Disetujui penuh, tanggal pesanan di bulan berjalan.
+  /// Total pesanan yang terkirim di bulan berjalan.
   final double omzetBulanIni;
 
   /// Bulan lalu sampai tanggal yang sama dengan hari ini, supaya adil dibanding bulan berjalan.
   final double omzetBulanLaluSepadan;
+  final int terkirimBulanIni;
+
+  /// Pesanan yang disetujui penuh di bulan berjalan (pesanan masuk), terkirim atau belum.
   final int disetujuiBulanIni;
+  final double nilaiMasukBulanIni;
   final int ditolakBulanIni;
 
   /// Pesanan Diajukan per tingkat: indeks 0 menunggu BM, 1 menunggu RM, 2 menunggu Owner.
@@ -40,7 +50,10 @@ class RingkasanPesanan {
   /// Diajukan lebih dari [hariMacet] hari, yang tertua dulu.
   final List<Pesanan> macet;
 
-  /// Omzet disetujui enam bulan terakhir, bulan berjalan paling akhir.
+  /// Pesanan disetujui yang pembatalannya menunggu keputusan.
+  final List<Pesanan> menungguBatal;
+
+  /// Omzet terkirim enam bulan terakhir, bulan berjalan paling akhir.
   final List<OmzetBulan> tren;
 
   int get totalMenunggu => menunggu.fold(0, (a, b) => a + b);
@@ -62,44 +75,59 @@ class RingkasanPesanan {
       return t.year == b.year && t.month == b.month;
     }
 
-    var ini = 0.0, lalu = 0.0, setuju = 0, tolak = 0;
+    var ini = 0.0, lalu = 0.0, masuk = 0.0;
+    var kirim = 0, setuju = 0, tolak = 0;
     final menunggu = [0, 0, 0];
     final siapkan = <Pesanan>[];
     final macet = <Pesanan>[];
+    final batal = <Pesanan>[];
     final perBulan = {
       for (var i = 0; i < 6; i++) i: 0.0,
     }; // i = berapa bulan lalu
     for (final p in list) {
       switch (p.status) {
         case PesananStatus.disetujui:
-          for (var i = 0; i < 6; i++) {
-            if (bulan(p.tanggal, -i)) perBulan[i] = perBulan[i]! + p.total;
-          }
           if (bulan(p.tanggal, 0)) {
-            ini += p.total;
             setuju++;
+            masuk += p.total;
           }
-          if (bulan(p.tanggal, -1) && p.tanggal.day <= now.day) lalu += p.total;
-          if (!p.siap) siapkan.add(p);
+          if (p.pembatalan != null) batal.add(p);
+          final t = p.terkirimAt;
+          if (t == null) {
+            if (!p.siap) siapkan.add(p);
+            break;
+          }
+          for (var i = 0; i < 6; i++) {
+            if (bulan(t, -i)) perBulan[i] = perBulan[i]! + p.total;
+          }
+          if (bulan(t, 0)) {
+            ini += p.total;
+            kirim++;
+          }
+          if (bulan(t, -1) && t.day <= now.day) lalu += p.total;
         case PesananStatus.ditolak:
           if (bulan(p.tanggal, 0)) tolak++;
         case PesananStatus.diajukan:
           menunggu[p.tahapSetuju.clamp(0, 2)]++;
           if (now.difference(p.tanggal).inDays > hariMacet) macet.add(p);
-        case PesananStatus.draft:
+        case PesananStatus.draft || PesananStatus.dibatalkan:
           break;
       }
     }
     macet.sort((a, b) => a.tanggal.compareTo(b.tanggal));
     siapkan.sort((a, b) => a.tanggal.compareTo(b.tanggal));
+    batal.sort((a, b) => a.pembatalan!.waktu.compareTo(b.pembatalan!.waktu));
     return RingkasanPesanan._(
       omzetBulanIni: ini,
       omzetBulanLaluSepadan: lalu,
+      terkirimBulanIni: kirim,
       disetujuiBulanIni: setuju,
+      nilaiMasukBulanIni: masuk,
       ditolakBulanIni: tolak,
       menunggu: menunggu,
       perluDisiapkan: siapkan,
       macet: macet,
+      menungguBatal: batal,
       tren: [
         for (var i = 5; i >= 0; i--)
           OmzetBulan(DateTime(now.year, now.month - i), perBulan[i]!),

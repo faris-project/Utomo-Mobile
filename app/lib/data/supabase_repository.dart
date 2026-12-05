@@ -469,7 +469,8 @@ class SupabaseRepository implements Repository {
 
   static const _kolomPesanan =
       'id, kode, customer_id, sales_id, tanggal, status, catatan, total, '
-      'tahap_setuju, siap_at, customer:customers(nama), sales:profiles(nama), '
+      'tahap_setuju, siap_at, terkirim_at, customer:customers(nama), sales:profiles(nama), '
+      'batal:pesanan_pembatalan(status, alasan, diajukan_oleh, created_at, pengaju:profiles!diajukan_oleh(nama, role)), '
       'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))';
 
   static const _kolomPengiriman =
@@ -590,6 +591,22 @@ class SupabaseRepository implements Repository {
   }) => _db.rpc(
     'setujui_pesanan',
     params: {'p_id': id, 'p_setuju': setuju, 'p_catatan': catatan},
+  );
+
+  @override
+  Future<void> ajukanPembatalan(String pesananId, String alasan) => _db.rpc(
+    'ajukan_pembatalan',
+    params: {'p_pesanan': pesananId, 'p_alasan': alasan},
+  );
+
+  @override
+  Future<void> putuskanPembatalan(
+    String pesananId, {
+    required bool setuju,
+    String? catatan,
+  }) => _db.rpc(
+    'putuskan_pembatalan',
+    params: {'p_pesanan': pesananId, 'p_setuju': setuju, 'p_catatan': catatan},
   );
 
   @override

@@ -1219,7 +1219,14 @@ class DemoRepository implements Repository {
     if (!terkirim && (catatan ?? '').trim().isEmpty) {
       throw Exception('Isi alasan bila gagal dikirim');
     }
-    if (!terkirim) _kembalikanStok(stop.pesananId);
+    if (!terkirim) {
+      _kembalikanStok(stop.pesananId);
+    } else {
+      final k = _pesanan.indexWhere((o) => o.id == stop.pesananId);
+      if (k >= 0 && !_pesanan[k].terkirim) {
+        _pesanan[k] = _pesanan[k].copyWith(terkirimAt: DateTime.now());
+      }
+    }
     final stops = [
       for (final s in g.stops)
         s.id == stopId
@@ -1374,6 +1381,122 @@ class DemoRepository implements Repository {
   }
 
   final _riwayat = <String, List<Persetujuan>>{};
+
+  bool _pesananDiJalan(String id) => _pengiriman.any(
+    (g) =>
+        g.status == PengirimanStatus.berangkat &&
+        g.stops.any(
+          (s) => s.pesananId == id && s.status == StopStatus.menunggu,
+        ),
+  );
+
+  @override
+  Future<void> ajukanPembatalan(String pesananId, String alasan) async {
+    final me = _session;
+    final i = _pesanan.indexWhere((o) => o.id == pesananId);
+    final o = i < 0 ? null : _pesanan[i];
+    final boleh =
+        me != null &&
+        o != null &&
+        ((me.role == UserRole.sales && o.salesId == me.id) ||
+            me.role == UserRole.supervisor ||
+            me.role == UserRole.branchManager);
+    if (!boleh) throw Exception('Pesanan tidak ditemukan');
+    if (o.status != PesananStatus.disetujui) {
+      throw Exception(
+        'Hanya pesanan yang sudah disetujui penuh yang diajukan batal',
+      );
+    }
+    if (o.terkirim) {
+      throw Exception('Pesanan sudah terkirim, tangani lewat retur');
+    }
+    if (_pesananDiJalan(o.id)) {
+      throw Exception(
+        'Pesanan sedang dalam perjalanan; tangani lewat gagal kirim dan retur',
+      );
+    }
+    if (alasan.trim().isEmpty) throw Exception('Isi alasan pembatalan');
+    if (o.pembatalan != null) {
+      throw Exception('Pembatalan pesanan ini sudah diajukan');
+    }
+    _pesanan[i] = o.copyWith(
+      pembatalan: PembatalanPesanan(
+        alasan: alasan.trim(),
+        diajukanOleh: me.id,
+        peran: me.role,
+        nama: me.nama,
+        waktu: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> putuskanPembatalan(
+    String pesananId, {
+    required bool setuju,
+    String? catatan,
+  }) async {
+    final me = _session;
+    final i = _pesanan.indexWhere((o) => o.id == pesananId);
+    final o = i < 0 ? null : _pesanan[i];
+    final r = o?.pembatalan;
+    if (me == null || o == null || r == null) {
+      throw Exception('Tidak ada pengajuan pembatalan untuk pesanan ini');
+    }
+    if (r.diajukanOleh == me.id) {
+      throw Exception('Pengaju tidak boleh memutuskan pembatalannya sendiri');
+    }
+    final ok =
+        me.role == UserRole.owner ||
+        (r.peran != UserRole.branchManager &&
+            me.role == UserRole.branchManager) ||
+        (r.peran == UserRole.branchManager &&
+            me.role == UserRole.regionalManager);
+    if (!ok) throw Exception('Bukan giliran Anda memutuskan pembatalan ini');
+    if (!setuju) {
+      if ((catatan ?? '').trim().isEmpty) {
+        throw Exception('Isi alasan penolakan');
+      }
+      _pesanan[i] = o.copyWith(hapusPembatalan: true);
+      return;
+    }
+    if (o.status != PesananStatus.disetujui ||
+        o.terkirim ||
+        _pesananDiJalan(o.id)) {
+      throw Exception(
+        'Pesanan sudah berubah, pembatalan tidak bisa dilanjutkan',
+      );
+    }
+    _kembalikanStok(o.id);
+    for (var k = 0; k < _pengiriman.length; k++) {
+      final g = _pengiriman[k];
+      if (!g.stops.any(
+        (s) => s.pesananId == o.id && s.status == StopStatus.menunggu,
+      )) {
+        continue;
+      }
+      final stops = [
+        for (final s in g.stops)
+          s.pesananId == o.id && s.status == StopStatus.menunggu
+              ? s.copyWith(
+                  status: StopStatus.gagal,
+                  catatan: 'Dibatalkan: pesanan dibatalkan',
+                )
+              : s,
+      ];
+      _pengiriman[k] = g.copyWith(
+        stops: stops,
+        status: stops.every((s) => s.status != StopStatus.menunggu)
+            ? PengirimanStatus.selesai
+            : g.status,
+      );
+    }
+    _pesanan[i] = _pesanan[i].copyWith(
+      status: PesananStatus.dibatalkan,
+      hapusPembatalan: true,
+      alasanBatal: r.alasan,
+    );
+  }
 
   @override
   Future<List<Persetujuan>> riwayatPersetujuan(String pesananId) async =>

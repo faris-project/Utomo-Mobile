@@ -636,7 +636,8 @@ enum PesananStatus {
   draft('draft', 'Draft'),
   diajukan('diajukan', 'Diajukan'),
   disetujui('disetujui', 'Disetujui'),
-  ditolak('ditolak', 'Ditolak');
+  ditolak('ditolak', 'Ditolak'),
+  dibatalkan('dibatalkan', 'Dibatalkan');
 
   const PesananStatus(this.kode, this.label);
   final String kode;
@@ -717,8 +718,29 @@ class Pesanan {
     this.items = const [],
     this.tahapSetuju = 0,
     this.siapAt,
+    this.terkirimAt,
+    this.pembatalan,
+    this.alasanBatal,
   });
   final String id;
+
+  /// Waktu tujuan pengiriman ditutup Terkirim; omzet diakui pada saat ini.
+  final DateTime? terkirimAt;
+  bool get terkirim => terkirimAt != null;
+
+  /// Pengajuan pembatalan yang menunggu keputusan, bila ada.
+  final PembatalanPesanan? pembatalan;
+
+  /// Alasan pembatalan yang sudah disetujui, untuk pesanan Dibatalkan.
+  final String? alasanBatal;
+
+  /// Peran yang memutuskan pengajuan pembatalan: BM untuk pengaju sales/supervisor,
+  /// RM untuk pengaju BM. Owner selalu boleh.
+  UserRole? get giliranPutusBatal => pembatalan == null
+      ? null
+      : (pembatalan!.peran == UserRole.branchManager
+            ? UserRole.regionalManager
+            : UserRole.branchManager);
 
   /// Berapa tingkat persetujuan yang sudah lewat saat status Diajukan (0 = menunggu BM).
   final int tahapSetuju;
@@ -743,7 +765,8 @@ class Pesanan {
       1 => 'Menunggu RM',
       _ => 'Menunggu Owner',
     },
-    PesananStatus.disetujui => siap ? 'Siap angkut' : 'Perlu disiapkan',
+    PesananStatus.disetujui =>
+      terkirim ? 'Terkirim' : (siap ? 'Siap angkut' : 'Perlu disiapkan'),
     _ => status.label,
   };
 
@@ -765,8 +788,15 @@ class Pesanan {
     List<PesananItem>? items,
     DateTime? siapAt,
     bool hapusSiap = false,
+    DateTime? terkirimAt,
+    PembatalanPesanan? pembatalan,
+    bool hapusPembatalan = false,
+    String? alasanBatal,
   }) => Pesanan(
     id: id,
+    terkirimAt: terkirimAt ?? this.terkirimAt,
+    pembatalan: hapusPembatalan ? null : (pembatalan ?? this.pembatalan),
+    alasanBatal: alasanBatal ?? this.alasanBatal,
     tahapSetuju: tahapSetuju ?? this.tahapSetuju,
     siapAt: hapusSiap ? null : (siapAt ?? this.siapAt),
     kode: kode,
@@ -781,8 +811,38 @@ class Pesanan {
     items: items ?? this.items,
   );
 
-  factory Pesanan.fromJson(Map<String, dynamic> j) => Pesanan(
+  factory Pesanan.fromJson(Map<String, dynamic> j) {
+    final batal = [
+      for (final e in (j['batal'] as List?) ?? const [])
+        Map<String, dynamic>.from(e as Map),
+    ];
+    final menunggu = batal.where((b) => b['status'] == 'menunggu').firstOrNull;
+    final disetujui = batal.where((b) => b['status'] == 'disetujui').lastOrNull;
+    return Pesanan._dariJson(j, menunggu, disetujui);
+  }
+
+  factory Pesanan._dariJson(
+    Map<String, dynamic> j,
+    Map<String, dynamic>? menunggu,
+    Map<String, dynamic>? disetujui,
+  ) => Pesanan(
     id: j['id'] as String,
+    terkirimAt: j['terkirim_at'] == null
+        ? null
+        : DateTime.parse(j['terkirim_at'] as String),
+    alasanBatal: disetujui?['alasan'] as String?,
+    pembatalan: menunggu == null
+        ? null
+        : PembatalanPesanan(
+            alasan: menunggu['alasan'] as String,
+            diajukanOleh: (menunggu['diajukan_oleh'] as String?) ?? '',
+            nama: (menunggu['pengaju'] as Map?)?['nama'] as String?,
+            peran: UserRole.values.firstWhere(
+              (r) => r.kode == (menunggu['pengaju'] as Map?)?['role'],
+              orElse: () => UserRole.sales,
+            ),
+            waktu: DateTime.parse(menunggu['created_at'] as String).toLocal(),
+          ),
     tahapSetuju: (j['tahap_setuju'] as num?)?.toInt() ?? 0,
     siapAt: j['siap_at'] == null
         ? null
@@ -1002,4 +1062,20 @@ class Persetujuan {
     2 => 'RM',
     _ => 'Owner',
   };
+}
+
+/// Pengajuan pembatalan pesanan yang sudah disetujui penuh, menunggu keputusan atasan pengaju.
+class PembatalanPesanan {
+  const PembatalanPesanan({
+    required this.alasan,
+    required this.diajukanOleh,
+    required this.peran,
+    required this.waktu,
+    this.nama,
+  });
+  final String alasan;
+  final String diajukanOleh;
+  final UserRole peran;
+  final DateTime waktu;
+  final String? nama;
 }

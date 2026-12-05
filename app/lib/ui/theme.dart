@@ -236,4 +236,5 @@ Color warnaPesanan(PesananStatus s) => switch (s) {
   PesananStatus.diajukan => warnaPerhatian,
   PesananStatus.disetujui => warnaBaik,
   PesananStatus.ditolak => warnaBuruk,
+  PesananStatus.dibatalkan => warnaNetral,
 };

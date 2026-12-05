@@ -10,6 +10,7 @@ import 'beranda_page.dart';
 import 'format.dart';
 import 'home_shell.dart';
 import 'komponen.dart';
+import 'pesanan_detail.dart';
 import 'pesanan_list.dart';
 import 'theme.dart';
 
@@ -129,14 +130,13 @@ class _Omzet extends StatelessWidget {
         ? 'belum ada pembanding bulan lalu'
         : '${d >= 0 ? 'naik' : 'turun'} ${persen(d.abs())} dari periode sama bulan lalu '
               '(${rupiah(r.omzetBulanLaluSepadan)})';
-    final putus = r.persenDisetujui;
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
       child: UtamaBeranda(
         nilai: rupiah(r.omzetBulanIni),
         keterangan:
-            'pesanan disetujui bulan ini · $banding'
-            '${putus == null ? '' : ' · ${persen(putus)} pesanan yang diputuskan disetujui'}',
+            'omzet terkirim bulan ini · $banding · pesanan masuk '
+            '${r.disetujuiBulanIni} (${rupiah(r.nilaiMasukBulanIni)})',
       ),
     );
   }
@@ -173,6 +173,10 @@ class _Perhatian extends StatelessWidget {
       _ => null,
     };
     final milikSaya = tahap == null ? 0 : r.menunggu[tahap];
+    final batalSaya = [
+      for (final p in r.menungguBatal)
+        if (role == UserRole.owner || role == p.giliranPutusBatal) p,
+    ];
     final baris = <Widget>[
       if (tahap != null && milikSaya > 0)
         BarisAngka(
@@ -189,6 +193,20 @@ class _Perhatian extends StatelessWidget {
           nilai: '${r.totalMenunggu}',
           catatan: 'BM, RM, lalu Owner yang memutuskan',
           onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+        ),
+      if (batalSaya.isNotEmpty)
+        BarisAngka(
+          label: 'Pembatalan menunggu keputusan Anda',
+          warna: warnaPesanan(PesananStatus.dibatalkan),
+          nilai: '${batalSaya.length}',
+          catatan:
+              'tertua: ${batalSaya.first.customerNama}, diajukan '
+              '${batalSaya.first.pembatalan!.nama ?? batalSaya.first.pembatalan!.peran.label}',
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => PesananDetail(id: batalSaya.first.id),
+            ),
+          ),
         ),
       if (r.macet.isNotEmpty)
         BarisAngka(
@@ -279,7 +297,8 @@ class _BarisBanding extends StatelessWidget {
 String _catatanUnit(RingkasanPesanan r) {
   final d = r.perubahanPersen;
   return [
-    '${r.disetujuiBulanIni} disetujui',
+    '${r.terkirimBulanIni} terkirim',
+    '${r.disetujuiBulanIni} masuk',
     '${r.totalMenunggu} menunggu',
     if (r.macet.isNotEmpty) '${r.macet.length} macet',
     if (d != null) '${d >= 0 ? '+' : '-'}${persen(d.abs())} vs periode sama',
@@ -580,18 +599,18 @@ class _Tren extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 24),
       child: Semantics(
         label:
-            'Omzet disetujui per bulan: ${[for (final o in tren) '${bulan.format(o.bulan)} ${rupiah(o.omzet)}'].join(', ')}',
+            'Omzet terkirim per bulan: ${[for (final o in tren) '${bulan.format(o.bulan)} ${rupiah(o.omzet)}'].join(', ')}',
         child: ExcludeSemantics(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Omzet disetujui per bulan, 6 bulan terakhir',
+                'Omzet terkirim per bulan, 6 bulan terakhir',
                 style: t.titleMedium,
               ),
               const SizedBox(height: 12),
               if (maks == 0)
-                Text('Belum ada pesanan disetujui.', style: t.bodySmall)
+                Text('Belum ada pesanan terkirim.', style: t.bodySmall)
               else
                 SizedBox(
                   height: 120,
