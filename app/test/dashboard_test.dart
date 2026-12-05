@@ -1,0 +1,137 @@
+import 'dart:ui' show Size;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:utomo_mobile/data/demo_repository.dart';
+import 'package:utomo_mobile/main.dart';
+import 'package:utomo_mobile/models/models.dart';
+import 'package:utomo_mobile/models/ringkasan.dart';
+import 'package:utomo_mobile/providers.dart';
+
+Pesanan _p(
+  String id,
+  DateTime tgl,
+  PesananStatus s, {
+  double total = 100,
+  int tahap = 0,
+  bool siap = false,
+}) => Pesanan(
+  id: id,
+  customerId: 'c',
+  customerNama: 'Toko $id',
+  salesId: 's',
+  tanggal: tgl,
+  status: s,
+  total: total,
+  tahapSetuju: tahap,
+  siapAt: siap ? tgl : null,
+);
+
+Future<void> _buka(WidgetTester t, String tombol, Size size) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        repositoryProvider.overrideWithValue(DemoRepository(contoh: true)),
+      ],
+      child: const UtomoApp(),
+    ),
+  );
+  await t.pumpAndSettle();
+  await t.tap(find.text(tombol));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('id_ID'));
+
+  group('RingkasanPesanan', () {
+    final now = DateTime(2026, 12, 10);
+
+    test('omzet bulan ini dibanding bulan lalu pada tanggal yang sama', () {
+      final r = RingkasanPesanan.hitung([
+        _p('a', DateTime(2026, 12, 2), PesananStatus.disetujui, total: 300),
+        _p('b', DateTime(2026, 11, 5), PesananStatus.disetujui, total: 200),
+        _p('c', DateTime(2026, 11, 25), PesananStatus.disetujui, total: 900),
+      ], now);
+      expect(r.omzetBulanIni, 300);
+      expect(r.omzetBulanLaluSepadan, 200, reason: 'tanggal 25 belum terjadi');
+      expect(r.perubahanPersen, 50);
+      expect(r.tren.last.omzet, 300);
+      expect(r.tren[4].omzet, 1100, reason: 'bulan lalu penuh di tren');
+    });
+
+    test('tanpa pembanding tidak ada persen; menunggu per tingkat; macet', () {
+      final r = RingkasanPesanan.hitung([
+        _p('a', DateTime(2026, 12, 9), PesananStatus.diajukan),
+        _p('b', DateTime(2026, 12, 1), PesananStatus.diajukan, tahap: 1),
+        _p('c', DateTime(2026, 12, 8), PesananStatus.disetujui),
+        _p('d', DateTime(2026, 12, 8), PesananStatus.ditolak),
+      ], now);
+      expect(r.perubahanPersen, isNull);
+      expect(r.menunggu, [1, 1, 0]);
+      expect(r.macet.map((p) => p.id), ['b']);
+      expect(r.perluDisiapkan.map((p) => p.id), ['c']);
+      expect(r.persenDisetujui, 50);
+    });
+  });
+
+  for (final (tombol, wajib, tidak) in [
+    (
+      'Masuk sebagai Supervisor',
+      ['Perlu perhatian', 'Kinerja sales'],
+      ['Kinerja cabang', 'Tim per supervisor', 'Perbandingan cabang'],
+    ),
+    (
+      'Masuk sebagai Branch Manager (BM)',
+      [
+        'Perlu perhatian',
+        'Tim per supervisor',
+        'Gudang dan pengiriman',
+        'Kinerja sales',
+        'Kinerja cabang',
+      ],
+      ['Perbandingan cabang'],
+    ),
+    (
+      'Masuk sebagai Regional Manager (RM)',
+      ['Perlu perhatian', 'Perbandingan cabang', 'Kinerja cabang'],
+      ['Tim per supervisor', 'Gudang dan pengiriman'],
+    ),
+    (
+      'Masuk sebagai Owner',
+      [
+        'Perlu perhatian',
+        'Perbandingan cabang',
+        'Gudang dan pengiriman',
+        'Kinerja cabang',
+      ],
+      ['Tim per supervisor'],
+    ),
+  ]) {
+    for (final size in [const Size(360, 740), const Size(1200, 900)]) {
+      testWidgets(
+        '$tombol: ringkasan sesuai jenjang, ${size.width.toInt()} px',
+        (t) async {
+          await _buka(t, tombol, size);
+          final scroll = find.byType(Scrollable).first;
+          for (final judul in wajib) {
+            await t.scrollUntilVisible(
+              find.text(judul),
+              300,
+              scrollable: scroll,
+            );
+            expect(find.text(judul), findsOneWidget, reason: judul);
+          }
+          for (final judul in tidak) {
+            expect(find.text(judul), findsNothing, reason: judul);
+          }
+        },
+      );
+    }
+  }
+}

@@ -16,6 +16,13 @@ enum UserRole {
   final String kode;
   final String label;
 
+  /// Beranda ringkasan lintas tim/cabang untuk jenjang manajerial (makin tinggi, makin luas).
+  bool get dashboardKomprehensif =>
+      this == owner ||
+      this == regionalManager ||
+      this == branchManager ||
+      this == supervisor;
+
   /// Boleh melihat dashboard analisa dan monitoring sales.
   bool get bisaAnalisa =>
       this == owner || this == branchManager || this == supervisor;

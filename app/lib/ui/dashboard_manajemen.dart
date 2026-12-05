@@ -1,0 +1,718 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../models/models.dart';
+import '../models/ringkasan.dart';
+import '../providers.dart';
+import 'absensi_page.dart';
+import 'beranda_page.dart';
+import 'format.dart';
+import 'home_shell.dart';
+import 'komponen.dart';
+import 'pesanan_list.dart';
+import 'theme.dart';
+
+/// Beranda jenjang manajerial. Semakin tinggi jenjangnya, semakin luas cakupan dan semakin
+/// banyak sudut pandangnya: Supervisor melihat timnya per sales, BM cabangnya per supervisor
+/// dan gudang, RM cabang-cabang tugasnya dibandingkan, Owner seluruh cabang. Cakupan dibatasi
+/// RLS di database; di sini hanya menyusun apa yang sudah boleh dibaca peran itu.
+class DashboardManajemen extends ConsumerWidget {
+  const DashboardManajemen({
+    super.key,
+    required this.profile,
+    required this.rincian,
+  });
+  final Profile profile;
+
+  /// Kartu Pesanan dan Customer dari Beranda biasa, tetap tersedia sebagai jalan ke daftar rinci.
+  final List<Widget> rincian;
+
+  UserRole get _role => profile.role;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final go = ref.read(navMenuProvider.notifier).go;
+    final lintasCabang =
+        _role == UserRole.regionalManager || _role == UserRole.owner;
+    return KolomTengah(
+      lebarMaks: 800,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const CatatanDataUji(),
+          if (_role.bisaAbsen) const AbsensiCard(),
+          _Cakupan(profile: profile),
+          muatBagian<List<Pesanan>>(
+            ref.watch(pesananProvider),
+            'pesanan',
+            () => ref.invalidate(pesananProvider),
+            (list) {
+              final r = RingkasanPesanan.hitung(list, DateTime.now());
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _Omzet(r: r),
+                  _Perhatian(role: _role, r: r),
+                  if (_role == UserRole.branchManager)
+                    _PerSupervisor(pesanan: list),
+                  if (lintasCabang) _PerCabang(pesanan: list),
+                  if (_role == UserRole.branchManager ||
+                      _role == UserRole.owner)
+                    _AlurGudang(r: r, role: _role),
+                  if (_role == UserRole.supervisor ||
+                      _role == UserRole.branchManager)
+                    _KinerjaSalesTim(pesanan: list)
+                  else
+                    const _KinerjaSalesTop(),
+                  if (_role != UserRole.supervisor) _Tren(tren: r.tren),
+                ],
+              );
+            },
+          ),
+          if (_role != UserRole.supervisor) const _KinerjaCabang(),
+          Text('Rincian', style: Theme.of(context).textTheme.labelMedium),
+          const SizedBox(height: 4),
+          ...rincian,
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: TextButton(
+              onPressed: () => go('Pesanan'),
+              child: const Text('Buka semua pesanan'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Satu baris yang menyebut apa yang sedang dilihat, supaya angka di bawahnya tidak ambigu.
+class _Cakupan extends ConsumerWidget {
+  const _Cakupan({required this.profile});
+  final Profile profile;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final tim = ref.watch(strukturTimProvider).value ?? const <AnggotaTim>[];
+    final sales = tim.where((a) => a.role == UserRole.sales).length;
+    final teks = switch (profile.role) {
+      UserRole.supervisor => 'Tim Anda${sales == 0 ? '' : ' · $sales sales'}',
+      UserRole.branchManager =>
+        'Cabang ${cabang.where((c) => c.id == profile.cabangId).map((c) => c.nama).firstOrNull ?? ''}'
+                '${sales == 0 ? '' : ' · $sales sales'}'
+            .trim(),
+      UserRole.regionalManager =>
+        cabang.isEmpty
+            ? 'Cabang yang Anda kelola'
+            : '${cabang.length} cabang yang Anda kelola',
+      _ => cabang.isEmpty ? 'Semua cabang' : 'Semua cabang (${cabang.length})',
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(teks, style: t.titleMedium),
+    );
+  }
+}
+
+/// Angka utama: omzet disetujui bulan berjalan dan pembandingnya yang adil (periode sama).
+class _Omzet extends StatelessWidget {
+  const _Omzet({required this.r});
+  final RingkasanPesanan r;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = r.perubahanPersen;
+    final banding = d == null
+        ? 'belum ada pembanding bulan lalu'
+        : '${d >= 0 ? 'naik' : 'turun'} ${persen(d.abs())} dari periode sama bulan lalu '
+              '(${rupiah(r.omzetBulanLaluSepadan)})';
+    final putus = r.persenDisetujui;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: UtamaBeranda(
+        nilai: rupiah(r.omzetBulanIni),
+        keterangan:
+            'pesanan disetujui bulan ini · $banding'
+            '${putus == null ? '' : ' · ${persen(putus)} pesanan yang diputuskan disetujui'}',
+      ),
+    );
+  }
+}
+
+void _bukaPerluSiapkan(BuildContext context) =>
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: const Text('Perlu disiapkan')),
+          body: const PesananList(perluSiapAwal: true),
+        ),
+      ),
+    );
+
+String _umur(DateTime t) {
+  final h = DateTime.now().difference(t).inDays;
+  return h <= 0 ? 'hari ini' : '$h hari lalu';
+}
+
+/// Hal yang menunggu keputusan atau tindakan, hanya yang angkanya bukan nol.
+class _Perhatian extends StatelessWidget {
+  const _Perhatian({required this.role, required this.r});
+  final UserRole role;
+  final RingkasanPesanan r;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final tahap = switch (role) {
+      UserRole.branchManager => 0,
+      UserRole.regionalManager => 1,
+      UserRole.owner => 2,
+      _ => null,
+    };
+    final milikSaya = tahap == null ? 0 : r.menunggu[tahap];
+    final baris = <Widget>[
+      if (tahap != null && milikSaya > 0)
+        BarisAngka(
+          label: 'Menunggu persetujuan Anda',
+          warna: warnaPesanan(PesananStatus.diajukan),
+          nilai: '$milikSaya',
+          catatan: 'ketuk untuk menyetujui atau menolak',
+          onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+        ),
+      if (tahap == null && r.totalMenunggu > 0)
+        BarisAngka(
+          label: 'Pesanan tim menunggu persetujuan',
+          warna: warnaPesanan(PesananStatus.diajukan),
+          nilai: '${r.totalMenunggu}',
+          catatan: 'BM, RM, lalu Owner yang memutuskan',
+          onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+        ),
+      if (r.macet.isNotEmpty)
+        BarisAngka(
+          label: 'Macet lebih dari $hariMacet hari',
+          warna: warnaPesanan(PesananStatus.ditolak),
+          nilai: '${r.macet.length}',
+          catatan:
+              'tertua: ${r.macet.first.customerNama}, ${_umur(r.macet.first.tanggal)} '
+              '(${r.macet.first.labelStatus.toLowerCase()})',
+          onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+        ),
+      if (r.perluDisiapkan.isNotEmpty)
+        BarisAngka(
+          label: 'Menunggu inventory menyiapkan',
+          warna: warnaPesanan(PesananStatus.disetujui),
+          nilai: '${r.perluDisiapkan.length}',
+          catatan: 'tertua: ${_umur(r.perluDisiapkan.first.tanggal)}',
+          onTap: () => _bukaPerluSiapkan(context),
+        ),
+    ];
+    return BagianBeranda(
+      judul: 'Perlu perhatian',
+      onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
+      child: baris.isEmpty
+          ? Text(
+              'Tidak ada pesanan yang menunggu keputusan atau tertahan.',
+              style: t.bodySmall,
+            )
+          : DaftarBeranda(baris),
+    );
+  }
+}
+
+/// Satu unit pembanding (sales, supervisor, atau cabang) dengan batang proporsi omzetnya.
+class _BarisBanding extends StatelessWidget {
+  const _BarisBanding({
+    required this.nama,
+    required this.omzet,
+    required this.maks,
+    required this.catatan,
+    required this.onTap,
+  });
+  final String nama;
+  final double omzet;
+  final double maks;
+  final String catatan;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(nama, style: t.bodyLarge)),
+                  Text(rupiah(omzet), style: t.titleSmall),
+                  const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: maks <= 0 ? 0 : (omzet / maks).clamp(0, 1).toDouble(),
+                  minHeight: 4,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(catatan, style: t.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _catatanUnit(RingkasanPesanan r) {
+  final d = r.perubahanPersen;
+  return [
+    '${r.disetujuiBulanIni} disetujui',
+    '${r.totalMenunggu} menunggu',
+    if (r.macet.isNotEmpty) '${r.macet.length} macet',
+    if (d != null) '${d >= 0 ? '+' : '-'}${persen(d.abs())} vs periode sama',
+  ].join(' · ');
+}
+
+/// Bagian pembanding: [unit] menjadi baris, diurut omzet bulan ini terbesar.
+class _Banding extends StatelessWidget {
+  const _Banding({
+    required this.judul,
+    required this.kosong,
+    required this.unit,
+    required this.onTap,
+  });
+  final String judul;
+  final String kosong;
+  final Map<String, List<Pesanan>> unit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final hitung = {
+      for (final e in unit.entries)
+        e.key: RingkasanPesanan.hitung(e.value, now),
+    };
+    final urut = hitung.keys.toList()
+      ..sort(
+        (a, b) => hitung[b]!.omzetBulanIni.compareTo(hitung[a]!.omzetBulanIni),
+      );
+    final maks = urut.isEmpty ? 0.0 : hitung[urut.first]!.omzetBulanIni;
+    return BagianBeranda(
+      judul: judul,
+      onTap: onTap,
+      child: urut.isEmpty
+          ? Text(kosong, style: Theme.of(context).textTheme.bodySmall)
+          : DaftarBeranda([
+              for (final k in urut)
+                _BarisBanding(
+                  nama: k,
+                  omzet: hitung[k]!.omzetBulanIni,
+                  maks: maks,
+                  catatan: _catatanUnit(hitung[k]!),
+                  onTap: onTap,
+                ),
+            ]),
+    );
+  }
+}
+
+/// RM dan Owner: cabang dibandingkan. Cabang pesanan diketahui dari customernya.
+class _PerCabang extends ConsumerWidget {
+  const _PerCabang({required this.pesanan});
+  final List<Pesanan> pesanan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final customers = ref.watch(customersProvider).value ?? const <Customer>[];
+    final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final namaCabang = {for (final c in cabang) c.id: c.nama};
+    final cabangCustomer = {for (final c in customers) c.id: c.cabangId};
+    final unit = kelompokkan(
+      pesanan,
+      (p) =>
+          namaCabang[cabangCustomer[p.customerId]] ??
+          cabangCustomer[p.customerId],
+      lainnya: 'Tanpa cabang',
+    );
+    // Cabang tanpa pesanan tetap tampil supaya terlihat sepi, bukan hilang.
+    for (final c in cabang) {
+      unit.putIfAbsent(c.nama, () => []);
+    }
+    return _Banding(
+      judul: 'Perbandingan cabang',
+      kosong: 'Belum ada cabang.',
+      unit: unit,
+      onTap: () => ref.read(navMenuProvider.notifier).go('Pesanan'),
+    );
+  }
+}
+
+/// BM: tim per supervisor. Sales tanpa supervisor dikelompokkan terpisah.
+class _PerSupervisor extends ConsumerWidget {
+  const _PerSupervisor({required this.pesanan});
+  final List<Pesanan> pesanan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tim = ref.watch(strukturTimProvider).value ?? const <AnggotaTim>[];
+    final nama = {for (final a in tim) a.id: a.nama};
+    final atasan = {for (final a in tim) a.id: a.atasanId};
+    final unit = kelompokkan(
+      pesanan,
+      (p) => atasan[p.salesId] == null
+          ? null
+          : 'Tim ${nama[atasan[p.salesId]] ?? '–'}',
+      lainnya: 'Langsung ke BM',
+    );
+    for (final a in tim.where((a) => a.role == UserRole.supervisor)) {
+      unit.putIfAbsent('Tim ${a.nama}', () => []);
+    }
+    return _Banding(
+      judul: 'Tim per supervisor',
+      kosong: 'Belum ada supervisor di cabang ini.',
+      unit: unit,
+      onTap: () => ref.read(navMenuProvider.notifier).go('Sales'),
+    );
+  }
+}
+
+/// Supervisor dan BM: setiap sales dengan omzet bulan ini, kunjungan, dan kehadiran hari ini.
+class _KinerjaSalesTim extends ConsumerWidget {
+  const _KinerjaSalesTim({required this.pesanan});
+  final List<Pesanan> pesanan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final go = ref.read(navMenuProvider.notifier).go;
+    final absensi = ref.watch(absensiTimProvider);
+    final hadir = absensi.hasValue
+        ? {
+            for (final a in absensi.value!)
+              if (DateUtils.isSameDay(a.tanggal, DateTime.now())) a.userId,
+          }
+        : null;
+    return BagianBeranda(
+      judul: 'Kinerja sales',
+      onTap: () => go('Sales'),
+      child: muatBagian<List<SalesStat>>(
+        ref.watch(salesStatProvider),
+        'kinerja sales',
+        () => ref.invalidate(salesStatProvider),
+        (rows) {
+          if (rows.isEmpty) {
+            return Text('Belum ada sales di cakupan ini.', style: t.bodySmall);
+          }
+          final now = DateTime.now();
+          final omzet = {
+            for (final e in kelompokkan(pesanan, (p) => p.salesId).entries)
+              e.key: RingkasanPesanan.hitung(e.value, now).omzetBulanIni,
+          };
+          final urut = [...rows]
+            ..sort(
+              (a, b) =>
+                  (omzet[b.salesId] ?? 0).compareTo(omzet[a.salesId] ?? 0),
+            );
+          final maks = omzet.values.fold<double>(0, (a, b) => a > b ? a : b);
+          return DaftarBeranda([
+            for (final s in urut.take(8))
+              _BarisBanding(
+                nama: s.sales,
+                omzet: omzet[s.salesId] ?? 0,
+                maks: maks,
+                catatan: [
+                  if (s.kunjunganTotal == 0)
+                    'belum ada kunjungan 30 hari'
+                  else
+                    'kunjungan valid ${persen(s.kunjunganValid / s.kunjunganTotal * 100)}',
+                  if (s.customerBelumDikunjungi > 0)
+                    '${s.customerBelumDikunjungi} customer belum dikunjungi',
+                  if (hadir != null && !hadir.contains(s.salesId))
+                    'belum clock in hari ini',
+                ].join(' · '),
+                onTap: () => go('Sales'),
+              ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+/// RM, Owner, dan BM: tiga sales dengan omzet terbesar di cakupannya.
+class _KinerjaSalesTop extends ConsumerWidget {
+  const _KinerjaSalesTop();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final go = ref.read(navMenuProvider.notifier).go;
+    return BagianBeranda(
+      judul: 'Kinerja sales',
+      onTap: () => go('Sales'),
+      child: muatBagian<List<SalesStat>>(
+        ref.watch(salesStatProvider),
+        'kinerja sales',
+        () => ref.invalidate(salesStatProvider),
+        (rows) {
+          if (rows.isEmpty) {
+            return Text('Belum ada sales di cakupan ini.', style: t.bodySmall);
+          }
+          final urut = [...rows]..sort((a, b) => b.omzet.compareTo(a.omzet));
+          final valid = rows.fold<int>(0, (a, r) => a + r.kunjunganValid);
+          final total = rows.fold<int>(0, (a, r) => a + r.kunjunganTotal);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              UtamaBeranda(
+                nilai: total == 0 ? '–' : persen(valid / total * 100),
+                keterangan: 'kunjungan valid, 30 hari ($valid dari $total)',
+              ),
+              DaftarBeranda([
+                for (final s in urut.take(3))
+                  BarisAngka(
+                    label: s.sales,
+                    nilai: rupiah(s.omzet),
+                    catatan: s.jumlahCustomer == 0
+                        ? 'Belum punya customer'
+                        : '${persen(s.customerDikunjungi / s.jumlahCustomer * 100)} customer dikunjungi · omzet dari data penjualan',
+                    onTap: () => go('Sales'),
+                  ),
+              ]),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// BM dan Owner: dari pesanan disetujui sampai barang di jalan.
+class _AlurGudang extends ConsumerWidget {
+  const _AlurGudang({required this.r, required this.role});
+  final RingkasanPesanan r;
+  final UserRole role;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final go = ref.read(navMenuProvider.notifier).go;
+    final siap = ref.watch(siapKirimProvider).value;
+    final kirim = ref.watch(pengirimanProvider).value;
+    final stok = role == UserRole.branchManager
+        ? ref.watch(stokProvider).value
+        : null;
+    final batas = DateTime.now().subtract(const Duration(days: 30));
+    final gagal = kirim == null
+        ? null
+        : [
+            for (final g in kirim)
+              for (final s in g.stops)
+                if (s.status == StopStatus.gagal && g.dibuat.isAfter(batas)) s,
+          ].length;
+    final habis = stok?.where((s) => s.tersedia <= 0).length;
+    return BagianBeranda(
+      judul: 'Gudang dan pengiriman',
+      onTap: () => go('Pengiriman'),
+      child: DaftarBeranda([
+        BarisAngka(
+          label: 'Perlu disiapkan',
+          nilai: '${r.perluDisiapkan.length}',
+          catatan: r.perluDisiapkan.isEmpty
+              ? 'tidak ada antrean'
+              : 'tertua: ${_umur(r.perluDisiapkan.first.tanggal)}',
+          onTap: () => _bukaPerluSiapkan(context),
+        ),
+        BarisAngka(
+          label: 'Siap angkut, belum dijadwalkan',
+          nilai: siap == null ? '–' : '${siap.length}',
+          onTap: () => go('Pengiriman'),
+        ),
+        BarisAngka(
+          label: 'Dalam perjalanan',
+          nilai: kirim == null
+              ? '–'
+              : '${kirim.where((g) => g.status == PengirimanStatus.berangkat).length}',
+          onTap: () => go('Pengiriman'),
+        ),
+        BarisAngka(
+          label: 'Tujuan gagal, 30 hari',
+          nilai: gagal == null ? '–' : '$gagal',
+          onTap: () => go('Pengiriman'),
+        ),
+        if (habis != null)
+          BarisAngka(
+            label: 'Produk stok habis',
+            nilai: '$habis',
+            catatan: 'tersedia nol atau kurang setelah dikurangi yang dipesan',
+            onTap: () => go('Stok'),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Jawab: apakah omzet disetujui naik atau turun dalam enam bulan terakhir.
+class _Tren extends StatelessWidget {
+  const _Tren({required this.tren});
+  final List<OmzetBulan> tren;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final maks = tren.fold<double>(0, (a, b) => a > b.omzet ? a : b.omzet);
+    final bulan = DateFormat('MMM', 'id_ID');
+    final warna = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Semantics(
+        label:
+            'Omzet disetujui per bulan: ${[for (final o in tren) '${bulan.format(o.bulan)} ${rupiah(o.omzet)}'].join(', ')}',
+        child: ExcludeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Omzet disetujui per bulan, 6 bulan terakhir',
+                style: t.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              if (maks == 0)
+                Text('Belum ada pesanan disetujui.', style: t.bodySmall)
+              else
+                SizedBox(
+                  height: 120,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (final o in tren)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  o.omzet == 0 ? '' : rupiah(o.omzet),
+                                  style: t.labelSmall,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 2),
+                                Container(
+                                  height: o.omzet == 0
+                                      ? 2
+                                      : 70 * o.omzet / maks,
+                                  color: o == tren.last
+                                      ? warna
+                                      : warna.withValues(alpha: 0.4),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(bulan.format(o.bulan), style: t.bodySmall),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Penetrasi pasar dan kecamatan yang paling perlu digarap (data analisa wilayah).
+class _KinerjaCabang extends ConsumerWidget {
+  const _KinerjaCabang();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final go = ref.read(navMenuProvider.notifier).go;
+    return BagianBeranda(
+      judul: 'Kinerja cabang',
+      onTap: () => go('Analisa'),
+      child: muatBagian<List<WilayahStat>>(
+        ref.watch(analisaProvider),
+        'analisa',
+        () => ref.invalidate(analisaProvider),
+        (rows) {
+          final aktif = rows.fold<int>(0, (a, r) => a + r.customerAktif);
+          final potensi = rows.fold<int>(0, (a, r) => a + r.potensi);
+          final omzet = rows.fold<double>(0, (a, r) => a + r.omzet);
+          final belum = rows
+              .where((r) => r.status == StatusPenetrasi.belumTergarap)
+              .length;
+          final prioritas = rows
+              .where((r) => r.skorPrioritas != null)
+              .take(3)
+              .toList(); // sudah urut skor
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              UtamaBeranda(
+                nilai: rupiah(omzet),
+                keterangan: 'omzet 6 bulan, semua kecamatan',
+              ),
+              DaftarBeranda([
+                BarisAngka(
+                  label: 'Penetrasi',
+                  nilai: potensi == 0
+                      ? '–'
+                      : persenPenetrasi(aktif / potensi * 100),
+                  catatan: '$aktif aktif dari potensi $potensi',
+                  onTap: () => go('Analisa'),
+                ),
+                BarisAngka(
+                  label: 'Belum tergarap',
+                  warna: warnaPenetrasi(StatusPenetrasi.belumTergarap),
+                  nilai: '$belum',
+                  catatan: 'dari ${rows.length} kecamatan',
+                  onTap: () => go('Analisa'),
+                ),
+              ]),
+              if (prioritas.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Prioritas ekspansi', style: t.titleSmall),
+                Text(
+                  'Skor tertinggi paling perlu tambahan sales atau subdistributor.',
+                  style: t.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                DaftarBeranda([
+                  for (final r in prioritas)
+                    BarisAngka(
+                      label: r.kecamatan,
+                      warna: warnaPenetrasi(r.status),
+                      nilai: 'skor ${r.skorPrioritas?.round()}',
+                      catatan:
+                          '${r.customerAktif} aktif dari potensi ${r.potensi}',
+                      onTap: () => bukaDaftarCustomer(
+                        context,
+                        ref,
+                        CustomerFilter(kecamatan: r.kecamatan),
+                      ),
+                    ),
+                ]),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

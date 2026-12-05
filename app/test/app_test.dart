@@ -382,8 +382,14 @@ void main() {
     'Beranda admin: angka bisa diketuk ke daftar dan halaman analisa',
     (t) async {
       await _app(t);
-      await t.tap(find.text('Masuk sebagai Supervisor'));
+      await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
       await t.pumpAndSettle();
+      expect(find.text('Perlu perhatian'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('Kinerja cabang'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Kinerja cabang'), findsOneWidget);
       await t.scrollUntilVisible(
         find.text('Kinerja sales'),
@@ -395,9 +401,21 @@ void main() {
       await t.pumpAndSettle();
 
       // Pesanan masih kosong: satu baris keterangan, bukan empat baris nol.
+      await t.scrollUntilVisible(
+        find.text('Belum ada pesanan.'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Belum ada pesanan.'), findsOneWidget);
 
       // Ketuk baris status customer: terbuka daftar tersaring, lalu kembali.
+      await t.scrollUntilVisible(
+        find.text('Prospek'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.ensureVisible(find.text('Prospek'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Prospek'));
       await t.pumpAndSettle();
       expect(find.text('Filter (1)'), findsOneWidget);
@@ -405,6 +423,13 @@ void main() {
       await t.pumpAndSettle();
 
       // Ketuk tile penetrasi: pindah ke menu Analisa.
+      await t.scrollUntilVisible(
+        find.text('Penetrasi'),
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.ensureVisible(find.text('Penetrasi'));
+      await t.pumpAndSettle();
       await t.tap(find.text('Penetrasi'));
       await t.pumpAndSettle();
       expect(

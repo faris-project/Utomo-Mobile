@@ -209,3 +209,24 @@ final riwayatPersetujuanProvider = FutureProvider.autoDispose
     .family<List<Persetujuan>, (String, int, PesananStatus)>(
       (ref, k) => ref.read(repositoryProvider).riwayatPersetujuan(k.$1),
     );
+
+/// Struktur tim yang terlihat oleh jenjang manajerial: supervisor melihat timnya, BM dan Owner
+/// semua supervisor dan sales. Kosong bila peran ini tidak boleh membacanya.
+final strukturTimProvider = FutureProvider<List<AnggotaTim>>((ref) async {
+  final role = ref.watch(sessionProvider).value?.role;
+  final repo = ref.read(repositoryProvider);
+  return switch (role) {
+    UserRole.supervisor => repo.tim(),
+    UserRole.branchManager || UserRole.owner => repo.semuaTim(),
+    _ => const <AnggotaTim>[],
+  };
+});
+
+/// Absensi anggota tim (supervisor dan BM), untuk melihat siapa yang sudah clock in.
+final absensiTimProvider = FutureProvider<List<Absensi>>((ref) async {
+  final role = ref.watch(sessionProvider).value?.role;
+  if (role != UserRole.supervisor && role != UserRole.branchManager) {
+    return const [];
+  }
+  return ref.read(repositoryProvider).riwayatAbsensi(tim: true);
+});
