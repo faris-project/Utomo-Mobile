@@ -1043,6 +1043,11 @@ class DemoRepository implements Repository {
           'Hanya pesanan disetujui yang belum dikirim bisa dipilih',
         );
       }
+      if (_returMenunggu(id)) {
+        throw Exception(
+          'Ada pesanan yang barangnya masih dalam perjalanan pulang',
+        );
+      }
       if (!o.siap) {
         throw Exception(
           'Ada pesanan yang belum dikonfirmasi siap angkut oleh inventory',
@@ -1220,7 +1225,26 @@ class DemoRepository implements Repository {
       throw Exception('Isi alasan bila gagal dikirim');
     }
     if (!terkirim) {
-      _kembalikanStok(stop.pesananId);
+      final o = _pesanan.firstWhere((x) => x.id == stop.pesananId);
+      _retur.add(
+        ReturBarang(
+          id: 'rt-${_retur.length + 1}',
+          pesananId: o.id,
+          kode: o.kode,
+          customerNama: o.customerNama,
+          dibuat: DateTime.now(),
+          items: [
+            for (final it in o.items)
+              if ((it.qtySiap ?? 0) > 0)
+                ReturItem(
+                  produkId: it.produkId,
+                  produkNama: it.produkNama,
+                  satuan: it.satuan,
+                  qty: it.qtySiap!,
+                ),
+          ],
+        ),
+      );
     } else {
       final k = _pesanan.indexWhere((o) => o.id == stop.pesananId);
       if (k >= 0 && !_pesanan[k].terkirim) {
@@ -1382,13 +1406,82 @@ class DemoRepository implements Repository {
 
   final _riwayat = <String, List<Persetujuan>>{};
 
-  bool _pesananDiJalan(String id) => _pengiriman.any(
-    (g) =>
-        g.status == PengirimanStatus.berangkat &&
-        g.stops.any(
-          (s) => s.pesananId == id && s.status == StopStatus.menunggu,
-        ),
-  );
+  final _retur = <ReturBarang>[];
+
+  bool _returMenunggu(String pesananId) =>
+      _retur.any((r) => r.pesananId == pesananId && !r.diterima);
+
+  bool _pesananDiJalan(String id) =>
+      _returMenunggu(id) ||
+      _pengiriman.any(
+        (g) =>
+            g.status == PengirimanStatus.berangkat &&
+            g.stops.any(
+              (s) => s.pesananId == id && s.status == StopStatus.menunggu,
+            ),
+      );
+
+  @override
+  Future<List<ReturBarang>> retur() async {
+    final role = _session?.role;
+    if (role == null || role == UserRole.sales) return const [];
+    return [..._retur.reversed];
+  }
+
+  @override
+  Future<void> terimaRetur(
+    String returId,
+    Map<String, HasilRetur> hasil, {
+    String? catatan,
+  }) async {
+    final i = _retur.indexWhere((r) => r.id == returId);
+    if (i < 0 || !(_session?.role.bisaSiapkan ?? false)) {
+      throw Exception('Retur tidak ditemukan');
+    }
+    final r = _retur[i];
+    if (r.diterima) throw Exception('Retur ini sudah diterima');
+    var rusak = 0.0;
+    for (final it in r.items) {
+      final h = hasil[it.produkId];
+      if (h == null) throw Exception('Barang retur belum lengkap diperiksa');
+      if (h.baik < 0 || h.rusak < 0) {
+        throw Exception('Jumlah tidak boleh negatif');
+      }
+      if (h.baik + h.rusak != it.qty) {
+        throw Exception(
+          'Jumlah baik + rusak harus sama dengan yang dibawa pulang (${it.qty})',
+        );
+      }
+      rusak += h.rusak;
+    }
+    if (rusak > 0 && (catatan ?? '').trim().isEmpty) {
+      throw Exception('Isi catatan kondisi barang rusak');
+    }
+    for (final it in r.items) {
+      _saldo[it.produkId] =
+          (_saldo[it.produkId] ?? 0) + hasil[it.produkId]!.baik;
+    }
+    _retur[i] = ReturBarang(
+      id: r.id,
+      pesananId: r.pesananId,
+      kode: r.kode,
+      customerNama: r.customerNama,
+      dibuat: r.dibuat,
+      items: r.items,
+      diterima: true,
+      catatan: catatan?.trim(),
+    );
+    // Penyiapan direset tanpa menambah stok lagi: stok sudah dihitung dari hasil periksa.
+    final k = _pesanan.indexWhere((o) => o.id == r.pesananId);
+    if (k >= 0) {
+      _pesanan[k] = _pesanan[k].copyWith(
+        hapusSiap: true,
+        items: [
+          for (final x in _pesanan[k].items) x.copyWith(hapusQtySiap: true),
+        ],
+      );
+    }
+  }
 
   @override
   Future<void> ajukanPembatalan(String pesananId, String alasan) async {
@@ -1572,6 +1665,11 @@ class DemoRepository implements Repository {
     }
     if (!_pesanan[i].siap) {
       throw Exception('Pesanan belum dikonfirmasi siap angkut');
+    }
+    if (_returMenunggu(pesananId)) {
+      throw Exception(
+        'Barang pesanan ini masih dalam perjalanan pulang; terima barangnya dulu',
+      );
     }
     if (_pengiriman.any(
       (g) => g.stops.any(

@@ -1079,3 +1079,70 @@ class PembatalanPesanan {
   final DateTime waktu;
   final String? nama;
 }
+
+/// Barang gagal kirim yang pulang ke gudang. Stok bertambah hanya setelah inventory
+/// menerima dan memeriksa kondisinya.
+class ReturBarang {
+  const ReturBarang({
+    required this.id,
+    required this.pesananId,
+    required this.customerNama,
+    required this.items,
+    required this.dibuat,
+    this.kode,
+    this.diterima = false,
+    this.catatan,
+  });
+  final String id;
+  final String pesananId;
+  final String? kode;
+  final String customerNama;
+  final bool diterima;
+  final String? catatan;
+  final DateTime dibuat;
+  final List<ReturItem> items;
+
+  factory ReturBarang.fromJson(Map<String, dynamic> j) {
+    final pesanan = (j['pesanan'] as Map?) ?? const {};
+    final customer = (pesanan['customer'] as Map?) ?? const {};
+    return ReturBarang(
+      id: j['id'] as String,
+      pesananId: j['pesanan_id'] as String,
+      kode: pesanan['kode'] as String?,
+      customerNama: (customer['nama'] as String?) ?? '',
+      diterima: j['status'] == 'diterima',
+      catatan: j['catatan'] as String?,
+      dibuat: DateTime.parse(j['created_at'] as String).toLocal(),
+      items: [
+        for (final e in (j['items'] as List?) ?? const [])
+          ReturItem.fromJson(Map<String, dynamic>.from(e as Map)),
+      ],
+    );
+  }
+}
+
+class ReturItem {
+  const ReturItem({
+    required this.produkId,
+    required this.produkNama,
+    required this.satuan,
+    required this.qty,
+  });
+  final String produkId;
+  final String produkNama;
+  final String satuan;
+  final double qty;
+
+  factory ReturItem.fromJson(Map<String, dynamic> j) {
+    final produk = (j['produk'] as Map?) ?? const {};
+    return ReturItem(
+      produkId: j['produk_id'] as String,
+      produkNama: (produk['nama'] as String?) ?? '',
+      satuan: (produk['satuan'] as String?) ?? '',
+      qty: (j['qty'] as num).toDouble(),
+    );
+  }
+}
+
+/// Hasil pemeriksaan inventory untuk satu barang retur.
+typedef HasilRetur = ({double baik, double rusak});

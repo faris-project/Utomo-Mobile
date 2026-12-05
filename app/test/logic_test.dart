@@ -779,10 +779,61 @@ void main() {
       final akhir = (await repo.pengiriman()).single;
       expect(akhir.status, PengirimanStatus.selesai);
       expect(akhir.stops.last.status, StopStatus.gagal);
-      expect(await saldo(), 95, reason: 'gagal mengembalikan 5 ke gudang');
+      expect(
+        await saldo(),
+        90,
+        reason: 'barang masih di truk, stok belum kembali',
+      );
+
+      // Barang pulang dulu: belum bisa dijadwalkan atau dibatalkan siapnya.
+      await repo.login('inventory@demo', 'x');
+      expect(
+        () => repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.last]),
+        throwsException,
+        reason: 'barang masih pulang',
+      );
+      expect(
+        () => repo.batalkanSiap(ids.last, 'x'),
+        throwsException,
+        reason: 'barang masih pulang',
+      );
+      final retur = (await repo.retur()).single;
+      expect(retur.diterima, isFalse);
+      final it = retur.items.single;
+      expect(
+        () => repo.terimaRetur(retur.id, {
+          it.produkId: (baik: 3.0, rusak: 1.0),
+        }, catatan: 'x'),
+        throwsException,
+        reason: 'jumlah tidak sama dengan yang dibawa',
+      );
+      expect(
+        () =>
+            repo.terimaRetur(retur.id, {it.produkId: (baik: 3.0, rusak: 2.0)}),
+        throwsException,
+        reason: 'rusak wajib catatan',
+      );
+      await repo.login('bm@demo', 'x');
+      expect(
+        () =>
+            repo.terimaRetur(retur.id, {it.produkId: (baik: 5.0, rusak: 0.0)}),
+        throwsException,
+        reason: 'hanya gudang yang menerima',
+      );
+      await repo.login('inventory@demo', 'x');
+      await repo.terimaRetur(retur.id, {
+        it.produkId: (baik: 3.0, rusak: 2.0),
+      }, catatan: 'Penyok kena hujan');
+      expect(await saldo(), 93, reason: 'hanya yang baik menambah stok');
+      expect((await repo.retur()).single.diterima, isTrue);
+      expect(
+        () =>
+            repo.terimaRetur(retur.id, {it.produkId: (baik: 5.0, rusak: 0.0)}),
+        throwsException,
+        reason: 'diterima dua kali',
+      );
 
       // Pesanan yang gagal harus disiapkan lagi sebelum dijadwalkan ulang.
-      await repo.login('inventory@demo', 'x');
       expect(
         () => repo.buatPengiriman(kurirId: 'u-miles', pesananIds: [ids.last]),
         throwsException,
@@ -870,13 +921,11 @@ void main() {
       expect(m['Menunggu RM'], 1);
       expect(m['Menunggu Owner'], 1);
       expect(m['Ditolak'], 2);
-      expect(
-        m['Siap angkut'],
-        2,
-      ); // 5 siap, 1 gagal kirim kembali ke penyiapan, 2 sudah terkirim
+      // 5 siap, 2 sudah terkirim; 1 gagal kirim masih pulang dan tetap tercatat siap
+      expect(m['Siap angkut'], 3);
       expect(m['Terkirim'], 2);
-      // perlu disiapkan: 3 awal + 1 yang gagal kirim dan direset
-      expect(m['Perlu disiapkan'], 4);
+      // perlu disiapkan: 3 awal; yang gagal kirim baru direset setelah retur diterima
+      expect(m['Perlu disiapkan'], 3);
       expect(
         ps
             .where(

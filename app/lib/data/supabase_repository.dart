@@ -490,6 +490,37 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<ReturBarang>> retur() async {
+    final rows = await _db
+        .from('retur_barang')
+        .select(
+          'id, pesanan_id, status, catatan, created_at, '
+          'pesanan(kode, customer:customers(nama)), '
+          'items:retur_item(produk_id, qty, produk:produk(nama, satuan))',
+        )
+        .order('created_at', ascending: false)
+        .limit(100);
+    return rows.map<ReturBarang>(ReturBarang.fromJson).toList();
+  }
+
+  @override
+  Future<void> terimaRetur(
+    String returId,
+    Map<String, HasilRetur> hasil, {
+    String? catatan,
+  }) => _db.rpc(
+    'terima_retur',
+    params: {
+      'p_retur': returId,
+      'p_items': [
+        for (final e in hasil.entries)
+          {'produk_id': e.key, 'baik': e.value.baik, 'rusak': e.value.rusak},
+      ],
+      'p_catatan': catatan,
+    },
+  );
+
+  @override
   Future<void> buatPengiriman({
     required String kurirId,
     required List<String> pesananIds,

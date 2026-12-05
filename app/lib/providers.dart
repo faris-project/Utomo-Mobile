@@ -83,15 +83,24 @@ final pengirimanProvider = FutureProvider<List<Pengiriman>>((ref) async {
   return ref.read(repositoryProvider).pengiriman();
 });
 
+final returProvider = FutureProvider<List<ReturBarang>>((ref) async {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).retur();
+});
+
 /// Pesanan siap angkut (disetujui penuh dan dikonfirmasi inventory) yang belum masuk
 /// pengiriman mana pun (stop gagal dihitung bebas).
 final siapKirimProvider = FutureProvider<List<Pesanan>>((ref) async {
   final pesanan = await ref.watch(pesananProvider.future);
   final pengiriman = await ref.watch(pengirimanProvider.future);
+  final retur = await ref.watch(returProvider.future);
   final terpakai = {
     for (final p in pengiriman)
       for (final s in p.stops)
         if (s.status != StopStatus.gagal) s.pesananId,
+    // Barang yang masih pulang belum bisa dijadwalkan lagi.
+    for (final r in retur)
+      if (!r.diterima) r.pesananId,
   };
   return [
     for (final o in pesanan)

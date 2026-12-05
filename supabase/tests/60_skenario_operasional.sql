@@ -160,6 +160,17 @@ end $$;
 create function pg_temp.stop(gid uuid, urut int) returns uuid language sql as
   $$ select id from pengiriman_stop where pengiriman_id = gid and urutan = urut $$;
 
+-- Retur yang sedang pulang untuk pesanan p.
+create function pg_temp.retur(p uuid) returns uuid language sql as
+  $$ select id from retur_barang where pesanan_id = p and status = 'dalam_perjalanan' $$;
+
+-- Pemeriksaan retur: semua barang kondisi baik, oleh user n (bawaan inventory).
+create function pg_temp.terima_semua(p uuid, n int default 3) returns text language sql as $$
+  select pg_temp.nilai(pg_temp.u(n), format('select terima_retur(%L, %L::jsonb)', r.id,
+    (select jsonb_agg(jsonb_build_object('produk_id', i.produk_id, 'baik', i.qty, 'rusak', 0))
+       from retur_item i where i.retur_id = r.id)))
+    from retur_barang r where r.pesanan_id = p and r.status = 'dalam_perjalanan' $$;
+
 -- Saldo awal gudang TS1.
 insert into stok_mutasi (cabang_id, produk_id, jenis, qty, created_by)
   select pg_temp.cab('TS1'), id, 'masuk', q, pg_temp.u(3)::uuid
@@ -559,7 +570,22 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
     (select status::text from pengiriman_stop where id = s1));
   perform pg_temp.cek('G5', 'penerima tidak ada: gagal dengan alasan', 'OK%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', s1, 'Toko tutup')));
-  perform pg_temp.cek('G5', 'gagal mengembalikan stok (85 + 10)', '95.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'gagal belum mengembalikan stok (barang masih di truk)', '85.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'retur tercatat dalam perjalanan pulang', 'dalam_perjalanan',
+    (select status from retur_barang where pesanan_id = p1));
+  perform pg_temp.cek('G5', 'pesanan masih tercatat siap selama barang pulang', 'true',
+    (select (siap_at is not null)::text from pesanan where id = p1));
+  perform pg_temp.cek('G5', 'tak bisa dijadwalkan selama barang pulang', 'ERR%dalam perjalanan pulang%',
+    pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), p1)));
+  perform pg_temp.cek('G5', 'batal siap ditolak selama barang pulang', 'ERR%perjalanan pulang%',
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, %L)', p1, 'x')));
+  perform pg_temp.cek('G5', 'kurir tak boleh menerima retur', 'ERR%Retur tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_retur(%L, %L::jsonb)', pg_temp.retur(p1), '[]')));
+  perform pg_temp.cek('G5', 'BM tak boleh menerima retur', 'ERR%Retur tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(7), format('select terima_retur(%L, %L::jsonb)', pg_temp.retur(p1), '[]')));
+  perform pg_temp.cek('G5', 'retur diterima inventory (semua baik)', 'OK%', pg_temp.terima_semua(p1));
+  perform pg_temp.cek('G5', 'retur diterima: stok bertambah (85 + 10)', '95.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'retur diterima dua kali', '0', (select count(*)::text from retur_barang where pesanan_id = p1 and status = 'dalam_perjalanan'));
   perform pg_temp.cek('G5', 'pesanan gagal harus disiapkan ulang', 'true',
     (select (siap_at is null and not exists (select 1 from pesanan_item where pesanan_id = p1 and qty_siap is not null))::text from pesanan where id = p1));
   perform pg_temp.cek('G5', 'tujuan gagal lalu ditutup terkirim', 'ERR%sudah diselesaikan%',
@@ -594,7 +620,9 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
   perform pg_temp.ambil_semua(g2, 8);
   perform pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', g2));
   perform pg_temp.nilai(pg_temp.u(8), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(g2, 1), 'Pemilik di luar kota'));
-  perform pg_temp.cek('G5', 'gagal kedua: stok kembali lagi', '95.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G5', 'gagal kedua: stok belum kembali', '85.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.terima_semua(p1);
+  perform pg_temp.cek('G5', 'gagal kedua: stok kembali setelah retur diterima', '95.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.siapkan(p1);
   g3 := pg_temp.kirim(4, p1);
   perform pg_temp.ambil_semua(g3, 4);
@@ -615,7 +643,10 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
   perform pg_temp.ambil_semua(gb, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gb));
   perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(gb, 1), 'Ditolak customer'));
-  perform pg_temp.cek('G5', '"dipesan" naik lagi saat gagal dan barang kembali', '7.00',
+  perform pg_temp.cek('G5', '"dipesan" tetap 0 selama barang pulang', '0.00',
+    (select f.dipesan::numeric(12, 2)::text from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'BONDEX'));
+  perform pg_temp.terima_semua(pb);
+  perform pg_temp.cek('G5', '"dipesan" naik lagi setelah retur diterima', '7.00',
     (select f.dipesan::numeric(12, 2)::text from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'BONDEX'));
 end $$;
 
@@ -875,6 +906,48 @@ do $$ declare p uuid; pk uuid; pt uuid; pb uuid; pj uuid; g uuid; sbl numeric; b
 end $$;
 
 -- ================================================================== laporan
+-- ================================================================== G10 retur: baik, rusak, karantina
+do $$ declare p uuid; g uuid; r uuid; s0 numeric; kid uuid; begin
+  perform pg_temp.set_saldo('CTRUSS', 100);
+  p := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 6)));
+  g := pg_temp.kirim(4, p);
+  perform pg_temp.ambil_semua(g, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(g, 1), 'Alamat tidak ketemu'));
+  r := pg_temp.retur(p);
+  kid := (select produk_id from retur_item where retur_id = r);
+  s0 := pg_temp.saldo('CTRUSS');
+  perform pg_temp.cek('G10', 'retur membawa 6 barang', '6.00', (select qty::text from retur_item where retur_id = r));
+  perform pg_temp.cek('G10', 'daftar kosong ditolak', 'ERR%belum lengkap%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_retur(%L, %L::jsonb)', r, '[]')));
+  perform pg_temp.cek('G10', 'jumlah tidak sama ditolak', 'ERR%harus sama%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_retur(%L, %L::jsonb)', r,
+      jsonb_build_array(jsonb_build_object('produk_id', kid, 'baik', 4, 'rusak', 1)))));
+  perform pg_temp.cek('G10', 'jumlah negatif ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_retur(%L, %L::jsonb)', r,
+      jsonb_build_array(jsonb_build_object('produk_id', kid, 'baik', 8, 'rusak', -2)))));
+  perform pg_temp.cek('G10', 'rusak tanpa catatan ditolak', 'ERR%catatan%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_retur(%L, %L::jsonb)', r,
+      jsonb_build_array(jsonb_build_object('produk_id', kid, 'baik', 4, 'rusak', 2)))));
+  perform pg_temp.cek('G10', 'penolakan tidak mengubah stok atau status', s0::text || '/dalam_perjalanan',
+    pg_temp.saldo('CTRUSS')::text || '/' || (select status from retur_barang where id = r));
+  perform pg_temp.cek('G10', 'inventory cabang lain tak boleh', 'ERR%Retur tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(5), format('select terima_retur(%L, %L::jsonb)', r, '[]')));
+  perform pg_temp.cek('G10', '4 baik, 2 rusak dengan catatan', 'OK%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_retur(%L, %L::jsonb, %L)', r,
+      jsonb_build_array(jsonb_build_object('produk_id', kid, 'baik', 4, 'rusak', 2)), 'Penyok kena hujan')));
+  perform pg_temp.cek('G10', 'stok naik hanya 4', (s0 + 4)::text, pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G10', 'karantina 2', '2.00', (select coalesce(sum(qty), 0)::text from stok_karantina where retur_id = r));
+  perform pg_temp.cek('G10', 'diterima oleh inventory', 'diterima/true',
+    (select status || '/' || (diterima_oleh = pg_temp.u(3)::uuid)::text from retur_barang where id = r));
+  perform pg_temp.cek('G10', 'diterima dua kali ditolak', 'ERR%sudah diterima%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_retur(%L, %L::jsonb)', r, '[]')));
+  perform pg_temp.cek('G10', 'penyiapan direset untuk disiapkan ulang', 'true',
+    (select (siap_at is null)::text from pesanan where id = p));
+  perform pg_temp.cek('G10', 'ditulis langsung oleh klien ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(3), format('update retur_barang set status = %L where id = %L', 'dalam_perjalanan', r)));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

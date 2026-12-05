@@ -92,6 +92,17 @@ abstract class Repository {
   /// Pengiriman yang boleh dilihat: kurir miliknya, gudang dan manajemen cabangnya.
   Future<List<Pengiriman>> pengiriman();
 
+  /// Barang gagal kirim milik cabang yang kelihatan. Yang belum diterima tampil lebih dulu.
+  Future<List<ReturBarang>> retur();
+
+  /// Inventory menerima retur: [hasil] per produk (id produk), baik + rusak harus sama
+  /// dengan yang dibawa pulang. Yang baik menambah stok, yang rusak masuk karantina.
+  Future<void> terimaRetur(
+    String returId,
+    Map<String, HasilRetur> hasil, {
+    String? catatan,
+  });
+
   /// Susun pengiriman dari pesanan disetujui; urutan daftar = urutan tujuan.
   Future<void> buatPengiriman({
     required String kurirId,

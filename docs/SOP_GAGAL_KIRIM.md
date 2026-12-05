@@ -1,6 +1,6 @@
 # SOP gagal kirim, retur, dan pembatalan pesanan
 
-Disepakati dengan Faris pada 2026-12-05. Status: tahap 1 dan 2 sudah ditulis (migrasi 027 dan 028, belum diterapkan ke Supabase); tahap 3 sampai 5 belum. Yang sudah ada di sistem
+Disepakati dengan Faris pada 2026-12-05. Status: tahap 1 dan 2 sudah berjalan di produksi (migrasi 027 dan 028); tahap 3 ditulis (migrasi 029, belum diterapkan); tahap 4 dan 5 belum. Yang sudah ada di sistem
 dicatat di bagian "Keadaan sekarang".
 
 ## Keputusan
@@ -56,10 +56,13 @@ Urut menurut ketergantungan. Tiap tahap satu atau beberapa migrasi bernomor, den
 5. **Batas waktu otomatis.** Pengaturan jam per cabang oleh BM, pekerjaan terjadwal di database (pg_cron) untuk
    pembatalan otomatis.
 
+## Keputusan tambahan (2026-12-05)
+
+- Sales boleh menolak pengajuan pulang paling banyak 2 kali; setelah itu kurir boleh pulang tanpa persetujuan.
+- BM mengatur batas waktu antara 1 dan 12 jam per cabang (bawaan 3 jam).
+
 ## Belum diputuskan
 
-- Batas jumlah penolakan sales (usulan: 2).
-- Rentang jam yang boleh diatur BM (usulan: 1 sampai 12 jam).
 - Notifikasi ke sales saat kurir mengajukan pulang. Aplikasi belum punya push; sementara sales melihat
   permintaan di Beranda. Perlu keputusan bila batas waktu pendek.
 - Pembayaran (tunai di tempat, piutang) belum dimodelkan. Customer yang menolak bayar saat ini hanya bisa

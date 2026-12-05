@@ -22,7 +22,7 @@ Color _warnaStop(StopStatus s) => switch (s) {
   StopStatus.gagal => warnaBuruk,
 };
 
-/// Jalankan aksi lalu muat ulang pengiriman, pesanan, dan stok (stok kembali bila gagal kirim).
+/// Jalankan aksi lalu muat ulang pengiriman, pesanan, dan stok (stok bertambah setelah retur diterima).
 Future<void> _aksi(
   BuildContext context,
   WidgetRef ref,
@@ -32,6 +32,7 @@ Future<void> _aksi(
     await kerja();
     ref
       ..invalidate(pengirimanProvider)
+      ..invalidate(returProvider)
       ..invalidate(pesananProvider)
       ..invalidate(stokProvider);
   } catch (e) {
@@ -72,6 +73,7 @@ class PengirimanPage extends ConsumerWidget {
                 ),
               ),
             ),
+          if (saya?.role.bisaSiapkan ?? false) const _BarangPulang(),
           Expanded(
             child: data.when(
               loading: () => const RangkaDaftar(),
@@ -119,6 +121,205 @@ class PengirimanPage extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Gudang: barang gagal kirim yang pulang. Stok bertambah setelah inventory memeriksa
+/// jumlah baik dan rusaknya.
+class _BarangPulang extends ConsumerWidget {
+  const _BarangPulang();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final menunggu = [
+      for (final r in ref.watch(returProvider).value ?? const <ReturBarang>[])
+        if (!r.diterima) r,
+    ];
+    if (menunggu.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Barang pulang, menunggu diterima', style: t.titleSmall),
+          for (final r in menunggu)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('${r.kode ?? 'Pesanan'} · ${r.customerNama}'),
+              subtitle: Text(
+                '${r.items.length} barang · gagal kirim ${tanggalPendek(r.dibuat)}',
+                style: t.bodySmall,
+              ),
+              trailing: FilledButton(
+                onPressed: () async {
+                  final hasil = await showDialog<_HasilTerima>(
+                    context: context,
+                    builder: (_) => DialogTerimaRetur(retur: r),
+                  );
+                  if (hasil == null || !context.mounted) return;
+                  await _aksi(
+                    context,
+                    ref,
+                    () => ref
+                        .read(repositoryProvider)
+                        .terimaRetur(r.id, hasil.hasil, catatan: hasil.catatan),
+                  );
+                },
+                child: const Text('Terima'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+typedef _HasilTerima = ({Map<String, HasilRetur> hasil, String? catatan});
+
+/// Inventory menghitung barang yang pulang: jumlah baik dan rusak per barang. Kedua kolom
+/// sengaja kosong dulu supaya dihitung, bukan disalin; jumlahnya harus sama dengan yang dibawa.
+class DialogTerimaRetur extends StatefulWidget {
+  const DialogTerimaRetur({super.key, required this.retur});
+  final ReturBarang retur;
+
+  @override
+  State<DialogTerimaRetur> createState() => _DialogTerimaReturState();
+}
+
+class _DialogTerimaReturState extends State<DialogTerimaRetur> {
+  late final _baik = [
+    for (final _ in widget.retur.items) TextEditingController(),
+  ];
+  late final _rusak = [
+    for (final _ in widget.retur.items) TextEditingController(),
+  ];
+  final _catatan = TextEditingController();
+
+  @override
+  void dispose() {
+    for (final c in [..._baik, ..._rusak, _catatan]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  double? _angka(TextEditingController c) => c.text.trim().isEmpty
+      ? 0
+      : double.tryParse(c.text.trim().replaceAll(',', '.'));
+
+  bool _sesuai(int i) {
+    final b = _angka(_baik[i]);
+    final r = _angka(_rusak[i]);
+    return b != null &&
+        r != null &&
+        b >= 0 &&
+        r >= 0 &&
+        _baik[i].text.trim().isNotEmpty &&
+        b + r == widget.retur.items[i].qty;
+  }
+
+  double get _totalRusak =>
+      [for (final c in _rusak) _angka(c) ?? 0].fold(0, (a, b) => a + b);
+
+  bool get _siap =>
+      [for (var i = 0; i < _baik.length; i++) _sesuai(i)].every((x) => x) &&
+      (_totalRusak == 0 || _catatan.text.trim().isNotEmpty);
+
+  void _kirim() {
+    Navigator.of(context).pop((
+      hasil: {
+        for (var i = 0; i < widget.retur.items.length; i++)
+          widget.retur.items[i].produkId: (
+            baik: _angka(_baik[i])!,
+            rusak: _angka(_rusak[i])!,
+          ),
+      },
+      catatan: _catatan.text.trim().isEmpty ? null : _catatan.text.trim(),
+    ));
+  }
+
+  static String _qty(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    const num = TextInputType.numberWithOptions(decimal: true);
+    return AlertDialog(
+      title: Text('Terima retur ${widget.retur.kode ?? ''}'),
+      content: SizedBox(
+        width: 380,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Hitung barang yang pulang. Jumlah baik ditambah rusak harus sama '
+                'dengan yang dibawa. Yang baik menambah stok, yang rusak masuk karantina.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < widget.retur.items.length; i++) ...[
+                Text(
+                  '${widget.retur.items[i].produkNama}: dibawa ${_qty(widget.retur.items[i].qty)} ${widget.retur.items[i].satuan}',
+                  style: t.titleSmall,
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _baik[i],
+                        keyboardType: num,
+                        decoration: const InputDecoration(
+                          labelText: 'Baik',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        controller: _rusak[i],
+                        keyboardType: num,
+                        decoration: const InputDecoration(
+                          labelText: 'Rusak',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                controller: _catatan,
+                decoration: InputDecoration(
+                  labelText: _totalRusak > 0
+                      ? 'Kondisi barang rusak (wajib)'
+                      : 'Catatan (opsional)',
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _siap ? _kirim : null,
+          child: const Text('Terima barang'),
+        ),
+      ],
     );
   }
 }
