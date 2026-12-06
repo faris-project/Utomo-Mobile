@@ -346,3 +346,7 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - 032: nilai enum `hr`. 033: tabel `karyawan_hr` (data dikunci HR), `karyawan_profil` (data diri), `permintaan_ubah_hr`; fungsi `isi_data_hr`, `ajukan_ubah_hr`, `putuskan_ubah_hr` (HR lalu Owner), `simpan_profil_saya`, `atur_akun_aktif`; bucket `foto-profil`; trigger yang mengunci `profiles.nama`, `role`, `cabang_id` dari perubahan langsung lewat app. Uji SQL: 426 skenario, 0 gagal (G13 baru). Uji menemukan dan memperbaiki: tanggal `12/04/1995` terbaca MDY (kini hanya YYYY-MM-DD).
 - App: Profil saya (menu akun, semua peran), peran HR (menu Beranda dan Karyawan, tanpa akses data bisnis), Owner membuka Data karyawan dari menu akun dan memutuskan tahap kedua. Atasan sengaja tidak dikunci (layar Tim sales BM tetap jalan). Dependensi: `image_picker` sudah ada. 208 tes Flutter lulus; tes login ditambah `ensureVisible` karena tombol demo jadi delapan.
 - Belum: akun HR pertama (buat di Supabase Authentication, tautkan Owner lewat Kelola user dengan peran HR tanpa cabang); data HR karyawan yang ada masih kosong; foto profil dan unggah belum dicoba di perangkat nyata; web live belum memuat fitur ini.
+
+## 2026-12-06 — Deploy web (profil karyawan dan HR)
+- Versi baru `99aa09cb-fb6c-4c2a-85b1-fafeffc1e853`, asal commit `c0b4ea5` (sudah di `origin/main`); sebelumnya live `ae12a34e` (tercatat). `main.dart.js` live identik dengan build (SHA-256 sama) dan memuat Profil saya, Data karyawan, Ajukan perubahan.
+- Mode demo (data tiruan). Cara sama seperti deploy `ae12a34e`.
