@@ -44,6 +44,7 @@ Future<void> _buka(WidgetTester t, String tombol, Size size) async {
     ),
   );
   await t.pumpAndSettle();
+  await t.ensureVisible(find.text(tombol));
   await t.tap(find.text(tombol));
   await t.pumpAndSettle();
 }

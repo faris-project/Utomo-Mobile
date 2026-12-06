@@ -9,6 +9,7 @@ import '../providers.dart';
 const _akunDemo = {
   UserRole.owner: 'owner',
   UserRole.regionalManager: 'rm',
+  UserRole.hr: 'hr',
   UserRole.branchManager: 'bm',
   UserRole.supervisor: 'supervisor',
   UserRole.inventory: 'inventory',

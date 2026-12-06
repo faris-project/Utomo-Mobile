@@ -4,6 +4,8 @@ enum UserRole {
   owner('owner', 'Owner'),
   // RM memakai nilai enum 'manajemen' di database: tanpa cabang, melihat semua cabang.
   regionalManager('manajemen', 'Regional Manager (RM)'),
+  // HR: satu untuk semua cabang, tanpa cabang, tanpa akses ke data penjualan, stok, atau pesanan.
+  hr('hr', 'HR'),
   branchManager('branch_manager', 'Branch Manager (BM)'),
   supervisor('supervisor', 'Supervisor'),
   inventory('inventory', 'Inventory'),
@@ -58,7 +60,11 @@ enum UserRole {
   bool get lihatTim => this == supervisor || this == branchManager;
 
   /// Melihat menu Pengiriman: kurir (tugasnya) dan semua peran gudang/manajemen.
-  bool get lihatPengiriman => this != sales && this != regionalManager;
+  bool get lihatPengiriman =>
+      this != sales && this != regionalManager && this != hr;
+
+  /// Melihat dan mengelola data kepegawaian semua karyawan.
+  bool get bisaLihatKaryawan => this == hr || this == owner;
 
   /// Menyusun, memberangkatkan, mengganti kurir, dan membatalkan pengiriman. Kurir hanya
   /// menjalankan. Cermin `gudang_tulis`.
@@ -73,7 +79,7 @@ enum UserRole {
     owner => UserRole.values,
     branchManager => const [supervisor, inventory, miles, sales],
     supervisor => const [sales],
-    regionalManager || inventory || miles || sales => const [],
+    regionalManager || hr || inventory || miles || sales => const [],
   };
 
   bool get bisaKelolaUser => peranDikelola.isNotEmpty;

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import '../models/karyawan.dart';
 import '../models/models.dart';
 import 'repository.dart';
 
@@ -334,6 +335,8 @@ class DemoRepository implements Repository {
     final e = email.toLowerCase();
     final role = e.startsWith('rm@')
         ? UserRole.regionalManager
+        : e.startsWith('hr@')
+        ? UserRole.hr
         : e.contains('owner')
         ? UserRole.owner
         : e.contains('bm')
@@ -892,6 +895,7 @@ class DemoRepository implements Repository {
       role: UserRole.owner,
       aktif: true,
     ),
+    const Pengguna(id: 'u-hr', nama: 'HR', role: UserRole.hr, aktif: true),
     const Pengguna(
       id: 'u-branch_manager',
       nama: 'Branch Manager (BM)',
@@ -1897,5 +1901,255 @@ class DemoRepository implements Repository {
       throw Exception('Pesanan tidak bisa dihapus. Hanya draft milik sendiri.');
     }
     _pesanan.removeAt(i);
+  }
+
+  // ------------------------------------------------------------ profil karyawan
+  late final _dataKaryawan = <String, Karyawan>{
+    'u-branch_manager': const Karyawan(
+      id: 'u-branch_manager',
+      nama: 'Branch Manager (BM)',
+      role: UserRole.branchManager,
+      aktif: true,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      hr: {
+        'nomor_id': 'EMP-002',
+        'nama_lengkap': 'Branch Manager Purbalingga',
+        'status_kerja': 'tetap',
+      },
+    ),
+  };
+  final _ubahHr = <PermintaanUbahHr>[];
+
+  Karyawan _karyawan(String id) {
+    final p = _pengguna.firstWhere(
+      (u) => u.id == id,
+      orElse: () => throw Exception('Karyawan tidak ditemukan'),
+    );
+    final k = _dataKaryawan[id];
+    return Karyawan(
+      id: p.id,
+      nama: p.nama,
+      role: p.role,
+      aktif: p.aktif,
+      cabangId: p.cabangId,
+      cabangNama: p.cabangNama,
+      hr: k?.hr ?? const {},
+      diri: k?.diri ?? const {},
+      fotoPath: k?.diri['foto_path'],
+    );
+  }
+
+  void _simpanKaryawan(Karyawan k) => _dataKaryawan[k.id] = k;
+
+  bool get _hrAtauOwner =>
+      _session?.role == UserRole.hr || _session?.role == UserRole.owner;
+
+  @override
+  Future<Karyawan> profilSaya() async => _karyawan(_session!.id);
+
+  @override
+  Future<List<Karyawan>> karyawan() async {
+    if (!_hrAtauOwner) {
+      throw Exception('Hanya HR dan Owner yang melihat data karyawan');
+    }
+    return [for (final p in _pengguna) _karyawan(p.id)];
+  }
+
+  @override
+  Future<void> simpanProfilSaya(Map<String, String?> data) async {
+    final k = _karyawan(_session!.id);
+    final diri = Map.of(k.diri);
+    for (final e in data.entries) {
+      if (!KolomDiri.values.any((d) => d.kode == e.key) &&
+          e.key != 'foto_path') {
+        throw Exception('Kolom ${e.key} tidak bisa diubah sendiri');
+      }
+      final v = e.value?.trim() ?? '';
+      if (v.length > 300) throw Exception('Isian ${e.key} terlalu panjang');
+      if (e.key == 'foto_path' && v.isNotEmpty && !v.startsWith('${k.id}/')) {
+        throw Exception('Foto harus diunggah ke folder sendiri');
+      }
+      v.isEmpty ? diri.remove(e.key) : diri[e.key] = v;
+    }
+    _simpanKaryawan(k.salin(diri: diri));
+  }
+
+  @override
+  Future<String> unggahFotoProfil(Uint8List foto) async =>
+      '${_session!.id}/foto.jpg';
+
+  @override
+  Future<String?> urlFotoProfil(String path) async => null;
+
+  String _periksaHr(KolomHr k, String nilai) {
+    final v = nilai.trim();
+    if (v.isEmpty) throw Exception('Nilai baru wajib diisi');
+    if (v.length > 200) throw Exception('Nilai terlalu panjang');
+    if (k.tipe == TipeIsi.tanggal && DateTime.tryParse(v) == null) {
+      throw Exception('Tanggal harus berformat YYYY-MM-DD');
+    }
+    if (k == KolomHr.nikKtp && !RegExp(r'^[0-9]{16}$').hasMatch(v)) {
+      throw Exception('NIK KTP harus 16 digit');
+    }
+    if (k.tipe == TipeIsi.pilihan && !k.opsi.any((o) => o.$1 == v)) {
+      throw Exception('${k.label} tidak dikenal');
+    }
+    return v;
+  }
+
+  void _terapkanHr(String id, KolomHr kolom, String nilai) {
+    final k = _karyawan(id);
+    final p = _pengguna.indexWhere((u) => u.id == id);
+    switch (kolom) {
+      case KolomHr.jabatan:
+        _pengguna[p] = _pengguna[p].salin(role: UserRole.parse(nilai));
+      case KolomHr.cabang:
+        break; // demo hanya punya satu cabang
+      default:
+        final hr = Map.of(k.hr);
+        if (kolom == KolomHr.nomorId &&
+            _dataKaryawan.values.any(
+              (x) => x.id != id && x.hr['nomor_id'] == nilai,
+            )) {
+          throw Exception('Nomor ID karyawan sudah dipakai karyawan lain');
+        }
+        hr[kolom.kode] = nilai;
+        _simpanKaryawan(k.salin(hr: hr));
+        if (kolom == KolomHr.namaLengkap) {
+          _pengguna[p] = _pengguna[p].salin(nama: nilai);
+        }
+    }
+  }
+
+  @override
+  Future<void> isiDataHr(String profileId, Map<String, String> data) async {
+    if (!_hrAtauOwner) throw Exception('Hanya HR yang boleh mengisi data HR');
+    final k = _karyawan(profileId);
+    for (final e in data.entries) {
+      final kolom = KolomHr.values.where((x) => x.kode == e.key).firstOrNull;
+      if (kolom == null || kolom.diProfiles) {
+        throw Exception('Kolom ${e.key} tidak bisa diisi di sini');
+      }
+      if (k.hr[kolom.kode] != null ||
+          _karyawan(profileId).hr[kolom.kode] != null) {
+        throw Exception(
+          '${e.key} sudah terisi; ubah lewat permintaan perubahan',
+        );
+      }
+      _terapkanHr(profileId, kolom, _periksaHr(kolom, e.value));
+    }
+  }
+
+  @override
+  Future<void> ajukanUbahHr(
+    String profileId,
+    KolomHr kolom,
+    String nilai,
+    String alasan,
+  ) async {
+    final me = _session!;
+    if (!(me.id == profileId || me.role == UserRole.hr)) {
+      throw Exception(
+        'Hanya yang bersangkutan atau HR yang boleh mengajukan perubahan',
+      );
+    }
+    if (me.role == UserRole.owner && me.id == profileId) {
+      throw Exception('Minta HR mengajukan perubahan data Owner');
+    }
+    if (alasan.trim().isEmpty) throw Exception('Isi alasan perubahan');
+    final baru = _periksaHr(kolom, nilai);
+    final k = _karyawan(profileId);
+    final lama = k.nilaiHr(kolom);
+    if (lama == baru) throw Exception('Nilainya sama dengan yang sekarang');
+    if (_ubahHr.any(
+      (r) => r.profileId == profileId && r.kolom == kolom && r.status.menunggu,
+    )) {
+      throw Exception(
+        'Sudah ada permintaan perubahan ${kolom.kode} yang menunggu',
+      );
+    }
+    final hr = me.role == UserRole.hr;
+    _ubahHr.insert(
+      0,
+      PermintaanUbahHr(
+        id: 'uh-${_ubahHr.length + 1}',
+        profileId: profileId,
+        karyawanNama: k.nama,
+        kolom: kolom,
+        lama: lama,
+        baru: baru,
+        alasan: alasan.trim(),
+        status: hr ? StatusUbahHr.menungguOwner : StatusUbahHr.menungguHr,
+        diajukanOleh: me.id,
+        pengajuNama: me.nama,
+        dibuat: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<List<PermintaanUbahHr>> permintaanUbahHr() async {
+    final me = _session!;
+    return [
+      for (final r in _ubahHr)
+        if (_hrAtauOwner || r.profileId == me.id || r.diajukanOleh == me.id) r,
+    ];
+  }
+
+  @override
+  Future<void> putuskanUbahHr(String id, bool setuju, {String? catatan}) async {
+    final me = _session!;
+    final i = _ubahHr.indexWhere((r) => r.id == id);
+    if (i < 0) throw Exception('Permintaan tidak ditemukan');
+    final r = _ubahHr[i];
+    if (!r.status.menunggu) throw Exception('Permintaan ini sudah diputuskan');
+    if (r.diajukanOleh == me.id) {
+      throw Exception('Pengaju tidak boleh memutuskan permintaannya sendiri');
+    }
+    if (!setuju && (catatan ?? '').trim().isEmpty) {
+      throw Exception('Isi alasan penolakan');
+    }
+    if (r.status == StatusUbahHr.menungguHr) {
+      if (me.role != UserRole.hr) {
+        throw Exception('Giliran HR memutuskan permintaan ini');
+      }
+      _ubahHr[i] = r.salin(
+        status: setuju ? StatusUbahHr.menungguOwner : StatusUbahHr.ditolak,
+        catatan: setuju ? null : catatan!.trim(),
+      );
+      return;
+    }
+    if (me.role != UserRole.owner) {
+      throw Exception('Giliran Owner memutuskan permintaan ini');
+    }
+    if (!setuju) {
+      _ubahHr[i] = r.salin(
+        status: StatusUbahHr.ditolak,
+        catatan: catatan!.trim(),
+      );
+      return;
+    }
+    if (_karyawan(r.profileId).nilaiHr(r.kolom) != r.lama) {
+      throw Exception('Data sudah berubah sejak diajukan; ajukan ulang');
+    }
+    _terapkanHr(r.profileId, r.kolom, r.baru);
+    _ubahHr[i] = r.salin(status: StatusUbahHr.disetujui);
+  }
+
+  @override
+  Future<void> aturAkunAktif(String profileId, bool aktif) async {
+    if (_session?.role != UserRole.hr) {
+      throw Exception('Hanya HR yang boleh mengatur akun karyawan');
+    }
+    if (profileId == _session!.id) {
+      throw Exception('Tidak bisa mengubah akun sendiri');
+    }
+    final p = _pengguna.indexWhere((u) => u.id == profileId);
+    if (p < 0) throw Exception('Karyawan tidak ditemukan');
+    if (_pengguna[p].role == UserRole.owner) {
+      throw Exception('Akun Owner tidak diatur dari sini');
+    }
+    _pengguna[p] = _pengguna[p].salin(aktif: aktif);
   }
 }

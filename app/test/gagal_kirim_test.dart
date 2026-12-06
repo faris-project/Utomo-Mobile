@@ -27,6 +27,7 @@ Future<void> _masuk(WidgetTester t, String peran, Size size) async {
     ),
   );
   await t.pumpAndSettle();
+  await t.ensureVisible(find.text('Masuk sebagai $peran'));
   await t.tap(find.text('Masuk sebagai $peran'));
   await t.pumpAndSettle();
 }

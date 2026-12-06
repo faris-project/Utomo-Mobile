@@ -13,6 +13,7 @@ import 'komponen.dart';
 import 'pesanan_detail.dart';
 import 'pesanan_list.dart';
 import 'gagal_kirim.dart';
+import 'karyawan_page.dart';
 import 'retensi.dart';
 import 'theme.dart';
 
@@ -45,6 +46,17 @@ class DashboardManajemen extends ConsumerWidget {
         children: [
           const CatatanDataUji(),
           if (_role == UserRole.owner) const KartuPermintaanPulang(),
+          if (_role == UserRole.owner)
+            KartuPermintaanHr(
+              buka: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Data karyawan')),
+                    body: const KaryawanPage(),
+                  ),
+                ),
+              ),
+            ),
           if (_role.bisaAbsen) const AbsensiCard(),
           _Cakupan(profile: profile),
           muatBagian<List<Pesanan>>(

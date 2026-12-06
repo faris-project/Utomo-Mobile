@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/karyawan.dart';
 import '../models/models.dart';
 import 'repository.dart';
 
@@ -777,4 +778,98 @@ class SupabaseRepository implements Repository {
       throw Exception('Pesanan tidak bisa dihapus. Hanya draft milik sendiri.');
     }
   }
+
+  // ---------------------------------------------------------------- profil karyawan
+
+  static const _kolomKaryawan =
+      'id, nama, role, cabang_id, aktif, cabang:cabang(nama), hr:karyawan_hr(*), diri:karyawan_profil(*)';
+
+  @override
+  Future<Karyawan> profilSaya() async {
+    final id = _db.auth.currentUser?.id;
+    if (id == null) throw Exception('Belum masuk');
+    final r = await _db
+        .from('profiles')
+        .select(_kolomKaryawan)
+        .eq('id', id)
+        .single();
+    return Karyawan.fromJson(r);
+  }
+
+  @override
+  Future<List<Karyawan>> karyawan() async {
+    final rows = await _db
+        .from('profiles')
+        .select(_kolomKaryawan)
+        .order('nama')
+        .limit(500);
+    return rows.map<Karyawan>(Karyawan.fromJson).toList();
+  }
+
+  @override
+  Future<void> simpanProfilSaya(Map<String, String?> data) =>
+      _db.rpc('simpan_profil_saya', params: {'p_data': data});
+
+  @override
+  Future<String> unggahFotoProfil(Uint8List foto) async {
+    final path =
+        '${_db.auth.currentUser!.id}/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await _db.storage
+        .from('foto-profil')
+        .uploadBinary(
+          path,
+          foto,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    return path;
+  }
+
+  @override
+  Future<String?> urlFotoProfil(String path) =>
+      _db.storage.from('foto-profil').createSignedUrl(path, 600);
+
+  @override
+  Future<void> isiDataHr(String profileId, Map<String, String> data) =>
+      _db.rpc('isi_data_hr', params: {'p_profile': profileId, 'p_data': data});
+
+  @override
+  Future<void> ajukanUbahHr(
+    String profileId,
+    KolomHr kolom,
+    String nilai,
+    String alasan,
+  ) => _db.rpc(
+    'ajukan_ubah_hr',
+    params: {
+      'p_profile': profileId,
+      'p_kolom': kolom.kode,
+      'p_nilai': nilai,
+      'p_alasan': alasan,
+    },
+  );
+
+  @override
+  Future<List<PermintaanUbahHr>> permintaanUbahHr() async {
+    final rows = await _db
+        .from('permintaan_ubah_hr')
+        .select(
+          '*, karyawan:profiles!profile_id(nama), pengaju:profiles!diajukan_oleh(nama)',
+        )
+        .order('created_at', ascending: false)
+        .limit(200);
+    return rows.map<PermintaanUbahHr>(PermintaanUbahHr.fromJson).toList();
+  }
+
+  @override
+  Future<void> putuskanUbahHr(String id, bool setuju, {String? catatan}) =>
+      _db.rpc(
+        'putuskan_ubah_hr',
+        params: {'p_id': id, 'p_setuju': setuju, 'p_catatan': catatan},
+      );
+
+  @override
+  Future<void> aturAkunAktif(String profileId, bool aktif) => _db.rpc(
+    'atur_akun_aktif',
+    params: {'p_profile': profileId, 'p_aktif': aktif},
+  );
 }

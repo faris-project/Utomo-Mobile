@@ -1,0 +1,202 @@
+import 'dart:ui' show Size;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable, TextField;
+import 'package:utomo_mobile/data/demo_repository.dart';
+import 'package:utomo_mobile/main.dart';
+import 'package:utomo_mobile/models/karyawan.dart';
+import 'package:utomo_mobile/providers.dart';
+
+Future<void> _masuk(WidgetTester t, String peran, Size size) async {
+  t.view.physicalSize = size;
+  t.view.devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(
+    ProviderScope(
+      overrides: [
+        repositoryProvider.overrideWithValue(DemoRepository(contoh: true)),
+      ],
+      child: const UtomoApp(),
+    ),
+  );
+  await t.pumpAndSettle();
+  await t.ensureVisible(find.text('Masuk sebagai $peran'));
+  await t.tap(find.text('Masuk sebagai $peran'));
+  await t.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() => initializeDateFormatting('id_ID'));
+
+  test(
+    'perubahan data HR: karyawan, HR, lalu Owner; data baru berlaku di akhir',
+    () async {
+      final repo = DemoRepository(contoh: true);
+      final sales = await repo.login('sales@demo', 'x');
+      await repo.ajukanUbahHr(
+        sales.id,
+        KolomHr.namaLengkap,
+        'Nama Baru',
+        'Menikah',
+      );
+      expect(
+        () => repo.ajukanUbahHr(sales.id, KolomHr.namaLengkap, 'Lain', 'x'),
+        throwsException,
+        reason: 'satu permintaan berjalan per kolom',
+      );
+      final id = (await repo.permintaanUbahHr()).single.id;
+      expect(
+        () => repo.putuskanUbahHr(id, true),
+        throwsException,
+        reason: 'pengaju tidak memutuskan sendiri',
+      );
+      await repo.login('owner@demo', 'x');
+      expect(
+        () => repo.putuskanUbahHr(id, true),
+        throwsException,
+        reason: 'Owner tidak melompati HR',
+      );
+      await repo.login('hr@demo', 'x');
+      expect(
+        () => repo.putuskanUbahHr(id, false),
+        throwsException,
+        reason: 'tolak wajib beralasan',
+      );
+      await repo.putuskanUbahHr(id, true);
+      expect(
+        (await repo.karyawan())
+            .firstWhere((k) => k.id == sales.id)
+            .hr['nama_lengkap'],
+        isNull,
+        reason: 'belum berlaku sebelum Owner',
+      );
+      expect(
+        () => repo.putuskanUbahHr(id, true),
+        throwsException,
+        reason: 'HR tidak memutuskan tahap Owner',
+      );
+      await repo.login('owner@demo', 'x');
+      await repo.putuskanUbahHr(id, true);
+      final k = (await repo.karyawan()).firstWhere((k) => k.id == sales.id);
+      expect(k.hr['nama_lengkap'], 'Nama Baru');
+      expect(k.nama, 'Nama Baru');
+    },
+  );
+
+  test(
+    'HR mengisi data kosong sekali; sales tak bisa melihat data karyawan',
+    () async {
+      final repo = DemoRepository(contoh: true);
+      await repo.login('sales@demo', 'x');
+      expect(repo.karyawan(), throwsException);
+      expect(
+        () => repo.isiDataHr('u-miles', {'nomor_id': 'X'}),
+        throwsException,
+        reason: 'sales tak boleh mengisi data HR',
+      );
+      await repo.login('hr@demo', 'x');
+      await repo.isiDataHr('u-miles', {
+        'nomor_id': 'EMP-010',
+        'nik_ktp': '3303123456789012',
+      });
+      expect(
+        () => repo.isiDataHr('u-miles', {'nomor_id': 'EMP-011'}),
+        throwsException,
+        reason: 'sudah terisi',
+      );
+      expect(
+        () => repo.isiDataHr('u-miles2', {'nomor_id': 'EMP-010'}),
+        throwsException,
+        reason: 'nomor ID unik',
+      );
+      expect(
+        () => repo.isiDataHr('u-miles2', {'nik_ktp': '123'}),
+        throwsException,
+        reason: 'NIK 16 digit',
+      );
+    },
+  );
+
+  testWidgets('HR hanya punya menu Beranda dan Karyawan', (t) async {
+    await _masuk(t, 'HR', const Size(1200, 900));
+    expect(find.text('Karyawan'), findsWidgets);
+    expect(find.text('Customer'), findsNothing);
+    expect(find.text('Pesanan'), findsNothing);
+    expect(find.text('Stok'), findsNothing);
+    await t.tap(find.text('Karyawan').last);
+    await t.pumpAndSettle();
+    expect(find.textContaining('Karyawan aktif'), findsOneWidget);
+    await t.tap(find.text('Branch Manager (BM)').first);
+    await t.pumpAndSettle();
+    expect(find.text('EMP-002'), findsOneWidget);
+    expect(find.text('Belum diisi'), findsWidgets);
+    expect(find.text('Ajukan perubahan'), findsWidgets);
+    expect(find.text('Isi'), findsWidgets);
+  });
+
+  testWidgets('Sales melengkapi data diri dan mengajukan perubahan data HR', (
+    t,
+  ) async {
+    await _masuk(t, 'Sales', const Size(480, 900));
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Profil saya'));
+    await t.pumpAndSettle();
+    expect(find.text('Data kepegawaian'), findsOneWidget);
+    expect(find.textContaining('persetujuan HR dan Owner'), findsOneWidget);
+
+    await t.ensureVisible(find.text('Ajukan isi').first);
+    await t.tap(find.text('Ajukan isi').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ajukan'));
+    await t.pumpAndSettle();
+    expect(
+      find.text('Isi nomor id karyawan'),
+      findsOneWidget,
+      reason: 'nilai wajib',
+    );
+    await t.enterText(
+      find.widgetWithText(TextField, 'Nomor ID karyawan'),
+      'EMP-050',
+    );
+    await t.enterText(
+      find.widgetWithText(TextField, 'Alasan perubahan'),
+      'Belum tercatat',
+    );
+    await t.tap(find.text('Ajukan'));
+    await t.pumpAndSettle();
+    expect(find.text('Permintaan dikirim ke HR'), findsOneWidget);
+    expect(find.textContaining('Menunggu HR'), findsWidgets);
+
+    await t.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Nomor HP'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.enterText(find.widgetWithText(TextField, 'Nomor HP'), '081234');
+    await t.scrollUntilVisible(
+      find.text('Simpan data diri'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await t.tap(find.text('Simpan data diri'));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(seconds: 5)); // snackbar sebelumnya habis dulu
+    await t.pumpAndSettle();
+    expect(find.text('Data diri disimpan'), findsOneWidget);
+  });
+
+  for (final lebar in [320.0, 768.0]) {
+    testWidgets('Profil saya tanpa overflow di ${lebar.toInt()} px', (t) async {
+      await _masuk(t, 'Owner', Size(lebar, 800));
+      await t.tap(find.byTooltip('Akun'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Profil saya'));
+      await t.pumpAndSettle();
+      expect(find.text('Profil saya'), findsWidgets);
+      expect(t.takeException(), isNull);
+    });
+  }
+}

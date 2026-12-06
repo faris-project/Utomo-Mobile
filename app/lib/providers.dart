@@ -6,6 +6,7 @@ import 'data/demo_repository.dart';
 import 'data/repository.dart';
 import 'data/supabase_repository.dart';
 import 'models/belanja.dart';
+import 'models/karyawan.dart';
 import 'models/models.dart';
 
 final repositoryProvider = Provider<Repository>(
@@ -281,4 +282,21 @@ final percobaanProvider = FutureProvider.family<List<PercobaanKirim>, String>((
 final permintaanPulangProvider = FutureProvider<List<PermintaanPulang>>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).permintaanPulang();
+});
+
+/// Profil lengkap user yang sedang masuk.
+final profilSayaProvider = FutureProvider<Karyawan>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).profilSaya();
+});
+
+/// Semua karyawan dengan datanya (HR dan Owner).
+final karyawanProvider = FutureProvider<List<Karyawan>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).karyawan();
+});
+
+final permintaanUbahHrProvider = FutureProvider<List<PermintaanUbahHr>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).permintaanUbahHr();
 });

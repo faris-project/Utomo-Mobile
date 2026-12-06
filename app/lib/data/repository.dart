@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../models/karyawan.dart';
 import '../models/models.dart';
 
 /// Satu-satunya pintu data untuk UI. Ada dua implementasi:
@@ -207,4 +208,39 @@ abstract class Repository {
   /// Barang rusak atau salah ambil: stok kembali, pesanan harus disiapkan ulang.
   Future<void> batalkanSiap(String pesananId, String alasan);
   Future<void> hapusPesanan(String id);
+
+  // ---------------------------------------------------------------- profil karyawan
+
+  /// Profil lengkap user yang sedang masuk.
+  Future<Karyawan> profilSaya();
+
+  /// Semua karyawan beserta data HR dan data dirinya. Hanya HR dan Owner.
+  Future<List<Karyawan>> karyawan();
+
+  /// Karyawan melengkapi data dirinya. Nilai kosong menghapus isian.
+  Future<void> simpanProfilSaya(Map<String, String?> data);
+
+  /// Unggah foto profil dan kembalikan jalurnya untuk disimpan lewat [simpanProfilSaya].
+  Future<String> unggahFotoProfil(Uint8List foto);
+  Future<String?> urlFotoProfil(String path);
+
+  /// HR mengisi data HR yang masih kosong. Yang sudah terisi hanya bisa diubah lewat permintaan.
+  Future<void> isiDataHr(String profileId, Map<String, String> data);
+
+  /// Karyawan (untuk dirinya) atau HR mengajukan perubahan satu data HR.
+  Future<void> ajukanUbahHr(
+    String profileId,
+    KolomHr kolom,
+    String nilai,
+    String alasan,
+  );
+
+  /// Permintaan ubah data HR yang boleh dilihat user ini, terbaru dulu.
+  Future<List<PermintaanUbahHr>> permintaanUbahHr();
+
+  /// HR memutuskan tahap pertama, Owner tahap kedua. Pengaju tidak memutuskan miliknya.
+  Future<void> putuskanUbahHr(String id, bool setuju, {String? catatan});
+
+  /// HR menonaktifkan atau mengaktifkan akun karyawan.
+  Future<void> aturAkunAktif(String profileId, bool aktif);
 }

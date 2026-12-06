@@ -24,6 +24,7 @@ Future<void> _masuk(
     ),
   );
   await t.pumpAndSettle();
+  await t.ensureVisible(find.text('Masuk sebagai $peran'));
   await t.tap(find.text('Masuk sebagai $peran'));
   await t.pumpAndSettle();
 }

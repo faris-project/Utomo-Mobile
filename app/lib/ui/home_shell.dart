@@ -8,7 +8,9 @@ import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'gagal_kirim.dart';
+import 'karyawan_page.dart';
 import 'kelola_user.dart';
+import 'profil_page.dart';
 import 'pengaturan_produk.dart';
 import 'pengiriman_page.dart';
 import 'penugasan_tim.dart';
@@ -43,7 +45,12 @@ class HomeShell extends ConsumerWidget {
       Icons.home_outlined,
       () => BerandaPage(profile: profile),
     );
-    final menus = profile.role == UserRole.sales
+    final menus = profile.role == UserRole.hr
+        ? <_Menu>[
+            _Menu('Beranda', Icons.home_outlined, () => const BerandaHr()),
+            _Menu('Karyawan', Icons.badge_outlined, () => const KaryawanPage()),
+          ]
+        : profile.role == UserRole.sales
         ? <_Menu>[
             berandaMenu,
             _Menu(
@@ -114,6 +121,19 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const PenugasanTimPage()),
               );
+            } else if (v == 'profil') {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const ProfilSayaPage()),
+              );
+            } else if (v == 'karyawan') {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Data karyawan')),
+                    body: const KaryawanPage(),
+                  ),
+                ),
+              );
             } else if (v == 'batas') {
               aturBatasPulangDialog(context, ref, profile.cabangId!);
             } else if (v == 'user') {
@@ -153,6 +173,12 @@ class HomeShell extends ConsumerWidget {
                 ),
               ),
             ),
+            const PopupMenuItem(value: 'profil', child: Text('Profil saya')),
+            if (profile.role == UserRole.owner)
+              const PopupMenuItem(
+                value: 'karyawan',
+                child: Text('Data karyawan'),
+              ),
             if (profile.role.bisaAtur)
               PopupMenuItem(
                 value: 'produk',
