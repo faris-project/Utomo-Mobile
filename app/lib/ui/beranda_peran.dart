@@ -8,6 +8,7 @@ import 'beranda_page.dart';
 import 'dashboard_manajemen.dart';
 import 'grafik.dart';
 import 'home_shell.dart';
+import 'gagal_kirim.dart';
 import 'retensi.dart';
 
 /// Grafik di atas Beranda untuk peran non-manajerial. Sales melihat omzet dan alur pesanannya
@@ -32,6 +33,7 @@ class _GrafikSales extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => Column(
     children: [
+      const KartuPermintaanPulang(),
       // Retensi paling atas: tujuan utama sales adalah menjaga customer tetap order.
       KartuRetensi(
         pindah: () => ref.read(navMenuProvider.notifier).go('Customer'),

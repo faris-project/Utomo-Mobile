@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -564,14 +566,90 @@ class SupabaseRepository implements Repository {
       );
 
   @override
-  Future<void> selesaikanStop(
-    String stopId, {
-    required bool terkirim,
+  Future<void> selesaikanStop(String stopId) => _db.rpc(
+    'selesaikan_stop',
+    params: {'p_stop': stopId, 'p_terkirim': true},
+  );
+
+  @override
+  Future<List<PercobaanKirim>> percobaan(String stopId) async {
+    final rows = await _db
+        .from('percobaan_kirim')
+        .select('id, stop_id, nomor, alasan, waktu, foto_path, jarak_m')
+        .eq('stop_id', stopId)
+        .order('nomor');
+    return rows.map<PercobaanKirim>(PercobaanKirim.fromJson).toList();
+  }
+
+  @override
+  Future<int> catatPercobaan(
+    String stopId,
+    AlasanGagal alasan,
+    Uint8List foto, {
+    required double lat,
+    required double lng,
+  }) async {
+    final pid = await _db
+        .from('pengiriman_stop')
+        .select('pengiriman_id')
+        .eq('id', stopId)
+        .single();
+    final path =
+        '${pid['pengiriman_id']}/$stopId/${DateTime.now().millisecondsSinceEpoch}.jpg';
+    await _db.storage
+        .from('bukti-kirim')
+        .uploadBinary(
+          path,
+          foto,
+          fileOptions: const FileOptions(contentType: 'image/jpeg'),
+        );
+    final n = await _db.rpc(
+      'catat_percobaan',
+      params: {
+        'p_stop': stopId,
+        'p_alasan': alasan.kode,
+        'p_foto': path,
+        'p_lat': lat,
+        'p_lng': lng,
+      },
+    );
+    return (n as num).toInt();
+  }
+
+  @override
+  Future<void> ajukanPulang(String stopId) =>
+      _db.rpc('ajukan_pulang', params: {'p_stop': stopId});
+
+  @override
+  Future<List<PermintaanPulang>> permintaanPulang() async {
+    final rows = await _db
+        .from('permintaan_pulang')
+        .select(
+          'id, stop_id, pesanan_id, status, created_at, batas_at, catatan, '
+          'pesanan:pesanan(customer:customers(nama)), kurir:profiles!diajukan_oleh(nama)',
+        )
+        .order('created_at', ascending: false)
+        .limit(100);
+    return rows.map<PermintaanPulang>(PermintaanPulang.fromJson).toList();
+  }
+
+  @override
+  Future<void> putuskanPulang(
+    String permintaanId,
+    KeputusanPulang keputusan, {
     String? catatan,
   }) => _db.rpc(
-    'selesaikan_stop',
-    params: {'p_stop': stopId, 'p_terkirim': terkirim, 'p_catatan': catatan},
+    'putuskan_pulang',
+    params: {
+      'p_permintaan': permintaanId,
+      'p_keputusan': keputusan.kode,
+      'p_catatan': catatan,
+    },
   );
+
+  @override
+  Future<String?> urlBukti(String fotoPath) =>
+      _db.storage.from('bukti-kirim').createSignedUrl(fotoPath, 600);
 
   @override
   Future<List<Pesanan>> pesanan() async {

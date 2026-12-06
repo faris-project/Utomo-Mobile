@@ -267,3 +267,18 @@ final absensiTimProvider = FutureProvider<List<Absensi>>((ref) async {
   }
   return ref.read(repositoryProvider).riwayatAbsensi(tim: true);
 });
+
+/// Percobaan kirim gagal untuk satu tujuan.
+final percobaanProvider = FutureProvider.family<List<PercobaanKirim>, String>((
+  ref,
+  stopId,
+) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).percobaan(stopId);
+});
+
+/// Pengajuan pulang: kurir melihat miliknya, sales pemilik pesanan yang harus memutuskan.
+final permintaanPulangProvider = FutureProvider<List<PermintaanPulang>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).permintaanPulang();
+});

@@ -1,6 +1,6 @@
 # SOP gagal kirim, retur, dan pembatalan pesanan
 
-Disepakati dengan Faris pada 2026-12-05. Status: tahap 1 dan 2 sudah berjalan di produksi (migrasi 027 dan 028); tahap 3 ditulis (migrasi 029, belum diterapkan); tahap 4 dan 5 belum. Yang sudah ada di sistem
+Disepakati dengan Faris pada 2026-12-05. Status: tahap 1 dan 2 sudah berjalan di produksi (migrasi 027 dan 028); tahap 3 berjalan di produksi (migrasi 029); tahap 4 berjalan di produksi (migrasi 030); tahap 5 belum. Yang sudah ada di sistem
 dicatat di bagian "Keadaan sekarang".
 
 ## Keputusan
@@ -68,3 +68,11 @@ Urut menurut ketergantungan. Tiap tahap satu atau beberapa migrasi bernomor, den
 - Pembayaran (tunai di tempat, piutang) belum dimodelkan. Customer yang menolak bayar saat ini hanya bisa
   ditangani sebagai gagal kirim.
 - Kamera di HP belum teruji; bukti foto bergantung padanya.
+
+## Tahap 4 sebagaimana dibangun (migrasi 030)
+
+- `catat_percobaan`: alasan dari daftar, foto di bucket privat `bukti-kirim` (jalur `pengiriman/stop/berkas`, hanya kurir tujuan itu yang menulis), GPS wajib, jarak ke customer dihitung bila customer punya titik lokasi. Kendala kendaraan atau cuaca tidak dihitung.
+- `ajukan_pulang`: boleh bila percobaan terhitung sudah 3 (ditambah 1 per penolakan sales) atau ada catatan kendala internal, supaya kurir yang kendaraannya mogok tidak tertahan. Batas jawab = jam batas cabang (`cabang.batas_pulang_jam`, bawaan 3, rentang 1 sampai 12).
+- `putuskan_pulang`: sales pemilik pesanan atau Owner. Batalkan = pesanan `dibatalkan` dengan riwayat pembatalan; tunda = pesanan tetap disetujui dan kembali ke antrean setelah retur diterima; tolak wajib beralasan, paling banyak 2 kali. Setelah 2 penolakan, pengajuan berikutnya langsung ditunda otomatis tanpa pemutus.
+- Gagal kirim sekali ketuk (`selesaikan_stop(..., false)`) tidak lagi diterima.
+- Belum ada: pembatalan otomatis saat batas jawab lewat dan layar BM untuk mengatur jam (tahap 5), notifikasi ke sales, kompres foto di sisi server.

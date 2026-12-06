@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/models.dart';
 
 /// Satu-satunya pintu data untuk UI. Ada dua implementasi:
@@ -128,12 +130,37 @@ abstract class Repository {
   /// sehingga pesanannya bisa dijadwalkan ulang.
   Future<void> batalkanPengiriman(String pengirimanId, String alasan);
 
-  /// Kurir menutup satu tujuan. Terkirim mengeluarkan stok; gagal wajib beralasan.
-  Future<void> selesaikanStop(
-    String stopId, {
-    required bool terkirim,
+  /// Kurir menandai satu tujuan terkirim (omzet diakui). Gagal kirim lewat [catatPercobaan].
+  Future<void> selesaikanStop(String stopId);
+
+  /// Percobaan kirim gagal ke satu tujuan, urut dari yang pertama.
+  Future<List<PercobaanKirim>> percobaan(String stopId);
+
+  /// Kurir mencatat satu percobaan gagal dengan foto dan titik GPS. Mengembalikan jumlah
+  /// percobaan yang dihitung sampai sekarang.
+  Future<int> catatPercobaan(
+    String stopId,
+    AlasanGagal alasan,
+    Uint8List foto, {
+    required double lat,
+    required double lng,
+  });
+
+  /// Kurir mengajukan pulang ke sales setelah percobaan habis.
+  Future<void> ajukanPulang(String stopId);
+
+  /// Pengajuan pulang yang boleh dilihat user ini, terbaru dulu.
+  Future<List<PermintaanPulang>> permintaanPulang();
+
+  /// Sales pemilik pesanan memutuskan. Tolak wajib beralasan, paling banyak [maksTolakPulang] kali.
+  Future<void> putuskanPulang(
+    String permintaanId,
+    KeputusanPulang keputusan, {
     String? catatan,
   });
+
+  /// Alamat sementara foto bukti, atau kosong bila tidak tersedia (mode demo).
+  Future<String?> urlBukti(String fotoPath);
 
   /// Pesanan yang boleh dilihat user ini (sales: miliknya; admin: cabangnya).
   Future<List<Pesanan>> pesanan();

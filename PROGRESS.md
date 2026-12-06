@@ -324,3 +324,9 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Tes: analyze bersih; tes baru untuk logika (7), alur UI (4 peran/kasus), dan layout 320/390/768 px.
 - Belum: Stok, Pengiriman, Pesanan, Analisa belum disesuaikan; tampilan belum dinilai visual di browser.
 - Stok dan Pengiriman (belum di-commit): Stok punya pencarian, filter kondisi (Semua, Habis, Kurang untuk pesanan, Cukup), batang stok relatif, dan lembar rincian per produk yang mendaftar pesanan disetujui yang menunggu barang itu (ketuk membuka pesanannya). Pengiriman punya filter status dengan jumlah dan bilah hasil tujuan (terkirim, gagal, belum selesai) per pengiriman. "Kurang untuk pesanan" = stok ada tapi lebih kecil dari yang sudah dipesan; belum ada batas stok minimum di data, jadi tidak ada status "menipis". Tes `stok_pengiriman_test.dart` di 320, 768, 1280 px; tes ini menemukan satu overflow di 320 px yang sudah diperbaiki.
+
+## 2026-12-06 — Tahap 4 SOP gagal kirim (belum di-commit, migrasi 030 diterapkan ke produksi 2026-12-06)
+- Migrasi `20261205000030_percobaan_kirim.sql`: tabel `percobaan_kirim` dan `permintaan_pulang`, kolom `cabang.batas_pulang_jam`, bucket `bukti-kirim`, fungsi `catat_percobaan`, `ajukan_pulang`, `putuskan_pulang`. Uji SQL: 335 skenario, 0 gagal (di produksi, transaksi di-rollback). Skenario G11 baru; G5 dan G10 disesuaikan ke jalur resmi.
+- App: kurir mencatat percobaan (alasan, foto kamera, GPS) lalu mengajukan pulang; sales dan Owner memutuskan dari kartu "pengajuan pulang" di Beranda dengan bukti foto. `selesaikanStop` kini hanya untuk terkirim. Dependensi baru: `image_picker`.
+- Urutan rilis: terapkan migrasi 030 dulu, baru build app (app lama masih memanggil `selesaikan_stop(false)` yang kini ditolak server).
+- Belum diuji: kamera dan izin di HP nyata, unggah foto ke Storage sungguhan, tampilan visual.

@@ -171,6 +171,24 @@ create function pg_temp.terima_semua(p uuid, n int default 3) returns text langu
        from retur_item i where i.retur_id = r.id)))
     from retur_barang r where r.pesanan_id = p and r.status = 'dalam_perjalanan' $$;
 
+
+-- Gagal kirim lengkap lewat jalur resmi: 3 percobaan, ajukan pulang, sales memutuskan.
+create function pg_temp.percobaan(st uuid, alasan text default 'toko_tutup') returns text language sql as $$
+  select pg_temp.nilai(g.kurir_id::text, format('select catat_percobaan(%L, %L, %L, -7.25, 112.75)::text',
+           st, alasan, g.id::text || '/' || st::text || '/foto.jpg'))
+    from pengiriman_stop x join pengiriman g on g.id = x.pengiriman_id where x.id = st $$;
+create function pg_temp.gagal(st uuid, keputusan text default 'tunda') returns text language plpgsql as $$
+declare kurir text; sales text; pid uuid; r text;
+begin
+  select g.kurir_id::text, o.sales_id::text into kurir, sales
+    from pengiriman_stop x join pengiriman g on g.id = x.pengiriman_id join pesanan o on o.id = x.pesanan_id where x.id = st;
+  perform pg_temp.percobaan(st); perform pg_temp.percobaan(st); perform pg_temp.percobaan(st);
+  r := pg_temp.nilai(kurir, format('select ajukan_pulang(%L)::text', st));
+  if r not like 'OK%' and r not like '%-%-%-%-%' then return r; end if;
+  select id into pid from permintaan_pulang where stop_id = st and status = 'menunggu';
+  return pg_temp.nilai(sales, format('select putuskan_pulang(%L, %L)', pid, keputusan));
+end $$;
+
 -- Saldo awal gudang TS1.
 insert into stok_mutasi (cabang_id, produk_id, jenis, qty, created_by)
   select pg_temp.cab('TS1'), id, 'masuk', q, pg_temp.u(3)::uuid
@@ -560,16 +578,13 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
     pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g)));
   perform pg_temp.cek('G5', 'saldo tetap setelah berangkat', '85.00', pg_temp.saldo('CTRUSS')::text);
   s1 := pg_temp.stop(g, 1); s2 := pg_temp.stop(g, 2);
-  perform pg_temp.cek('G5', 'gagal tanpa alasan', 'ERR%alasan%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false)', s1)));
-  perform pg_temp.cek('G5', 'gagal alasan spasi', 'ERR%alasan%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', s1, '   ')));
+  perform pg_temp.cek('G5', 'gagal sekali ketuk tidak lagi bisa', 'ERR%percobaan kirim%',
+    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', s1, 'x')));
   perform pg_temp.cek('G5', 'hasil NULL', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, null, %L)', s1, 'x')));
   perform pg_temp.cek('G5', 'stop belum berubah setelah percobaan gagal', 'menunggu',
     (select status::text from pengiriman_stop where id = s1));
-  perform pg_temp.cek('G5', 'penerima tidak ada: gagal dengan alasan', 'OK%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', s1, 'Toko tutup')));
+  perform pg_temp.cek('G5', 'toko tutup: tiga percobaan, pulang, sales menunda', 'OK%', pg_temp.gagal(s1));
   perform pg_temp.cek('G5', 'gagal belum mengembalikan stok (barang masih di truk)', '85.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.cek('G5', 'retur tercatat dalam perjalanan pulang', 'dalam_perjalanan',
     (select status from retur_barang where pesanan_id = p1));
@@ -619,7 +634,7 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), p2)));
   perform pg_temp.ambil_semua(g2, 8);
   perform pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', g2));
-  perform pg_temp.nilai(pg_temp.u(8), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(g2, 1), 'Pemilik di luar kota'));
+  perform pg_temp.gagal(pg_temp.stop(g2, 1));
   perform pg_temp.cek('G5', 'gagal kedua: stok belum kembali', '85.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.terima_semua(p1);
   perform pg_temp.cek('G5', 'gagal kedua: stok kembali setelah retur diterima', '95.00', pg_temp.saldo('CTRUSS')::text);
@@ -642,7 +657,7 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
   gb := pg_temp.kirim(4, pb);
   perform pg_temp.ambil_semua(gb, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', gb));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(gb, 1), 'Ditolak customer'));
+  perform pg_temp.gagal(pg_temp.stop(gb, 1));
   perform pg_temp.cek('G5', '"dipesan" tetap 0 selama barang pulang', '0.00',
     (select f.dipesan::numeric(12, 2)::text from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'BONDEX'));
   perform pg_temp.terima_semua(pb);
@@ -905,6 +920,75 @@ do $$ declare p uuid; pk uuid; pt uuid; pb uuid; pj uuid; g uuid; sbl numeric; b
     (select status || '/' || count(*) over () from pesanan_pembatalan where pesanan_id = pj));
 end $$;
 
+-- ================================================================== G11 percobaan kirim dan pulang
+do $$ declare p uuid; g uuid; st uuid; pid uuid; sales text; foto text; n int; begin
+  perform pg_temp.set_saldo('CTRUSS', 100);
+  p := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 4)));
+  g := pg_temp.kirim(4, p);
+  perform pg_temp.ambil_semua(g, 4);
+  st := pg_temp.stop(g, 1);
+  sales := (select sales_id::text from pesanan where id = p);
+  foto := g::text || '/' || st::text || '/f.jpg';
+  perform pg_temp.cek('G11', 'percobaan sebelum berangkat ditolak', 'ERR%belum berangkat%', pg_temp.percobaan(st));
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  perform pg_temp.cek('G11', 'percobaan 1 tercatat', '1', pg_temp.percobaan(st));
+  perform pg_temp.cek('G11', 'alasan di luar daftar ditolak', 'ERR%daftar%',
+    pg_temp.nilai(pg_temp.u(4), format('select catat_percobaan(%L, %L, %L, 1, 1)::text', st, 'bebas', foto)));
+  perform pg_temp.cek('G11', 'foto dari tujuan lain ditolak', 'ERR%Foto%',
+    pg_temp.nilai(pg_temp.u(4), format('select catat_percobaan(%L, %L, %L, 1, 1)::text', st, 'toko_tutup', gen_random_uuid()::text || '/x/f.jpg')));
+  perform pg_temp.cek('G11', 'tanpa GPS ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), format('select catat_percobaan(%L, %L, %L, null, null)::text', st, 'toko_tutup', foto)));
+  perform pg_temp.cek('G11', 'kurir lain tak bisa mencatat', 'ERR%bukan tugas%',
+    pg_temp.nilai(pg_temp.u(8), format('select catat_percobaan(%L, %L, %L, 1, 1)::text', st, 'toko_tutup', foto)));
+  perform pg_temp.cek('G11', 'belum boleh pulang di percobaan 1', 'ERR%Belum boleh pulang%', pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', st)));
+  perform pg_temp.cek('G11', 'kendala kendaraan tidak dihitung', '1',
+    pg_temp.nilai(pg_temp.u(4), format('select catat_percobaan(%L, %L, %L, 1, 1)::text', st, 'kendala_internal', foto)));
+  perform pg_temp.cek('G11', 'percobaan 2', '2', pg_temp.percobaan(st));
+  perform pg_temp.cek('G11', 'percobaan 3', '3', pg_temp.percobaan(st));
+  perform pg_temp.cek('G11', 'percobaan ke-4 ditolak', 'ERR%ajukan pulang%', pg_temp.percobaan(st));
+  perform pg_temp.cek('G11', 'jarak ke customer tercatat atau kosong', 'ok',
+    case when (select count(*) from percobaan_kirim where stop_id = st) = 4 then 'ok' else 'salah' end);
+  perform pg_temp.cek('G11', 'ajukan pulang', '%-%-%-%-%', pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', st)));
+  pid := (select id from permintaan_pulang where stop_id = st and status = 'menunggu');
+  perform pg_temp.cek('G11', 'batas waktu 3 jam bawaan', '3', (select round(extract(epoch from batas_at - created_at) / 3600)::text from permintaan_pulang where id = pid));
+  perform pg_temp.cek('G11', 'ajukan dua kali ditolak', 'ERR%sudah dikirim%', pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', st)));
+  perform pg_temp.cek('G11', 'selesaikan_stop terkirim ditolak selama menunggu', 'ERR%menunggu keputusan%',
+    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', st)));
+  perform pg_temp.cek('G11', 'kurir tak bisa memutuskan', 'ERR%sales pemilik%', pg_temp.nilai(pg_temp.u(4), format('select putuskan_pulang(%L, %L)', pid, 'tunda')));
+  perform pg_temp.cek('G11', 'sales lain tak bisa memutuskan', 'ERR%sales pemilik%',
+    pg_temp.nilai(case when sales = pg_temp.u(2) then pg_temp.u(9) else pg_temp.u(2) end, format('select putuskan_pulang(%L, %L)', pid, 'tunda')));
+  perform pg_temp.cek('G11', 'tolak tanpa alasan ditolak', 'ERR%alasan%', pg_temp.nilai(sales, format('select putuskan_pulang(%L, %L)', pid, 'tolak')));
+  perform pg_temp.cek('G11', 'tolak pertama', 'OK%', pg_temp.nilai(sales, format('select putuskan_pulang(%L, %L, %L)', pid, 'tolak', 'Coba lagi sore')));
+  perform pg_temp.cek('G11', 'tolak memberi percobaan tambahan', '4', pg_temp.percobaan(st));
+  perform pg_temp.cek('G11', 'diputus ulang ditolak', 'ERR%sudah diputuskan%', pg_temp.nilai(sales, format('select putuskan_pulang(%L, %L)', pid, 'tunda')));
+  perform pg_temp.cek('G11', 'ajukan pulang kedua', '%-%-%-%-%', pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', st)));
+  pid := (select id from permintaan_pulang where stop_id = st and status = 'menunggu');
+  perform pg_temp.cek('G11', 'tolak kedua', 'OK%', pg_temp.nilai(sales, format('select putuskan_pulang(%L, %L, %L)', pid, 'tolak', 'Masih bisa')));
+  perform pg_temp.percobaan(st);
+  perform pg_temp.cek('G11', 'setelah tolak habis, ajukan pulang langsung ditunda', '%-%-%-%-%', pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', st)));
+  perform pg_temp.cek('G11', 'tujuan gagal', 'gagal', (select status::text from pengiriman_stop where id = st));
+  perform pg_temp.cek('G11', 'permintaan terakhir ditunda otomatis tanpa pemutus', 'tunda/true',
+    (select status || '/' || (diputus_oleh is null)::text from permintaan_pulang where stop_id = st and status <> 'ditolak'));
+  perform pg_temp.cek('G11', 'retur terbentuk', 'dalam_perjalanan', (select status from retur_barang where pesanan_id = p));
+  perform pg_temp.cek('G11', 'pesanan tetap disetujui (ditunda)', 'disetujui', (select status::text from pesanan where id = p));
+  perform pg_temp.cek('G11', 'pengiriman selesai', 'selesai', (select status::text from pengiriman where id = g));
+  perform pg_temp.terima_semua(p);
+
+  -- batalkan: pesanan dibatalkan lewat keputusan sales
+  perform pg_temp.siapkan(p);
+  g := pg_temp.kirim(4, p);
+  perform pg_temp.ambil_semua(g, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  perform pg_temp.cek('G11', 'batalkan lewat sales', 'OK%', pg_temp.gagal(pg_temp.stop(g, 1), 'batalkan'));
+  perform pg_temp.cek('G11', 'pesanan dibatalkan', 'dibatalkan', (select status::text from pesanan where id = p));
+  perform pg_temp.cek('G11', 'riwayat pembatalan tercatat', 'disetujui',
+    (select status from pesanan_pembatalan where pesanan_id = p order by created_at desc limit 1));
+  perform pg_temp.cek('G11', 'retur pembatalan diterima, stok kembali', 'OK%', pg_temp.terima_semua(p));
+  perform pg_temp.cek('G11', 'saldo kembali 100', '100.00', pg_temp.saldo('CTRUSS')::text);
+  perform pg_temp.cek('G11', 'bukti foto: kurir tak bisa menghapus', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), 'delete from percobaan_kirim returning 1'));
+end $$;
+
 -- ================================================================== laporan
 -- ================================================================== G10 retur: baik, rusak, karantina
 do $$ declare p uuid; g uuid; r uuid; s0 numeric; kid uuid; begin
@@ -913,7 +997,7 @@ do $$ declare p uuid; g uuid; r uuid; s0 numeric; kid uuid; begin
   g := pg_temp.kirim(4, p);
   perform pg_temp.ambil_semua(g, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, false, %L)', pg_temp.stop(g, 1), 'Alamat tidak ketemu'));
+  perform pg_temp.gagal(pg_temp.stop(g, 1));
   r := pg_temp.retur(p);
   kid := (select produk_id from retur_item where retur_id = r);
   s0 := pg_temp.saldo('CTRUSS');

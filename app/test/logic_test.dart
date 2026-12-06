@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:utomo_mobile/data/demo_repository.dart';
@@ -641,7 +643,7 @@ void main() {
       );
 
       await repo.login('miles@demo', 'x');
-      await repo.selesaikanStop(g.stops.single.id, terkirim: true);
+      await repo.selesaikanStop(g.stops.single.id);
       expect((await ambil()).terkirim, isTrue);
       await repo.login('bm@demo', 'x');
       expect(
@@ -694,7 +696,7 @@ void main() {
       expect(kurir.role, UserRole.miles);
       expect((await repo.pengiriman()).length, 1);
       expect(
-        () => repo.selesaikanStop(g.stops.first.id, terkirim: true),
+        () => repo.selesaikanStop(g.stops.first.id),
         throwsException,
         reason: 'belum berangkat',
       );
@@ -759,22 +761,83 @@ void main() {
       Future<double> saldo() async =>
           (await repo.stok(kurir.cabangId!)).first.saldo;
       expect(await saldo(), 90, reason: 'dua pesanan siap angkut: 100 - 5 - 5');
-      await repo.selesaikanStop(g.stops.first.id, terkirim: true);
+      await repo.selesaikanStop(g.stops.first.id);
       expect(await saldo(), 90, reason: 'terkirim tidak menyentuh stok');
       expect(
-        () => repo.selesaikanStop(g.stops.first.id, terkirim: true),
+        () => repo.selesaikanStop(g.stops.first.id),
         throwsException,
         reason: 'sudah diselesaikan',
       );
+      final gagal = g.stops.last.id;
+      final foto = Uint8List.fromList(const [1, 2, 3]);
+      Future<int> coba([AlasanGagal a = AlasanGagal.tokoTutup]) =>
+          repo.catatPercobaan(gagal, a, foto, lat: -7.4, lng: 109.3);
       expect(
-        () => repo.selesaikanStop(g.stops.last.id, terkirim: false),
+        () => repo.ajukanPulang(gagal),
         throwsException,
-        reason: 'gagal tanpa alasan',
+        reason: 'belum ada percobaan',
       );
-      await repo.selesaikanStop(
-        g.stops.last.id,
-        terkirim: false,
-        catatan: 'Toko tutup',
+      expect(
+        () => repo.catatPercobaan(
+          gagal,
+          AlasanGagal.tokoTutup,
+          Uint8List(0),
+          lat: 0,
+          lng: 0,
+        ),
+        throwsException,
+        reason: 'tanpa foto',
+      );
+      expect(await coba(), 1);
+      expect(
+        await coba(AlasanGagal.kendalaInternal),
+        1,
+        reason: 'tidak dihitung',
+      );
+      expect(await coba(), 2);
+      expect(await coba(), 3);
+      expect(coba, throwsException, reason: 'percobaan ke-4 ditolak');
+      await repo.ajukanPulang(gagal);
+      expect(
+        () => repo.selesaikanStop(gagal),
+        throwsException,
+        reason: 'menunggu keputusan sales',
+      );
+      final idPulang = (await repo.permintaanPulang()).single.id;
+      expect(
+        () => repo.putuskanPulang(idPulang, KeputusanPulang.tunda),
+        throwsException,
+        reason: 'kurir tidak boleh memutuskan',
+      );
+      await repo.login('owner@demo', 'x');
+      var pp = (await repo.permintaanPulang()).single;
+      expect(
+        () => repo.putuskanPulang(pp.id, KeputusanPulang.tolak),
+        throwsException,
+        reason: 'tolak wajib beralasan',
+      );
+      await repo.putuskanPulang(
+        pp.id,
+        KeputusanPulang.tolak,
+        catatan: 'Coba lagi',
+      );
+      await repo.login('miles@demo', 'x');
+      expect(await coba(), 4, reason: 'tolak memberi satu percobaan tambahan');
+      await repo.ajukanPulang(gagal);
+      await repo.login('owner@demo', 'x');
+      pp = (await repo.permintaanPulang()).firstWhere((p) => p.menunggu);
+      await repo.putuskanPulang(
+        pp.id,
+        KeputusanPulang.tolak,
+        catatan: 'Sekali lagi',
+      );
+      await repo.login('miles@demo', 'x');
+      expect(await coba(), 5);
+      await repo.ajukanPulang(gagal);
+      expect(
+        (await repo.permintaanPulang()).where((p) => p.menunggu),
+        isEmpty,
+        reason: 'penolakan habis: pengajuan ditunda otomatis',
       );
       final akhir = (await repo.pengiriman()).single;
       expect(akhir.status, PengirimanStatus.selesai);
@@ -947,11 +1010,17 @@ void main() {
       final jalan = gs.firstWhere(
         (g) => g.status == PengirimanStatus.berangkat,
       );
-      expect(jalan.stops.map((s) => s.status), [
-        StopStatus.terkirim,
-        StopStatus.gagal,
-        StopStatus.menunggu,
-      ]);
+      expect(
+        jalan.stops.map((s) => s.status),
+        [StopStatus.terkirim, StopStatus.menunggu, StopStatus.menunggu],
+        reason:
+            'tujuan kedua: 3 percobaan gagal, pengajuan pulang menunggu sales',
+      );
+      await repo.login('owner@demo', 'x');
+      expect(
+        (await repo.permintaanPulang()).where((p) => p.menunggu),
+        hasLength(1),
+      );
       expect(
         repo.hashCode,
         isNonZero,

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../providers.dart';
 import 'format.dart';
+import 'gagal_kirim.dart';
 import 'grafik.dart';
 import 'komponen.dart';
 import 'stok_page.dart' show ScanStokPage;
@@ -708,29 +709,6 @@ class PengirimanDetail extends ConsumerWidget {
   const PengirimanDetail({super.key, required this.id});
   final String id;
 
-  Future<void> _gagal(
-    BuildContext context,
-    WidgetRef ref,
-    PengirimanStop s,
-  ) async {
-    final hasil = await showDialog<String>(
-      context: context,
-      builder: (_) => DialogTeks(
-        judul: 'Gagal kirim ke ${s.customerNama}',
-        label: 'Alasan',
-        aksi: 'Simpan',
-      ),
-    );
-    if (hasil == null || !context.mounted) return;
-    await _aksi(
-      context,
-      ref,
-      () => ref
-          .read(repositoryProvider)
-          .selesaikanStop(s.id, terkirim: false, catatan: hasil),
-    );
-  }
-
   Future<void> _ganti(BuildContext context, WidgetRef ref, Pengiriman g) async {
     final kurir = [
       for (final u in ref.read(penggunaProvider).value ?? const <Pengguna>[])
@@ -960,34 +938,16 @@ class PengirimanDetail extends ConsumerWidget {
                     Text(rupiahPenuh(s.total), style: t.bodySmall),
                     if (s.status == StopStatus.gagal && s.catatan != null)
                       Text('Alasan: ${s.catatan}', style: t.bodySmall),
+                    if (s.status == StopStatus.gagal)
+                      RiwayatPercobaan(stopId: s.id),
                     if (milikKurir &&
                         g.status == PengirimanStatus.berangkat &&
                         s.status == StopStatus.menunggu)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
-                        child: Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton(
-                              onPressed: () => _navigasi(context, s),
-                              child: const Text('Navigasi'),
-                            ),
-                            FilledButton(
-                              onPressed: () => _aksi(
-                                context,
-                                ref,
-                                () => ref
-                                    .read(repositoryProvider)
-                                    .selesaikanStop(s.id, terkirim: true),
-                              ),
-                              child: const Text('Terkirim'),
-                            ),
-                            TextButton(
-                              onPressed: () => _gagal(context, ref, s),
-                              child: const Text('Gagal'),
-                            ),
-                          ],
+                        child: AksiTujuanKurir(
+                          stop: s,
+                          onNavigasi: () => _navigasi(context, s),
                         ),
                       ),
                   ],

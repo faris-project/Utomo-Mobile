@@ -1146,3 +1146,123 @@ class ReturItem {
 
 /// Hasil pemeriksaan inventory untuk satu barang retur.
 typedef HasilRetur = ({double baik, double rusak});
+
+/// Alasan satu percobaan kirim gagal. Kendala internal (kendaraan, cuaca) bukan salah
+/// customer, jadi tidak dihitung terhadap batas 3 percobaan.
+enum AlasanGagal {
+  tokoTutup('toko_tutup', 'Toko tutup'),
+  penerimaTidakAda('penerima_tidak_ada', 'Penerima tidak ada'),
+  alamatSalah('alamat_salah', 'Alamat salah atau tidak ketemu'),
+  customerMenolak('customer_menolak', 'Customer menolak barang'),
+  kendalaInternal('kendala_internal', 'Kendala kendaraan atau cuaca');
+
+  const AlasanGagal(this.kode, this.label);
+  final String kode;
+  final String label;
+
+  bool get dihitung => this != kendalaInternal;
+
+  static AlasanGagal parse(String v) => AlasanGagal.values.firstWhere(
+    (e) => e.kode == v,
+    orElse: () => tokoTutup,
+  );
+}
+
+/// Batas percobaan per tujuan, ditambah satu tiap sales menolak pengajuan pulang.
+const batasPercobaan = 3;
+const maksTolakPulang = 2;
+
+class PercobaanKirim {
+  const PercobaanKirim({
+    required this.id,
+    required this.stopId,
+    required this.nomor,
+    required this.alasan,
+    required this.waktu,
+    required this.fotoPath,
+    this.jarakM,
+  });
+  final String id;
+  final String stopId;
+  final int nomor;
+  final AlasanGagal alasan;
+  final DateTime waktu;
+  final String fotoPath;
+
+  /// Jarak titik GPS kurir ke lokasi customer; kosong bila customer belum punya lokasi.
+  final double? jarakM;
+
+  factory PercobaanKirim.fromJson(Map<String, dynamic> j) => PercobaanKirim(
+    id: j['id'] as String,
+    stopId: j['stop_id'] as String,
+    nomor: (j['nomor'] as num).toInt(),
+    alasan: AlasanGagal.parse(j['alasan'] as String),
+    waktu: DateTime.parse(j['waktu'] as String).toLocal(),
+    fotoPath: j['foto_path'] as String,
+    jarakM: (j['jarak_m'] as num?)?.toDouble(),
+  );
+}
+
+enum KeputusanPulang {
+  batalkan('batalkan', 'Batalkan pesanan'),
+  tunda('tunda', 'Tunda, jadwalkan ulang'),
+  tolak('tolak', 'Tolak');
+
+  const KeputusanPulang(this.kode, this.label);
+  final String kode;
+  final String label;
+}
+
+/// Kurir mengajukan pulang setelah percobaan habis; sales pemilik pesanan memutuskan.
+class PermintaanPulang {
+  const PermintaanPulang({
+    required this.id,
+    required this.stopId,
+    required this.pesananId,
+    required this.status,
+    required this.dibuat,
+    required this.batasAt,
+    this.customerNama = '',
+    this.kurirNama = '',
+    this.catatan,
+  });
+  final String id;
+  final String stopId;
+  final String pesananId;
+
+  /// menunggu, batalkan, tunda, atau ditolak.
+  final String status;
+  final DateTime dibuat;
+  final DateTime batasAt;
+  final String customerNama;
+  final String kurirNama;
+  final String? catatan;
+
+  bool get menunggu => status == 'menunggu';
+
+  PermintaanPulang copyWith({String? status, String? catatan}) =>
+      PermintaanPulang(
+        id: id,
+        stopId: stopId,
+        pesananId: pesananId,
+        status: status ?? this.status,
+        dibuat: dibuat,
+        batasAt: batasAt,
+        customerNama: customerNama,
+        kurirNama: kurirNama,
+        catatan: catatan ?? this.catatan,
+      );
+
+  factory PermintaanPulang.fromJson(Map<String, dynamic> j) => PermintaanPulang(
+    id: j['id'] as String,
+    stopId: j['stop_id'] as String,
+    pesananId: j['pesanan_id'] as String,
+    status: j['status'] as String,
+    dibuat: DateTime.parse(j['created_at'] as String).toLocal(),
+    batasAt: DateTime.parse(j['batas_at'] as String).toLocal(),
+    customerNama:
+        ((j['pesanan'] as Map?)?['customer'] as Map?)?['nama'] as String? ?? '',
+    kurirNama: (j['kurir'] as Map?)?['nama'] as String? ?? '',
+    catatan: j['catatan'] as String?,
+  );
+}

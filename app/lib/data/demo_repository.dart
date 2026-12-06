@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
@@ -143,13 +144,19 @@ class DemoRepository implements Repository {
       }
       await berangkatPengiriman(g.id);
     }
-    await selesaikanStop(c.stops.single.id, terkirim: true);
-    await selesaikanStop(b.stops[0].id, terkirim: true);
-    await selesaikanStop(
-      b.stops[1].id,
-      terkirim: false,
-      catatan: 'Toko tutup, penerima tidak ada',
-    );
+    await selesaikanStop(c.stops.single.id);
+    await selesaikanStop(b.stops[0].id);
+    final gagal = b.stops[1].id;
+    for (var n = 0; n < batasPercobaan; n++) {
+      await catatPercobaan(
+        gagal,
+        AlasanGagal.tokoTutup,
+        Uint8List.fromList(const [1]),
+        lat: -7.388,
+        lng: 109.364,
+      );
+    }
+    await ajukanPulang(gagal);
   }
 
   static const cabangId = 'pbg';
@@ -1203,12 +1210,7 @@ class DemoRepository implements Repository {
     );
   }
 
-  @override
-  Future<void> selesaikanStop(
-    String stopId, {
-    required bool terkirim,
-    String? catatan,
-  }) async {
+  int _cariGiliran(String stopId) {
     final i = _pengiriman.indexWhere((g) => g.stops.any((s) => s.id == stopId));
     if (i < 0 || _pengiriman[i].kurirId != _session?.id) {
       throw Exception('Tujuan ini bukan tugas Anda');
@@ -1217,55 +1219,228 @@ class DemoRepository implements Repository {
     if (g.status != PengirimanStatus.berangkat) {
       throw Exception('Pengiriman belum berangkat');
     }
-    final stop = g.stops.firstWhere((s) => s.id == stopId);
-    if (stop.status != StopStatus.menunggu) {
+    if (g.stops.firstWhere((s) => s.id == stopId).status !=
+        StopStatus.menunggu) {
       throw Exception('Tujuan ini sudah diselesaikan');
     }
-    if (!terkirim && (catatan ?? '').trim().isEmpty) {
-      throw Exception('Isi alasan bila gagal dikirim');
+    return i;
+  }
+
+  bool _pulangMenunggu(String stopId) =>
+      _pulang.any((p) => p.stopId == stopId && p.menunggu);
+
+  @override
+  Future<void> selesaikanStop(String stopId) async {
+    final i = _cariGiliran(stopId);
+    if (_pulangMenunggu(stopId)) {
+      throw Exception('Pengajuan pulang menunggu keputusan sales');
     }
-    if (!terkirim) {
-      final o = _pesanan.firstWhere((x) => x.id == stop.pesananId);
-      _retur.add(
-        ReturBarang(
-          id: 'rt-${_retur.length + 1}',
-          pesananId: o.id,
-          kode: o.kode,
-          customerNama: o.customerNama,
-          dibuat: DateTime.now(),
-          items: [
-            for (final it in o.items)
-              if ((it.qtySiap ?? 0) > 0)
-                ReturItem(
-                  produkId: it.produkId,
-                  produkNama: it.produkNama,
-                  satuan: it.satuan,
-                  qty: it.qtySiap!,
-                ),
-          ],
-        ),
-      );
-    } else {
-      final k = _pesanan.indexWhere((o) => o.id == stop.pesananId);
-      if (k >= 0 && !_pesanan[k].terkirim) {
-        _pesanan[k] = _pesanan[k].copyWith(terkirimAt: DateTime.now());
-      }
+    final g = _pengiriman[i];
+    final stop = g.stops.firstWhere((s) => s.id == stopId);
+    final k = _pesanan.indexWhere((o) => o.id == stop.pesananId);
+    if (k >= 0 && !_pesanan[k].terkirim) {
+      _pesanan[k] = _pesanan[k].copyWith(terkirimAt: DateTime.now());
     }
+    _tutupStop(i, stopId, StopStatus.terkirim, null);
+  }
+
+  void _tutupStop(int i, String stopId, StopStatus hasil, String? catatan) {
+    final g = _pengiriman[i];
     final stops = [
       for (final s in g.stops)
-        s.id == stopId
-            ? s.copyWith(
-                status: terkirim ? StopStatus.terkirim : StopStatus.gagal,
-                catatan: catatan?.trim(),
-              )
-            : s,
+        s.id == stopId ? s.copyWith(status: hasil, catatan: catatan) : s,
     ];
-    final habis = stops.every((s) => s.status != StopStatus.menunggu);
     _pengiriman[i] = g.copyWith(
       stops: stops,
-      status: habis ? PengirimanStatus.selesai : g.status,
+      status: stops.every((s) => s.status != StopStatus.menunggu)
+          ? PengirimanStatus.selesai
+          : g.status,
     );
   }
+
+  final _percobaan = <PercobaanKirim>[];
+  final _pulang = <PermintaanPulang>[];
+
+  int _dihitung(String stopId) =>
+      _percobaan.where((p) => p.stopId == stopId && p.alasan.dihitung).length;
+
+  int _diizinkan(String stopId) =>
+      batasPercobaan +
+      _pulang.where((p) => p.stopId == stopId && p.status == 'ditolak').length;
+
+  @override
+  Future<List<PercobaanKirim>> percobaan(String stopId) async => [
+    for (final p in _percobaan)
+      if (p.stopId == stopId) p,
+  ];
+
+  @override
+  Future<int> catatPercobaan(
+    String stopId,
+    AlasanGagal alasan,
+    Uint8List foto, {
+    required double lat,
+    required double lng,
+  }) async {
+    _cariGiliran(stopId);
+    if (_pulangMenunggu(stopId)) {
+      throw Exception('Pengajuan pulang menunggu keputusan sales');
+    }
+    if (foto.isEmpty) throw Exception('Foto bukti wajib');
+    if (alasan.dihitung && _dihitung(stopId) >= _diizinkan(stopId)) {
+      throw Exception('Batas percobaan tercapai; ajukan pulang ke sales');
+    }
+    final urut = _percobaan.where((p) => p.stopId == stopId).length + 1;
+    _percobaan.add(
+      PercobaanKirim(
+        id: 'pc-${_percobaan.length + 1}',
+        stopId: stopId,
+        nomor: urut,
+        alasan: alasan,
+        waktu: DateTime.now(),
+        fotoPath: 'demo/$stopId/$urut.jpg',
+      ),
+    );
+    return _dihitung(stopId);
+  }
+
+  @override
+  Future<void> ajukanPulang(String stopId) async {
+    final i = _cariGiliran(stopId);
+    if (_pulangMenunggu(stopId)) {
+      throw Exception('Pengajuan pulang sudah dikirim');
+    }
+    final pernahKendala = _percobaan.any(
+      (p) => p.stopId == stopId && !p.alasan.dihitung,
+    );
+    if (_dihitung(stopId) < _diizinkan(stopId) && !pernahKendala) {
+      throw Exception(
+        'Belum boleh pulang: baru ${_dihitung(stopId)} dari ${_diizinkan(stopId)} percobaan',
+      );
+    }
+    final stop = _pengiriman[i].stops.firstWhere((s) => s.id == stopId);
+    final o = _pesanan.firstWhere((x) => x.id == stop.pesananId);
+    final sekarang = DateTime.now();
+    final p = PermintaanPulang(
+      id: 'pp-${_pulang.length + 1}',
+      stopId: stopId,
+      pesananId: o.id,
+      status: 'menunggu',
+      dibuat: sekarang,
+      batasAt: sekarang.add(const Duration(hours: 3)),
+      customerNama: o.customerNama,
+      kurirNama: _pengiriman[i].kurirNama,
+    );
+    _pulang.insert(0, p);
+    if (_pulang
+            .where((x) => x.stopId == stopId && x.status == 'ditolak')
+            .length >=
+        maksTolakPulang) {
+      _terapkanPulang(
+        p.id,
+        KeputusanPulang.tunda,
+        'Batas penolakan sales habis',
+      );
+    }
+  }
+
+  @override
+  Future<List<PermintaanPulang>> permintaanPulang() async {
+    final me = _session;
+    return [
+      for (final p in _pulang)
+        if (me?.role != UserRole.sales ||
+            _pesanan.any((o) => o.id == p.pesananId && o.salesId == me!.id))
+          if (me?.role != UserRole.miles ||
+              _pengiriman.any(
+                (g) =>
+                    g.kurirId == me!.id && g.stops.any((s) => s.id == p.stopId),
+              ))
+            p,
+    ];
+  }
+
+  @override
+  Future<void> putuskanPulang(
+    String permintaanId,
+    KeputusanPulang keputusan, {
+    String? catatan,
+  }) async {
+    final me = _session;
+    final k = _pulang.indexWhere((p) => p.id == permintaanId);
+    if (me == null || k < 0) {
+      throw Exception('Pengajuan pulang tidak ditemukan');
+    }
+    final p = _pulang[k];
+    final o = _pesanan.firstWhere((x) => x.id == p.pesananId);
+    if (!(me.role == UserRole.owner ||
+        (me.role == UserRole.sales && o.salesId == me.id))) {
+      throw Exception('Hanya sales pemilik pesanan yang memutuskan');
+    }
+    if (!p.menunggu) throw Exception('Pengajuan ini sudah diputuskan');
+    if (keputusan == KeputusanPulang.tolak) {
+      if ((catatan ?? '').trim().isEmpty) {
+        throw Exception('Isi alasan penolakan');
+      }
+      final tolak = _pulang
+          .where((x) => x.stopId == p.stopId && x.status == 'ditolak')
+          .length;
+      if (tolak >= maksTolakPulang) {
+        throw Exception(
+          'Batas penolakan sudah dipakai; pilih batalkan atau tunda',
+        );
+      }
+      _pulang[k] = p.copyWith(status: 'ditolak', catatan: catatan!.trim());
+      return;
+    }
+    _terapkanPulang(p.id, keputusan, catatan);
+  }
+
+  void _terapkanPulang(String id, KeputusanPulang keputusan, String? catatan) {
+    final k = _pulang.indexWhere((p) => p.id == id);
+    final p = _pulang[k];
+    final i = _pengiriman.indexWhere(
+      (g) => g.stops.any((s) => s.id == p.stopId),
+    );
+    final stop = _pengiriman[i].stops.firstWhere((s) => s.id == p.stopId);
+    final o = _pesanan.firstWhere((x) => x.id == stop.pesananId);
+    final terakhir = _percobaan.where((x) => x.stopId == p.stopId).lastOrNull;
+    final alasan = terakhir == null
+        ? 'Gagal kirim'
+        : 'Gagal kirim: ${terakhir.alasan.label.toLowerCase()}';
+    _pulang[k] = p.copyWith(status: keputusan.kode, catatan: catatan?.trim());
+    _tutupStop(i, p.stopId, StopStatus.gagal, alasan);
+    _retur.add(
+      ReturBarang(
+        id: 'rt-${_retur.length + 1}',
+        pesananId: o.id,
+        kode: o.kode,
+        customerNama: o.customerNama,
+        dibuat: DateTime.now(),
+        items: [
+          for (final it in o.items)
+            if ((it.qtySiap ?? 0) > 0)
+              ReturItem(
+                produkId: it.produkId,
+                produkNama: it.produkNama,
+                satuan: it.satuan,
+                qty: it.qtySiap!,
+              ),
+        ],
+      ),
+    );
+    if (keputusan == KeputusanPulang.batalkan) {
+      final n = _pesanan.indexWhere((x) => x.id == o.id);
+      _pesanan[n] = _pesanan[n].copyWith(
+        status: PesananStatus.dibatalkan,
+        hapusPembatalan: true,
+        alasanBatal: alasan,
+      );
+    }
+  }
+
+  @override
+  Future<String?> urlBukti(String fotoPath) async => null;
 
   @override
   Future<List<Pesanan>> pesanan() async {

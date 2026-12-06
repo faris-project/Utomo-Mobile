@@ -12,6 +12,7 @@ import 'home_shell.dart';
 import 'komponen.dart';
 import 'pesanan_detail.dart';
 import 'pesanan_list.dart';
+import 'gagal_kirim.dart';
 import 'retensi.dart';
 import 'theme.dart';
 
@@ -43,6 +44,7 @@ class DashboardManajemen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const CatatanDataUji(),
+          if (_role == UserRole.owner) const KartuPermintaanPulang(),
           if (_role.bisaAbsen) const AbsensiCard(),
           _Cakupan(profile: profile),
           muatBagian<List<Pesanan>>(
