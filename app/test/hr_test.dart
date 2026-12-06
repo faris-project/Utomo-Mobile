@@ -6,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart' show Scrollable, TextField;
 import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/main.dart';
+import 'package:utomo_mobile/models/cuti.dart';
 import 'package:utomo_mobile/models/karyawan.dart';
 import 'package:utomo_mobile/providers.dart';
 
@@ -29,6 +30,7 @@ Future<void> _masuk(WidgetTester t, String peran, Size size) async {
 
 void main() {
   setUpAll(() => initializeDateFormatting('id_ID'));
+  mainCuti();
 
   test(
     'perubahan data HR: karyawan, HR, lalu Owner; data baru berlaku di akhir',
@@ -225,6 +227,80 @@ void main() {
       await t.tap(find.text('Profil saya'));
       await t.pumpAndSettle();
       expect(find.text('Profil saya'), findsWidgets);
+      expect(t.takeException(), isNull);
+    });
+  }
+}
+
+void mainCuti() {
+  group('cuti dan rekap', () {
+    test('alur ajukan, putuskan, batal, dan sisa', () async {
+      final repo = DemoRepository();
+      await repo.login('sales@demo', 'x');
+      final besok = DateTime.now().add(const Duration(days: 1));
+      final lusa = besok.add(const Duration(days: 2));
+      final hari = hariKerja(besok, lusa);
+      await repo.ajukanCuti(JenisCuti.cuti, besok, lusa, 'Keluarga');
+      expect(await repo.sisaCuti(), jatahCutiTahunan - hari);
+      expect(
+        () => repo.ajukanCuti(JenisCuti.izin, besok, besok, 'x'),
+        throwsException,
+        reason: 'bertabrakan',
+      );
+      final id = (await repo.pengajuanCuti()).single.id;
+      expect(() => repo.putuskanCuti(id, true), throwsException);
+      await repo.login('hr@demo', 'x');
+      expect(() => repo.putuskanCuti(id, true), throwsException);
+      await repo.login('bm@demo', 'x');
+      expect(() => repo.putuskanCuti(id, false), throwsException);
+      await repo.putuskanCuti(id, true);
+      expect(
+        (await repo.rekapKehadiran(DateTime.now())).any((r) => r.cuti > 0),
+        isTrue,
+      );
+      await repo.login('sales@demo', 'x');
+      await repo.batalkanCuti(id);
+      expect(await repo.sisaCuti(), jatahCutiTahunan);
+      await repo.login('owner@demo', 'x');
+      expect(
+        () => repo.ajukanCuti(JenisCuti.cuti, besok, besok, 'x'),
+        throwsException,
+      );
+    });
+  });
+
+  testWidgets('Sales mengajukan cuti dari menu akun', (t) async {
+    await _masuk(t, 'Sales', const Size(480, 900));
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Cuti dan izin'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('dari 12 hari'), findsOneWidget);
+    await t.tap(find.text('Ajukan'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Ajukan').last);
+    await t.pumpAndSettle();
+    expect(find.text('Isi alasan'), findsOneWidget);
+    await t.enterText(
+      find.widgetWithText(TextField, 'Alasan'),
+      'Urusan keluarga',
+    );
+    await t.tap(find.text('Ajukan').last);
+    await t.pumpAndSettle();
+    expect(find.text('Pengajuan dikirim'), findsOneWidget);
+    expect(find.text('Menunggu'), findsOneWidget);
+  });
+
+  for (final lebar in [320.0, 1200.0]) {
+    testWidgets('HR membuka Kehadiran dan Cuti di ${lebar.toInt()} px', (
+      t,
+    ) async {
+      await _masuk(t, 'HR', Size(lebar, 800));
+      await t.tap(find.text('Kehadiran').last);
+      await t.pumpAndSettle();
+      expect(find.text('Salin sebagai CSV'), findsOneWidget);
+      await t.tap(find.text('Cuti').last);
+      await t.pumpAndSettle();
       expect(t.takeException(), isNull);
     });
   }

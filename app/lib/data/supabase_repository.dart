@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/cuti.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
 import 'repository.dart';
@@ -872,4 +873,58 @@ class SupabaseRepository implements Repository {
     'atur_akun_aktif',
     params: {'p_profile': profileId, 'p_aktif': aktif},
   );
+
+  @override
+  Future<int> sisaCuti() async => (await _db.rpc('sisa_cuti')) as int;
+
+  @override
+  Future<List<PengajuanCuti>> pengajuanCuti() async {
+    final rows = await _db
+        .from('pengajuan_cuti')
+        .select('*, karyawan:profiles!profile_id(nama)')
+        .order('mulai', ascending: false)
+        .limit(300);
+    return rows.map<PengajuanCuti>(PengajuanCuti.fromJson).toList();
+  }
+
+  String _tgl(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  @override
+  Future<void> ajukanCuti(
+    JenisCuti jenis,
+    DateTime mulai,
+    DateTime selesai,
+    String alasan,
+  ) => _db.rpc(
+    'ajukan_cuti',
+    params: {
+      'p_jenis': jenis.kode,
+      'p_mulai': _tgl(mulai),
+      'p_selesai': _tgl(selesai),
+      'p_alasan': alasan,
+    },
+  );
+
+  @override
+  Future<void> putuskanCuti(String id, bool setuju, {String? catatan}) =>
+      _db.rpc(
+        'putuskan_cuti',
+        params: {'p_id': id, 'p_setuju': setuju, 'p_catatan': catatan},
+      );
+
+  @override
+  Future<void> batalkanCuti(String id) =>
+      _db.rpc('batalkan_cuti', params: {'p_id': id});
+
+  @override
+  Future<List<RekapHadir>> rekapKehadiran(DateTime bulan) async {
+    final rows = await _db.rpc(
+      'rekap_kehadiran',
+      params: {'p_bulan': _tgl(bulan)},
+    );
+    return (rows as List)
+        .map((e) => RekapHadir.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
 }

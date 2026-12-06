@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import '../models/cuti.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
 import 'repository.dart';
@@ -2208,5 +2209,215 @@ class DemoRepository implements Repository {
       throw Exception('Akun HR hanya diatur HR pusat');
     }
     _pengguna[p] = _pengguna[p].salin(aktif: aktif);
+  }
+
+  // ------------------------------------------------------------ cuti dan izin
+  final _cuti = <PengajuanCuti>[];
+
+  DateTime get _hariIni {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  /// Sama dengan `private.pemutus_cuti`: Owner, BM cabang yang sama, atau supervisor.
+  bool _bolehPutusCuti(String targetId) {
+    final me = _session;
+    final t = _pengguna.where((u) => u.id == targetId).firstOrNull;
+    if (me == null || t == null || t.id == me.id) return false;
+    return me.role == UserRole.owner ||
+        ((me.role == UserRole.branchManager ||
+                me.role == UserRole.supervisor) &&
+            t.cabangId == me.cabangId &&
+            t.role != UserRole.owner);
+  }
+
+  @override
+  Future<int> sisaCuti() async {
+    final me = _session!;
+    final pakai = _cuti
+        .where(
+          (c) =>
+              c.profileId == me.id &&
+              c.jenis == JenisCuti.cuti &&
+              c.mulai.year == _hariIni.year &&
+              (c.status == StatusCuti.menunggu ||
+                  c.status == StatusCuti.disetujui),
+        )
+        .fold<int>(0, (a, c) => a + c.hari);
+    return jatahCutiTahunan - pakai;
+  }
+
+  @override
+  Future<List<PengajuanCuti>> pengajuanCuti() async {
+    final me = _session!;
+    return [
+      for (final c in _cuti)
+        if (c.profileId == me.id ||
+            me.role == UserRole.owner ||
+            _bolehPutusCuti(c.profileId) ||
+            _hrBerwenang(c.profileId))
+          c,
+    ];
+  }
+
+  @override
+  Future<void> ajukanCuti(
+    JenisCuti jenis,
+    DateTime mulai,
+    DateTime selesai,
+    String alasan,
+  ) async {
+    final me = _session!;
+    final m = DateTime(mulai.year, mulai.month, mulai.day);
+    final s = DateTime(selesai.year, selesai.month, selesai.day);
+    if (me.role == UserRole.owner) {
+      throw Exception('Owner tidak mengajukan cuti');
+    }
+    if (s.isBefore(m)) throw Exception('Periksa tanggal mulai dan selesai');
+    if (s.difference(m).inDays > 30) {
+      throw Exception('Satu pengajuan paling lama 31 hari');
+    }
+    if (alasan.trim().isEmpty) throw Exception('Isi alasan');
+    if (jenis == JenisCuti.cuti && m.isBefore(_hariIni)) {
+      throw Exception(
+        'Cuti tidak bisa diajukan untuk tanggal yang sudah lewat',
+      );
+    }
+    if (jenis != JenisCuti.cuti &&
+        m.isBefore(_hariIni.subtract(const Duration(days: 7)))) {
+      throw Exception(
+        'Sakit atau izin hanya bisa dicatat sampai 7 hari ke belakang',
+      );
+    }
+    final hari = hariKerja(m, s);
+    if (hari == 0) throw Exception('Rentang itu tidak berisi hari kerja');
+    final tabrak = _cuti.any(
+      (c) =>
+          c.profileId == me.id &&
+          (c.status == StatusCuti.menunggu ||
+              c.status == StatusCuti.disetujui) &&
+          !c.mulai.isAfter(s) &&
+          !c.selesai.isBefore(m),
+    );
+    if (tabrak) throw Exception('Tanggalnya bertabrakan dengan pengajuan lain');
+    if (jenis == JenisCuti.cuti) {
+      final sisa = await sisaCuti();
+      if (sisa < hari) throw Exception('Sisa cuti tidak cukup ($sisa)');
+    }
+    _cuti.insert(
+      0,
+      PengajuanCuti(
+        id: 'cu-${_cuti.length + 1}',
+        profileId: me.id,
+        nama: me.nama,
+        jenis: jenis,
+        mulai: m,
+        selesai: s,
+        hari: hari,
+        alasan: alasan.trim(),
+        status: StatusCuti.menunggu,
+        dibuat: DateTime.now(),
+      ),
+    );
+  }
+
+  @override
+  Future<void> putuskanCuti(String id, bool setuju, {String? catatan}) async {
+    final i = _cuti.indexWhere((c) => c.id == id);
+    if (i < 0) throw Exception('Pengajuan tidak ditemukan');
+    final c = _cuti[i];
+    if (c.status != StatusCuti.menunggu) {
+      throw Exception('Pengajuan ini sudah diputuskan');
+    }
+    if (!_bolehPutusCuti(c.profileId)) {
+      throw Exception('Anda bukan pemutus pengajuan ini');
+    }
+    if (!setuju && (catatan ?? '').trim().isEmpty) {
+      throw Exception('Isi alasan penolakan');
+    }
+    _cuti[i] = c.salin(
+      status: setuju ? StatusCuti.disetujui : StatusCuti.ditolak,
+      catatan: (catatan ?? '').trim().isEmpty ? null : catatan!.trim(),
+    );
+  }
+
+  @override
+  Future<void> batalkanCuti(String id) async {
+    final i = _cuti.indexWhere((c) => c.id == id);
+    if (i < 0 || _cuti[i].profileId != _session!.id) {
+      throw Exception('Pengajuan tidak ditemukan');
+    }
+    final c = _cuti[i];
+    if (c.status != StatusCuti.menunggu && c.status != StatusCuti.disetujui) {
+      throw Exception('Pengajuan ini sudah selesai diproses');
+    }
+    if (c.status == StatusCuti.disetujui && !c.mulai.isAfter(_hariIni)) {
+      throw Exception(
+        'Yang sudah dimulai tidak bisa dibatalkan; hubungi atasan',
+      );
+    }
+    _cuti[i] = c.salin(status: StatusCuti.dibatalkan);
+  }
+
+  @override
+  Future<List<RekapHadir>> rekapKehadiran(DateTime bulan) async {
+    final me = _session!;
+    if (!{
+      UserRole.owner,
+      UserRole.hr,
+      UserRole.branchManager,
+      UserRole.supervisor,
+    }.contains(me.role)) {
+      throw Exception('Tidak boleh melihat rekap kehadiran');
+    }
+    final awal = DateTime(bulan.year, bulan.month);
+    final akhir = DateTime(bulan.year, bulan.month + 1, 0);
+    final batas = akhir.isAfter(_hariIni) ? _hariIni : akhir;
+    int hariJenis(String id, JenisCuti j) => _cuti
+        .where(
+          (c) =>
+              c.profileId == id &&
+              c.jenis == j &&
+              c.status == StatusCuti.disetujui &&
+              !c.mulai.isAfter(akhir) &&
+              !c.selesai.isBefore(awal),
+        )
+        .fold<int>(
+          0,
+          (a, c) =>
+              a +
+              hariKerja(
+                c.mulai.isBefore(awal) ? awal : c.mulai,
+                c.selesai.isAfter(akhir) ? akhir : c.selesai,
+              ),
+        );
+    return [
+      for (final p in _pengguna)
+        if (p.aktif &&
+            p.role != UserRole.owner &&
+            (me.role == UserRole.owner ||
+                _hrBerwenang(p.id) ||
+                _bolehPutusCuti(p.id)))
+          () {
+            final cu = hariJenis(p.id, JenisCuti.cuti);
+            final sa = hariJenis(p.id, JenisCuti.sakit);
+            final iz = hariJenis(p.id, JenisCuti.izin);
+            final lewat = batas.isBefore(awal) ? 0 : hariKerja(awal, batas);
+            final hadir = (lewat - cu - sa - iz).clamp(0, lewat);
+            return RekapHadir(
+              profileId: p.id,
+              nama: p.nama,
+              role: p.role,
+              cabangNama: p.cabangNama,
+              hariKerja: hariKerja(awal, akhir),
+              hadir: hadir,
+              cuti: cu,
+              sakit: sa,
+              izin: iz,
+              alpa: 0,
+              perluTinjau: 0,
+            );
+          }(),
+    ];
   }
 }

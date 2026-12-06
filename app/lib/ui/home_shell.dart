@@ -8,6 +8,7 @@ import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
 import 'gagal_kirim.dart';
+import 'cuti_page.dart';
 import 'karyawan_page.dart';
 import 'kelola_user.dart';
 import 'profil_page.dart';
@@ -49,6 +50,12 @@ class HomeShell extends ConsumerWidget {
         ? <_Menu>[
             _Menu('Beranda', Icons.home_outlined, () => const BerandaHr()),
             _Menu('Karyawan', Icons.badge_outlined, () => const KaryawanPage()),
+            _Menu(
+              'Kehadiran',
+              Icons.fact_check_outlined,
+              () => const RekapKehadiranPage(),
+            ),
+            _Menu('Cuti', Icons.event_busy_outlined, () => const CutiPage()),
           ]
         : profile.role == UserRole.sales
         ? <_Menu>[
@@ -125,6 +132,21 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const ProfilSayaPage()),
               );
+            } else if (v == 'cuti' || v == 'rekap') {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(
+                      title: Text(
+                        v == 'cuti' ? 'Cuti dan izin' : 'Rekap kehadiran',
+                      ),
+                    ),
+                    body: v == 'cuti'
+                        ? const CutiPage()
+                        : const RekapKehadiranPage(),
+                  ),
+                ),
+              );
             } else if (v == 'karyawan') {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(
@@ -174,6 +196,13 @@ class HomeShell extends ConsumerWidget {
               ),
             ),
             const PopupMenuItem(value: 'profil', child: Text('Profil saya')),
+            if (profile.role != UserRole.hr)
+              const PopupMenuItem(value: 'cuti', child: Text('Cuti dan izin')),
+            if (bisaPutusCuti(profile.role))
+              const PopupMenuItem(
+                value: 'rekap',
+                child: Text('Rekap kehadiran'),
+              ),
             if (profile.role == UserRole.owner)
               const PopupMenuItem(
                 value: 'karyawan',

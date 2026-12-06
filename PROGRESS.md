@@ -357,3 +357,10 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Aturan: HR cabang mengisi data HR, mengajukan dan memutuskan tahap HR untuk karyawan cabangnya, serta menonaktifkan akun karyawan cabangnya. Perubahan jabatan dan cabang hanya diajukan dan diputuskan HR pusat (termasuk jabatan HR cabang itu sendiri). Akun HR lain hanya diatur HR pusat.
 - Uji SQL (rollback, produksi): 462 skenario, 0 gagal (G14 baru, 36 asersi). 209 tes Flutter lulus.
 - App: Kelola user, Owner memilih "Semua cabang (HR pusat)" atau satu cabang saat menambah HR (sebelumnya cabang wajib, jadi HR pusat tak bisa dibuat dari app); Beranda HR menampilkan cakupan; tombol Ajukan perubahan jabatan/cabang disembunyikan untuk HR cabang; demo punya `hrcabang@demo`.
+
+## 2026-12-06 — HRIS inti tahap 1: cuti, izin, rekap kehadiran (migrasi 035, diterapkan ke produksi)
+- 035: tabel `pengajuan_cuti`; fungsi `ajukan_cuti`, `putuskan_cuti`, `batalkan_cuti`, `sisa_cuti`, `rekap_kehadiran(bulan)`. Jatah cuti 12 hari kerja per tahun, hari kerja Senin-Sabtu. Sakit dan izin boleh dicatat sampai 7 hari ke belakang dan tidak memotong jatah; cuti tidak bisa tanggal lewat.
+- Pemutus: atasan langsung, BM untuk semua orang di cabangnya, Owner untuk siapa pun. Pengaju tidak memutuskan sendiri. HR membaca dan merekap sesuai cakupan (pusat atau cabang), tidak memutuskan. HR pusat diputus Owner. Owner tidak mengajukan cuti.
+- Rekap: hadir, cuti, sakit, izin, alpa (sampai hari ini, tanpa Minggu), jumlah absen perlu tinjau; dilihat Owner, HR, BM, supervisor sesuai cakupan; disalin sebagai CSV dari layar.
+- Uji SQL (rollback, produksi): 495 skenario, 0 gagal (G15). Flutter: 213 tes lulus. Batas: pengajuan lintas tahun dihitung ke tahun mulai; belum ada kalender libur nasional, jam kerja, dan keterlambatan.
+- App: menu akun "Cuti dan izin" (semua kecuali HR) dan "Rekap kehadiran" (Owner, BM, supervisor); menu HR bertambah Kehadiran dan Cuti.

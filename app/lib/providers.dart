@@ -6,6 +6,7 @@ import 'data/demo_repository.dart';
 import 'data/repository.dart';
 import 'data/supabase_repository.dart';
 import 'models/belanja.dart';
+import 'models/cuti.dart';
 import 'models/karyawan.dart';
 import 'models/models.dart';
 
@@ -295,6 +296,23 @@ final karyawanProvider = FutureProvider<List<Karyawan>>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).karyawan();
 });
+
+final sisaCutiProvider = FutureProvider<int>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).sisaCuti();
+});
+
+final pengajuanCutiProvider = FutureProvider<List<PengajuanCuti>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).pengajuanCuti();
+});
+
+/// Rekap kehadiran per bulan (argumen = tanggal pertama bulan).
+final rekapKehadiranProvider =
+    FutureProvider.family<List<RekapHadir>, DateTime>((ref, bulan) {
+      ref.watch(sessionProvider);
+      return ref.read(repositoryProvider).rekapKehadiran(bulan);
+    });
 
 final permintaanUbahHrProvider = FutureProvider<List<PermintaanUbahHr>>((ref) {
   ref.watch(sessionProvider);

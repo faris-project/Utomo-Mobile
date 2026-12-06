@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../models/cuti.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
 
@@ -243,4 +244,21 @@ abstract class Repository {
 
   /// HR menonaktifkan atau mengaktifkan akun karyawan.
   Future<void> aturAkunAktif(String profileId, bool aktif);
+
+  /// Sisa jatah cuti tahun berjalan milik user yang login.
+  Future<int> sisaCuti();
+
+  /// Pengajuan yang boleh dilihat user: miliknya, yang ia putuskan, dan cakupan HR.
+  Future<List<PengajuanCuti>> pengajuanCuti();
+  Future<void> ajukanCuti(
+    JenisCuti jenis,
+    DateTime mulai,
+    DateTime selesai,
+    String alasan,
+  );
+  Future<void> putuskanCuti(String id, bool setuju, {String? catatan});
+  Future<void> batalkanCuti(String id);
+
+  /// Rekap kehadiran satu bulan untuk orang dalam cakupan user (Owner, HR, BM, supervisor).
+  Future<List<RekapHadir>> rekapKehadiran(DateTime bulan);
 }

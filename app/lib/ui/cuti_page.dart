@@ -1,0 +1,637 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
+import 'package:material_ui/material_ui.dart';
+
+import '../models/cuti.dart';
+import '../models/models.dart';
+import '../providers.dart';
+import 'komponen.dart';
+import 'theme.dart';
+
+String _tgl(DateTime d) => DateFormat('d MMM yyyy', 'id_ID').format(d);
+
+String _rentang(PengajuanCuti c) => c.mulai == c.selesai
+    ? _tgl(c.mulai)
+    : '${_tgl(c.mulai)} - ${_tgl(c.selesai)}';
+
+Color _warna(StatusCuti s) => switch (s) {
+  StatusCuti.disetujui => warnaBaik,
+  StatusCuti.ditolak => warnaBuruk,
+  StatusCuti.menunggu => warnaPerhatian,
+  StatusCuti.dibatalkan => warnaNetral,
+};
+
+Future<void> _jalankan(
+  BuildContext context,
+  WidgetRef ref,
+  Future<void> Function() kerja,
+  String berhasil,
+) async {
+  final pesan = ScaffoldMessenger.of(context);
+  try {
+    await kerja();
+    ref
+      ..invalidate(pengajuanCutiProvider)
+      ..invalidate(sisaCutiProvider)
+      ..invalidate(rekapKehadiranProvider);
+    pesan.showSnackBar(SnackBar(content: Text(berhasil)));
+  } catch (e) {
+    pesan.showSnackBar(
+      SnackBar(
+        content: Text('Gagal: ${e.toString().replaceFirst('Exception: ', '')}'),
+      ),
+    );
+  }
+}
+
+/// Peran yang memutuskan cuti anak buahnya (mirror `private.pemutus_cuti`; yang menjaga database).
+bool bisaPutusCuti(UserRole r) =>
+    r == UserRole.owner ||
+    r == UserRole.branchManager ||
+    r == UserRole.supervisor;
+
+enum _Tab { saya, putus, semua }
+
+/// Cuti, sakit, dan izin: ajukan sendiri, putuskan pengajuan bawahan, dan (HR) lihat semuanya.
+class CutiPage extends ConsumerStatefulWidget {
+  const CutiPage({super.key});
+
+  @override
+  ConsumerState<CutiPage> createState() => _CutiPageState();
+}
+
+class _CutiPageState extends ConsumerState<CutiPage> {
+  _Tab? _tab;
+
+  @override
+  Widget build(BuildContext context) {
+    final me = ref.watch(sessionProvider).value;
+    final semua = ref.watch(pengajuanCutiProvider);
+    if (me == null) return const SizedBox.shrink();
+    final tabs = [
+      if (me.role != UserRole.owner) _Tab.saya,
+      if (bisaPutusCuti(me.role)) _Tab.putus,
+      if (me.role == UserRole.hr) _Tab.semua,
+    ];
+    final tab = tabs.contains(_tab) ? _tab! : tabs.first;
+    return semua.when(
+      loading: () => const RangkaDaftar(),
+      error: (e, _) => StatusError(
+        apa: 'data cuti',
+        error: e,
+        onCoba: () => ref.invalidate(pengajuanCutiProvider),
+      ),
+      data: (rows) {
+        final antre = rows
+            .where(
+              (c) => c.status == StatusCuti.menunggu && c.profileId != me.id,
+            )
+            .length;
+        return KolomTengah(
+          lebarMaks: 800,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (tabs.length > 1)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: SegmentedButton<_Tab>(
+                    showSelectedIcon: false,
+                    segments: [
+                      for (final x in tabs)
+                        ButtonSegment(
+                          value: x,
+                          label: Text(switch (x) {
+                            _Tab.saya => 'Saya',
+                            _Tab.putus =>
+                              antre > 0
+                                  ? 'Perlu keputusan ($antre)'
+                                  : 'Perlu keputusan',
+                            _Tab.semua => 'Semua',
+                          }),
+                        ),
+                    ],
+                    selected: {tab},
+                    onSelectionChanged: (s) => setState(() => _tab = s.first),
+                  ),
+                ),
+              ...switch (tab) {
+                _Tab.saya => _saya(context, rows, me),
+                _Tab.putus => _putus(context, rows, me),
+                _Tab.semua => _semua(context, rows),
+              },
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<Widget> _saya(
+    BuildContext context,
+    List<PengajuanCuti> rows,
+    Profile me,
+  ) {
+    final t = Theme.of(context).textTheme;
+    final sisa = ref.watch(sisaCutiProvider).value;
+    final milik = rows.where((c) => c.profileId == me.id).toList();
+    return [
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Sisa cuti tahun ini', style: t.bodySmall),
+                    Text(
+                      sisa == null ? '-' : '$sisa dari $jatahCutiTahunan hari',
+                      style: t.titleLarge,
+                    ),
+                  ],
+                ),
+              ),
+              FilledButton(onPressed: _form, child: const Text('Ajukan')),
+            ],
+          ),
+        ),
+      ),
+      if (milik.isEmpty)
+        const StatusKosong(
+          judul: 'Belum ada pengajuan',
+          pesan: 'Cuti, sakit, dan izin yang Anda ajukan muncul di sini.',
+        ),
+      for (final c in milik) _Kartu(c, aksi: _batalTombol(c)),
+    ];
+  }
+
+  Widget? _batalTombol(PengajuanCuti c) {
+    final bisa =
+        c.status == StatusCuti.menunggu ||
+        (c.status == StatusCuti.disetujui && c.mulai.isAfter(DateTime.now()));
+    if (!bisa) return null;
+    return OutlinedButton(
+      onPressed: () => _jalankan(
+        context,
+        ref,
+        () => ref.read(repositoryProvider).batalkanCuti(c.id),
+        'Pengajuan dibatalkan',
+      ),
+      child: const Text('Batalkan'),
+    );
+  }
+
+  List<Widget> _putus(
+    BuildContext context,
+    List<PengajuanCuti> rows,
+    Profile me,
+  ) {
+    final orang = rows.where((c) => c.profileId != me.id).toList();
+    final menunggu = orang.where((c) => c.status == StatusCuti.menunggu);
+    final lain = orang.where((c) => c.status != StatusCuti.menunggu).take(20);
+    if (orang.isEmpty) {
+      return const [
+        StatusKosong(
+          judul: 'Tidak ada pengajuan',
+          pesan: 'Pengajuan cuti dan izin dari tim Anda muncul di sini.',
+        ),
+      ];
+    }
+    return [
+      for (final c in menunggu)
+        _Kartu(
+          c,
+          tampilNama: true,
+          aksi: Wrap(
+            spacing: 8,
+            children: [
+              FilledButton(
+                onPressed: () => _putusan(c, true),
+                child: const Text('Setujui'),
+              ),
+              OutlinedButton(
+                onPressed: () => _putusan(c, false),
+                child: const Text('Tolak'),
+              ),
+            ],
+          ),
+        ),
+      for (final c in lain) _Kartu(c, tampilNama: true),
+    ];
+  }
+
+  List<Widget> _semua(BuildContext context, List<PengajuanCuti> rows) => [
+    if (rows.isEmpty)
+      const StatusKosong(
+        judul: 'Belum ada pengajuan',
+        pesan: 'Pengajuan karyawan dalam cakupan HR muncul di sini.',
+      ),
+    for (final c in rows) _Kartu(c, tampilNama: true),
+  ];
+
+  Future<void> _putusan(PengajuanCuti c, bool setuju) async {
+    String? catatan;
+    if (!setuju) {
+      catatan = await showDialog<String>(
+        context: context,
+        builder: (_) => const DialogTeks(
+          judul: 'Tolak pengajuan',
+          label: 'Alasan penolakan',
+          aksi: 'Tolak',
+        ),
+      );
+      if (catatan == null || !mounted) return;
+    }
+    await _jalankan(
+      context,
+      ref,
+      () => ref
+          .read(repositoryProvider)
+          .putuskanCuti(c.id, setuju, catatan: catatan),
+      setuju ? 'Pengajuan disetujui' : 'Pengajuan ditolak',
+    );
+  }
+
+  Future<void> _form() async {
+    final hasil = await showDialog<_Isian>(
+      context: context,
+      builder: (_) => const _FormCuti(),
+    );
+    if (hasil == null || !mounted) return;
+    await _jalankan(
+      context,
+      ref,
+      () => ref
+          .read(repositoryProvider)
+          .ajukanCuti(hasil.jenis, hasil.mulai, hasil.selesai, hasil.alasan),
+      'Pengajuan dikirim',
+    );
+  }
+}
+
+class _Kartu extends StatelessWidget {
+  const _Kartu(this.c, {this.tampilNama = false, this.aksi});
+  final PengajuanCuti c;
+  final bool tampilNama;
+  final Widget? aksi;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tampilNama ? '${c.nama}: ${c.jenis.label}' : c.jenis.label,
+                    style: t.titleSmall,
+                  ),
+                ),
+                LabelStatus(c.status.label, _warna(c.status)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text('${_rentang(c)} (${c.hari} hari kerja)', style: t.bodyMedium),
+            Text(c.alasan, style: t.bodySmall),
+            if (c.catatan != null)
+              Text('Catatan: ${c.catatan}', style: t.bodySmall),
+            if (aksi != null) ...[const SizedBox(height: 8), aksi!],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Isian {
+  const _Isian(this.jenis, this.mulai, this.selesai, this.alasan);
+  final JenisCuti jenis;
+  final DateTime mulai;
+  final DateTime selesai;
+  final String alasan;
+}
+
+class _FormCuti extends StatefulWidget {
+  const _FormCuti();
+
+  @override
+  State<_FormCuti> createState() => _FormCutiState();
+}
+
+class _FormCutiState extends State<_FormCuti> {
+  JenisCuti _jenis = JenisCuti.cuti;
+  DateTime _mulai = DateTime.now().add(const Duration(days: 1));
+  DateTime? _selesai;
+  final _alasan = TextEditingController();
+  String? _salah;
+
+  @override
+  void dispose() {
+    _alasan.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pilih(bool awal) async {
+    final sekarang = DateTime.now();
+    final d = await showDatePicker(
+      context: context,
+      initialDate: awal ? _mulai : (_selesai ?? _mulai),
+      firstDate: _jenis == JenisCuti.cuti
+          ? DateTime(sekarang.year, sekarang.month, sekarang.day)
+          : sekarang.subtract(const Duration(days: 7)),
+      lastDate: sekarang.add(const Duration(days: 365)),
+    );
+    if (d == null) return;
+    setState(() {
+      if (awal) {
+        _mulai = d;
+        if (_selesai != null && _selesai!.isBefore(d)) _selesai = d;
+      } else {
+        _selesai = d;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selesai = _selesai ?? _mulai;
+    return AlertDialog(
+      title: const Text('Ajukan cuti atau izin'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DropdownButtonFormField<JenisCuti>(
+              initialValue: _jenis,
+              decoration: const InputDecoration(labelText: 'Jenis'),
+              items: [
+                for (final j in JenisCuti.values)
+                  DropdownMenuItem(value: j, child: Text(j.label)),
+              ],
+              onChanged: (v) => setState(() => _jenis = v ?? _jenis),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => _pilih(true),
+                  child: Text('Mulai: ${_tgl(_mulai)}'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _pilih(false),
+                  child: Text('Selesai: ${_tgl(selesai)}'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${hariKerja(_mulai, selesai)} hari kerja (Senin sampai Sabtu)',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _alasan,
+              maxLines: 2,
+              decoration: InputDecoration(
+                labelText: 'Alasan',
+                errorText: _salah,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (_alasan.text.trim().isEmpty) {
+              setState(() => _salah = 'Isi alasan');
+              return;
+            }
+            Navigator.pop(
+              context,
+              _Isian(_jenis, _mulai, selesai, _alasan.text.trim()),
+            );
+          },
+          child: const Text('Ajukan'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Rekap kehadiran per bulan untuk HR, Owner, BM, dan supervisor.
+class RekapKehadiranPage extends ConsumerStatefulWidget {
+  const RekapKehadiranPage({super.key});
+
+  @override
+  ConsumerState<RekapKehadiranPage> createState() => _RekapKehadiranPageState();
+}
+
+class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
+  late DateTime _bulan = DateTime(DateTime.now().year, DateTime.now().month);
+
+  void _geser(int n) =>
+      setState(() => _bulan = DateTime(_bulan.year, _bulan.month + n));
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final rekap = ref.watch(rekapKehadiranProvider(_bulan));
+    final bulanIni = DateTime(DateTime.now().year, DateTime.now().month);
+    return KolomTengah(
+      lebarMaks: 1100,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Bulan sebelumnya',
+                onPressed: () => _geser(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  DateFormat('MMMM yyyy', 'id_ID').format(_bulan),
+                  textAlign: TextAlign.center,
+                  style: t.titleMedium,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Bulan berikutnya',
+                onPressed: _bulan.isBefore(bulanIni) ? () => _geser(1) : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+          rekap.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+            error: (e, _) => StatusError(
+              apa: 'rekap kehadiran',
+              error: e,
+              onCoba: () => ref.invalidate(rekapKehadiranProvider(_bulan)),
+            ),
+            data: (rows) {
+              if (rows.isEmpty) {
+                return const StatusKosong(
+                  judul: 'Tidak ada data',
+                  pesan: 'Belum ada karyawan dalam cakupan Anda.',
+                );
+              }
+              final lebar = MediaQuery.sizeOf(context).width >= 760;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.copy_outlined),
+                      label: const Text('Salin sebagai CSV'),
+                      onPressed: () async {
+                        final pesan = ScaffoldMessenger.of(context);
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text: [
+                              RekapHadir.kepalaCsv,
+                              ...rows.map((r) => r.barisCsv),
+                            ].join('\n'),
+                          ),
+                        );
+                        pesan.showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Rekap disalin. Tempel di Excel atau Sheets.',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (lebar) _Tabel(rows) else ...rows.map(_KartuRekap.new),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Tabel extends StatelessWidget {
+  const _Tabel(this.rows);
+  final List<RekapHadir> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          columns: const [
+            DataColumn(label: Text('Nama')),
+            DataColumn(label: Text('Cabang')),
+            DataColumn(label: Text('Hari kerja'), numeric: true),
+            DataColumn(label: Text('Hadir'), numeric: true),
+            DataColumn(label: Text('Cuti'), numeric: true),
+            DataColumn(label: Text('Sakit'), numeric: true),
+            DataColumn(label: Text('Izin'), numeric: true),
+            DataColumn(label: Text('Alpa'), numeric: true),
+            DataColumn(label: Text('Perlu tinjau'), numeric: true),
+          ],
+          rows: [
+            for (final r in rows)
+              DataRow(
+                cells: [
+                  DataCell(Text('${r.nama} (${r.role.label})')),
+                  DataCell(Text(r.cabangNama ?? 'Pusat')),
+                  DataCell(Text('${r.hariKerja}')),
+                  DataCell(Text('${r.hadir}')),
+                  DataCell(Text('${r.cuti}')),
+                  DataCell(Text('${r.sakit}')),
+                  DataCell(Text('${r.izin}')),
+                  DataCell(
+                    Text(
+                      '${r.alpa}',
+                      style: r.alpa > 0
+                          ? const TextStyle(color: warnaBuruk)
+                          : null,
+                    ),
+                  ),
+                  DataCell(Text('${r.perluTinjau}')),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _KartuRekap extends StatelessWidget {
+  const _KartuRekap(this.r);
+  final RekapHadir r;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    Widget angka(String label, int n, {Color? warna}) => SizedBox(
+      width: 72,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: t.bodySmall),
+          Text('$n', style: t.titleMedium?.copyWith(color: warna)),
+        ],
+      ),
+    );
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(r.nama, style: t.titleSmall),
+            Text(
+              '${r.role.label} · ${r.cabangNama ?? 'Pusat'}',
+              style: t.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              runSpacing: 8,
+              children: [
+                angka('Hadir', r.hadir),
+                angka('Cuti', r.cuti),
+                angka('Sakit', r.sakit),
+                angka('Izin', r.izin),
+                angka('Alpa', r.alpa, warna: r.alpa > 0 ? warnaBuruk : null),
+                angka('Tinjau', r.perluTinjau),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

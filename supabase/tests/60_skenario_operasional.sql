@@ -1243,6 +1243,69 @@ do $$ declare rid uuid; a text := pg_temp.u(1); b text := pg_temp.u(10); t1 text
   update profiles set aktif = true where id in (pg_temp.u(3)::uuid, pg_temp.u(17)::uuid);
 end $$;
 
+-- ================================================================== G15 cuti, izin, rekap kehadiran
+do $$ declare rid uuid; sp text := pg_temp.u(2); hi date := (now() at time zone 'Asia/Jakarta')::date; sen date; sk date; begin
+  -- Senin depan, supaya jumlah hari kerja pasti
+  sen := hi + ((8 - extract(dow from hi)::int) % 7 + case when extract(dow from hi)::int = 1 then 7 else 0 end);
+  sk := hi - 3 - case when extract(dow from hi - 3) = 0 then 1 else 0 end;
+  perform pg_temp.cek('G15', 'sales mengajukan cuti 3 hari kerja', '%-%-%-%-%',
+    pg_temp.nilai(sp, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'cuti', sen, sen + 2, 'Keperluan keluarga')));
+  rid := (select id from pengajuan_cuti where profile_id = sp::uuid and jenis = 'cuti');
+  perform pg_temp.cek('G15', 'hari kerja dihitung', '3', (select hari::text from pengajuan_cuti where id = rid));
+  perform pg_temp.cek('G15', 'sisa cuti berkurang', '9', pg_temp.nilai(sp, 'select sisa_cuti()::text'));
+  perform pg_temp.cek('G15', 'tabrakan ditolak', 'ERR%bertabrakan%',
+    pg_temp.nilai(sp, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'izin', sen + 1, sen + 1, 'x')));
+  perform pg_temp.cek('G15', 'cuti masa lalu ditolak', 'ERR%sudah lewat%',
+    pg_temp.nilai(sp, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'cuti', hi - 3, hi - 3, 'x')));
+  perform pg_temp.cek('G15', 'sakit mundur 3 hari boleh', '%-%-%-%-%',
+    pg_temp.nilai(sp, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'sakit', sk, sk, 'Demam')));
+  perform pg_temp.cek('G15', 'sakit mundur 20 hari ditolak', 'ERR%7 hari%',
+    pg_temp.nilai(sp, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'sakit', hi - 20, hi - 20, 'x')));
+  perform pg_temp.cek('G15', 'melebihi sisa cuti ditolak', 'ERR%Sisa cuti%',
+    pg_temp.nilai(sp, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'cuti', sen + 14, sen + 28, 'Panjang')));
+  perform pg_temp.cek('G15', 'Owner tak mengajukan cuti', 'ERR%Owner%',
+    pg_temp.nilai(pg_temp.u(0), format('select ajukan_cuti(%L, %L, %L, %L)::text', 'cuti', sen, sen, 'x')));
+
+  perform pg_temp.cek('G15', 'pengaju tak memutuskan sendiri', 'ERR%bukan pemutus%', pg_temp.nilai(sp, format('select putuskan_cuti(%L, true)', rid)));
+  perform pg_temp.cek('G15', 'HR tak memutuskan', 'ERR%bukan pemutus%', pg_temp.nilai(pg_temp.u(14), format('select putuskan_cuti(%L, true)', rid)));
+  perform pg_temp.cek('G15', 'sales lain tak memutuskan', 'ERR%bukan pemutus%', pg_temp.nilai(pg_temp.u(9), format('select putuskan_cuti(%L, true)', rid)));
+  perform pg_temp.cek('G15', 'BM cabang lain tak memutuskan', 'ERR%bukan pemutus%', pg_temp.nilai(pg_temp.u(11), format('select putuskan_cuti(%L, true)', rid)));
+  perform pg_temp.cek('G15', 'tolak wajib beralasan', 'ERR%alasan%', pg_temp.nilai(pg_temp.u(1), format('select putuskan_cuti(%L, false)', rid)));
+  perform pg_temp.cek('G15', 'atasan langsung menyetujui', 'OK%', pg_temp.nilai(pg_temp.u(1), format('select putuskan_cuti(%L, true)', rid)));
+  perform pg_temp.cek('G15', 'tak bisa diputus dua kali', 'ERR%sudah diputuskan%', pg_temp.nilai(pg_temp.u(7), format('select putuskan_cuti(%L, false, %L)', rid, 'x')));
+  perform pg_temp.cek('G15', 'sales tanpa atasan mengajukan izin', '%-%-%-%-%', pg_temp.nilai(pg_temp.u(10), format('select ajukan_cuti(%L, %L, %L, %L)::text', 'izin', sen + 7, sen + 7, 'Urusan bank')));
+  perform pg_temp.cek('G15', 'supervisor tak memutuskan orang di luar timnya', 'ERR%bukan pemutus%',
+    pg_temp.nilai(pg_temp.u(1), format('select putuskan_cuti(%L, true)', (select id from pengajuan_cuti where profile_id = pg_temp.u(10)::uuid))));
+  perform pg_temp.cek('G15', 'BM memutuskan', 'OK%', pg_temp.nilai(pg_temp.u(11), format('select putuskan_cuti(%L, true)', (select id from pengajuan_cuti where profile_id = pg_temp.u(10)::uuid))));
+
+  -- batal
+  perform pg_temp.cek('G15', 'cuti disetujui belum mulai bisa dibatalkan', 'OK%', pg_temp.nilai(sp, format('select batalkan_cuti(%L)', rid)));
+  perform pg_temp.cek('G15', 'sisa cuti kembali', '12', pg_temp.nilai(sp, 'select sisa_cuti()::text'));
+  perform pg_temp.cek('G15', 'orang lain tak membatalkan', 'ERR%tidak ditemukan%', pg_temp.nilai(pg_temp.u(10), format('select batalkan_cuti(%L)', rid)));
+
+  -- visibilitas
+  perform pg_temp.cek('G15', 'HR cabang melihat pengajuan cabangnya', '2',
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from pengajuan_cuti where profile_id = %L', sp)));
+  perform pg_temp.cek('G15', 'HR cabang lain hanya melihat cabangnya', '1', pg_temp.nilai(pg_temp.u(17), 'select count(*)::text from pengajuan_cuti'));
+  perform pg_temp.cek('G15', 'sales melihat miliknya saja', '1', pg_temp.nilai(pg_temp.u(10), 'select count(*)::text from pengajuan_cuti'));
+  perform pg_temp.cek('G15', 'tak boleh melihat sisa cuti orang lain', 'ERR%Tidak boleh%', pg_temp.nilai(pg_temp.u(10), format('select sisa_cuti(%L)::text', sp)));
+
+  -- rekap
+  insert into absensi (user_id, cabang_id, tanggal, masuk_at)
+    values (sp::uuid, pg_temp.cab('TS1'), date_trunc('month', hi)::date, now());
+  perform pg_temp.cek('G15', 'sales tak boleh melihat rekap', 'ERR%Tidak boleh%', pg_temp.nilai(sp, format('select count(*)::text from rekap_kehadiran(%L)', hi)));
+  perform pg_temp.cek('G15', 'HR pusat melihat semua non-owner aktif', (select count(*)::text from profiles where aktif and role <> 'owner'),
+    pg_temp.nilai(pg_temp.u(14), format('select count(*)::text from rekap_kehadiran(%L)', hi)));
+  perform pg_temp.cek('G15', 'HR cabang hanya cabangnya', (select count(*)::text from profiles where aktif and role <> 'owner' and cabang_id = pg_temp.cab('TS1')),
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from rekap_kehadiran(%L)', hi)));
+  perform pg_temp.cek('G15', 'BM melihat cabangnya', (select count(*)::text from profiles where aktif and role <> 'owner' and cabang_id = pg_temp.cab('TS1')),
+    pg_temp.nilai(pg_temp.u(7), format('select count(*)::text from rekap_kehadiran(%L)', hi)));
+  perform pg_temp.cek('G15', 'supervisor melihat timnya', '1', pg_temp.nilai(pg_temp.u(1), format('select count(*)::text from rekap_kehadiran(%L)', hi)));
+  perform pg_temp.cek('G15', 'hadir tercatat', '1', pg_temp.nilai(pg_temp.u(14), format('select hadir::text from rekap_kehadiran(%L) where profile_id = %L', hi, sp)));
+  perform pg_temp.cek('G15', 'izin disetujui tercatat untuk sales TS2', '1',
+    pg_temp.nilai(pg_temp.u(14), format('select izin::text from rekap_kehadiran(%L) where profile_id = %L', sen + 7, pg_temp.u(10))));
+end $$;
+
 -- ================================================================== laporan
 -- ================================================================== G10 retur: baik, rusak, karantina
 do $$ declare p uuid; g uuid; r uuid; s0 numeric; kid uuid; begin
