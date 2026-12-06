@@ -335,3 +335,9 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Migrasi `20261205000031_batas_pulang_otomatis.sql`: `atur_batas_pulang`, pemroses pengajuan kedaluwarsa, pekerjaan pg_cron tiap menit (mengaktifkan ekstensi pg_cron). Uji SQL: 354 skenario, 0 gagal (G12 baru; transaksi di-rollback).
 - App: dialog "Batas jawab pulang" di menu akun BM. Demo memakai batas yang sama tapi tidak membatalkan otomatis.
 - Belum teruji: pg_cron benar-benar menjalankan pekerjaan di produksi (uji memanggil fungsinya langsung). Setelah migrasi diterapkan, cek `select * from cron.job_run_details` beberapa menit kemudian.
+
+## 2026-12-06 — Deploy web (mode demo)
+- Versi baru `ae12a34e-a00c-4d98-b630-7bc686bc5a6e`, asal commit `512b591` (sudah di `origin/main`). `main.dart.js` live identik dengan build; memuat retensi, gagal kirim, dan batas jawab pulang.
+- Sebelumnya live `cb70e83c-f117-45ff-bf85-446396490628` (2026-12-04 14:42 UTC) yang tidak tercatat. Dibandingkan sebelum menimpa: bundel itu sama dengan build commit `a26c8a1` (RM mengelola beberapa BM), beda hanya satu baris asal CanvasKit (CDN gstatic vs lokal), jadi tidak ada kode yang hilang. Versi sebelumnya lagi: `a51ec2d2`.
+- Cara: build `flutter build web --release` (CanvasKit dari CDN), salin tanpa folder `canvaskit` dan berkas `.map`, `wrangler deploy --assets <salinan> --name utomo-mobile`.
+- Web tetap mode demo (data tiruan, bukan Supabase produksi). Kamera foto bukti hanya ada di aplikasi HP.
