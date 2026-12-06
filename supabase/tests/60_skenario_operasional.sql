@@ -989,6 +989,48 @@ do $$ declare p uuid; g uuid; st uuid; pid uuid; sales text; foto text; n int; b
     pg_temp.nilai(pg_temp.u(4), 'delete from percobaan_kirim returning 1'));
 end $$;
 
+-- ================================================================== G12 batas jawab dan pembatalan otomatis
+do $$ declare p1 uuid; p2 uuid; g uuid; s1 uuid; s2 uuid; n int; begin
+  perform pg_temp.set_saldo('CTRUSS', 100);
+  perform pg_temp.cek('G12', 'jam bawaan 3', '3', (select batas_pulang_jam::text from cabang where id = pg_temp.cab('TS1')));
+  perform pg_temp.cek('G12', 'BM mengatur jadi 2', 'OK%', pg_temp.nilai(pg_temp.u(7), format('select atur_batas_pulang(%L, 2)', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G12', 'nilai tersimpan', '2', (select batas_pulang_jam::text from cabang where id = pg_temp.cab('TS1')));
+  perform pg_temp.cek('G12', '0 jam ditolak', 'ERR%1 dan 12%', pg_temp.nilai(pg_temp.u(7), format('select atur_batas_pulang(%L, 0)', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G12', '13 jam ditolak', 'ERR%1 dan 12%', pg_temp.nilai(pg_temp.u(7), format('select atur_batas_pulang(%L, 13)', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G12', 'inventory tak boleh mengatur', 'ERR%Hanya Owner%', pg_temp.nilai(pg_temp.u(3), format('select atur_batas_pulang(%L, 5)', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G12', 'supervisor tak boleh mengatur', 'ERR%Hanya Owner%', pg_temp.nilai(pg_temp.u(1), format('select atur_batas_pulang(%L, 5)', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G12', 'BM cabang lain tak boleh', 'ERR%Hanya Owner%', pg_temp.nilai(pg_temp.u(7), format('select atur_batas_pulang(%L, 5)', pg_temp.cab('TS2'))));
+  perform pg_temp.cek('G12', 'pekerjaan terjadwal terdaftar', '1', (select count(*)::text from cron.job where jobname = 'pulang-kadaluarsa'));
+
+  p1 := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 4)));
+  p2 := pg_temp.psn(2, jsonb_build_array(pg_temp.item('CTRUSS', 3)));
+  g := pg_temp.kirim(4, p1, p2);
+  perform pg_temp.ambil_semua(g, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  s1 := pg_temp.stop(g, 1); s2 := pg_temp.stop(g, 2);
+  for n in 1..3 loop perform pg_temp.percobaan(s1); perform pg_temp.percobaan(s2); end loop;
+  perform pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', s1));
+  perform pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', s2));
+  perform pg_temp.cek('G12', 'batas jawab mengikuti pengaturan cabang (2 jam)', '2',
+    (select round(extract(epoch from batas_at - created_at) / 3600)::text from permintaan_pulang where stop_id = s1));
+  perform pg_temp.cek('G12', 'belum lewat: tidak diproses', '0', private.proses_pulang_kadaluarsa()::text);
+
+  update permintaan_pulang set batas_at = now() - interval '1 minute' where stop_id = s1;
+  perform pg_temp.cek('G12', 'satu yang lewat diproses', '1', private.proses_pulang_kadaluarsa()::text);
+  perform pg_temp.cek('G12', 'pesanan dibatalkan otomatis', 'dibatalkan', (select status::text from pesanan where id = p1));
+  perform pg_temp.cek('G12', 'pengajuan batalkan tanpa pemutus', 'batalkan/true',
+    (select status || '/' || (diputus_oleh is null)::text from permintaan_pulang where stop_id = s1));
+  perform pg_temp.cek('G12', 'tujuan gagal dan retur terbentuk', 'gagal/dalam_perjalanan',
+    (select status::text from pengiriman_stop where id = s1) || '/' || (select status from retur_barang where pesanan_id = p1));
+  perform pg_temp.cek('G12', 'pengajuan lain yang belum lewat tetap menunggu', 'menunggu',
+    (select status from permintaan_pulang where stop_id = s2));
+  perform pg_temp.cek('G12', 'diproses ulang tidak mengulang', '0', private.proses_pulang_kadaluarsa()::text);
+  perform pg_temp.cek('G12', 'pengguna biasa tak bisa memanggil pemroses', 'ERR%',
+    pg_temp.nilai(pg_temp.u(2), 'select private.proses_pulang_kadaluarsa()::text'));
+  perform pg_temp.terima_semua(p1);
+  perform pg_temp.cek('G12', 'retur batal diterima, stok kembali ke 97', '97.00', pg_temp.saldo('CTRUSS')::text);
+end $$;
+
 -- ================================================================== laporan
 -- ================================================================== G10 retur: baik, rusak, karantina
 do $$ declare p uuid; g uuid; r uuid; s0 numeric; kid uuid; begin

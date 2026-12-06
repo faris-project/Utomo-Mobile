@@ -330,3 +330,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - App: kurir mencatat percobaan (alasan, foto kamera, GPS) lalu mengajukan pulang; sales dan Owner memutuskan dari kartu "pengajuan pulang" di Beranda dengan bukti foto. `selesaikanStop` kini hanya untuk terkirim. Dependensi baru: `image_picker`.
 - Urutan rilis: terapkan migrasi 030 dulu, baru build app (app lama masih memanggil `selesaikan_stop(false)` yang kini ditolak server).
 - Belum diuji: kamera dan izin di HP nyata, unggah foto ke Storage sungguhan, tampilan visual.
+
+## 2026-12-06 — Tahap 5 SOP gagal kirim (belum di-commit, migrasi 031 diterapkan ke produksi 2026-12-06)
+- Migrasi `20261205000031_batas_pulang_otomatis.sql`: `atur_batas_pulang`, pemroses pengajuan kedaluwarsa, pekerjaan pg_cron tiap menit (mengaktifkan ekstensi pg_cron). Uji SQL: 354 skenario, 0 gagal (G12 baru; transaksi di-rollback).
+- App: dialog "Batas jawab pulang" di menu akun BM. Demo memakai batas yang sama tapi tidak membatalkan otomatis.
+- Belum teruji: pg_cron benar-benar menjalankan pekerjaan di produksi (uji memanggil fungsinya langsung). Setelah migrasi diterapkan, cek `select * from cron.job_run_details` beberapa menit kemudian.

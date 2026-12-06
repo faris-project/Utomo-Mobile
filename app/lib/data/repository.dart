@@ -159,6 +159,12 @@ abstract class Repository {
     String? catatan,
   });
 
+  /// Batas jawab sales atas pengajuan pulang di satu cabang, dalam jam (1 sampai 12).
+  Future<int> batasPulangJam(String cabangId);
+
+  /// Owner atau BM cabang itu mengubah batas jawab.
+  Future<void> aturBatasPulang(String cabangId, int jam);
+
   /// Alamat sementara foto bukti, atau kosong bila tidak tersedia (mode demo).
   Future<String?> urlBukti(String fotoPath);
 

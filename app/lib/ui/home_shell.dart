@@ -7,6 +7,7 @@ import '../providers.dart';
 import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
+import 'gagal_kirim.dart';
 import 'kelola_user.dart';
 import 'pengaturan_produk.dart';
 import 'pengiriman_page.dart';
@@ -113,6 +114,8 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const PenugasanTimPage()),
               );
+            } else if (v == 'batas') {
+              aturBatasPulangDialog(context, ref, profile.cabangId!);
             } else if (v == 'user') {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const KelolaUser()),
@@ -161,6 +164,12 @@ class HomeShell extends ConsumerWidget {
               ),
             if (profile.role.bisaAtur)
               const PopupMenuItem(value: 'tim', child: Text('Tim sales')),
+            if (profile.role == UserRole.branchManager &&
+                profile.cabangId != null)
+              const PopupMenuItem(
+                value: 'batas',
+                child: Text('Batas jawab pulang'),
+              ),
             if (profile.role.bisaKelolaUser)
               const PopupMenuItem(value: 'user', child: Text('Kelola user')),
             const PopupMenuItem(value: 'keluar', child: Text('Keluar')),

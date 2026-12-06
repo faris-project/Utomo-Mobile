@@ -1,6 +1,6 @@
 # SOP gagal kirim, retur, dan pembatalan pesanan
 
-Disepakati dengan Faris pada 2026-12-05. Status: tahap 1 dan 2 sudah berjalan di produksi (migrasi 027 dan 028); tahap 3 berjalan di produksi (migrasi 029); tahap 4 berjalan di produksi (migrasi 030); tahap 5 belum. Yang sudah ada di sistem
+Disepakati dengan Faris pada 2026-12-05. Status: tahap 1 dan 2 sudah berjalan di produksi (migrasi 027 dan 028); tahap 3 berjalan di produksi (migrasi 029); tahap 4 berjalan di produksi (migrasi 030); tahap 5 berjalan di produksi (migrasi 031). Yang sudah ada di sistem
 dicatat di bagian "Keadaan sekarang".
 
 ## Keputusan
@@ -75,4 +75,10 @@ Urut menurut ketergantungan. Tiap tahap satu atau beberapa migrasi bernomor, den
 - `ajukan_pulang`: boleh bila percobaan terhitung sudah 3 (ditambah 1 per penolakan sales) atau ada catatan kendala internal, supaya kurir yang kendaraannya mogok tidak tertahan. Batas jawab = jam batas cabang (`cabang.batas_pulang_jam`, bawaan 3, rentang 1 sampai 12).
 - `putuskan_pulang`: sales pemilik pesanan atau Owner. Batalkan = pesanan `dibatalkan` dengan riwayat pembatalan; tunda = pesanan tetap disetujui dan kembali ke antrean setelah retur diterima; tolak wajib beralasan, paling banyak 2 kali. Setelah 2 penolakan, pengajuan berikutnya langsung ditunda otomatis tanpa pemutus.
 - Gagal kirim sekali ketuk (`selesaikan_stop(..., false)`) tidak lagi diterima.
-- Belum ada: pembatalan otomatis saat batas jawab lewat dan layar BM untuk mengatur jam (tahap 5), notifikasi ke sales, kompres foto di sisi server.
+- Belum ada: notifikasi ke sales, kompres foto di sisi server.
+
+## Tahap 5 sebagaimana dibangun (migrasi 031)
+
+- `atur_batas_pulang(cabang, jam)`: Owner atau BM cabang itu, 1 sampai 12 jam. Berlaku untuk pengajuan berikutnya; pengajuan yang sudah berjalan memakai batas saat diajukan. Di app: menu akun BM, "Batas jawab pulang".
+- `private.proses_pulang_kadaluarsa()` dijalankan pg_cron tiap menit (`pulang-kadaluarsa`): pengajuan menunggu yang lewat `batas_at` dibatalkan lewat jalur yang sama dengan keputusan sales (pesanan dibatalkan, tujuan gagal, retur dibuat), tanpa pemutus. Satu pengajuan yang gagal diproses tidak menghentikan yang lain.
+- Ekstensi `pg_cron` diaktifkan oleh migrasi ini.

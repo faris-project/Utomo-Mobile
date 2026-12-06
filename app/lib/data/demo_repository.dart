@@ -1327,7 +1327,7 @@ class DemoRepository implements Repository {
       pesananId: o.id,
       status: 'menunggu',
       dibuat: sekarang,
-      batasAt: sekarang.add(const Duration(hours: 3)),
+      batasAt: sekarang.add(Duration(hours: _batasJam)),
       customerNama: o.customerNama,
       kurirNama: _pengiriman[i].kurirNama,
     );
@@ -1437,6 +1437,23 @@ class DemoRepository implements Repository {
         alasanBatal: alasan,
       );
     }
+  }
+
+  int _batasJam = 3;
+
+  @override
+  Future<int> batasPulangJam(String cabangId) async => _batasJam;
+
+  @override
+  Future<void> aturBatasPulang(String cabangId, int jam) async {
+    if (_session?.role != UserRole.owner &&
+        _session?.role != UserRole.branchManager) {
+      throw Exception(
+        'Hanya Owner atau BM cabang ini yang boleh mengatur batas jawab',
+      );
+    }
+    if (jam < 1 || jam > 12) throw Exception('Batas jawab antara 1 dan 12 jam');
+    _batasJam = jam;
   }
 
   @override

@@ -648,6 +648,22 @@ class SupabaseRepository implements Repository {
   );
 
   @override
+  Future<int> batasPulangJam(String cabangId) async {
+    final r = await _db
+        .from('cabang')
+        .select('batas_pulang_jam')
+        .eq('id', cabangId)
+        .single();
+    return (r['batas_pulang_jam'] as num).toInt();
+  }
+
+  @override
+  Future<void> aturBatasPulang(String cabangId, int jam) => _db.rpc(
+    'atur_batas_pulang',
+    params: {'p_cabang': cabangId, 'p_jam': jam},
+  );
+
+  @override
   Future<String?> urlBukti(String fotoPath) =>
       _db.storage.from('bukti-kirim').createSignedUrl(fotoPath, 600);
 

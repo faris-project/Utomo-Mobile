@@ -501,3 +501,83 @@ class _Foto extends StatelessWidget {
     ),
   );
 }
+
+/// BM mengatur berapa jam sales punya waktu menjawab pengajuan pulang; lewat dari itu
+/// pesanan dibatalkan otomatis oleh server.
+Future<void> aturBatasPulangDialog(
+  BuildContext context,
+  WidgetRef ref,
+  String cabangId,
+) async {
+  final repo = ref.read(repositoryProvider);
+  try {
+    final awal = await repo.batasPulangJam(cabangId);
+    if (!context.mounted) return;
+    final jam = await showDialog<int>(
+      context: context,
+      builder: (_) => _DialogBatasPulang(awal: awal),
+    );
+    if (jam == null || jam == awal || !context.mounted) return;
+    await repo.aturBatasPulang(cabangId, jam);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Batas jawab pengajuan pulang: $jam jam')),
+    );
+  } catch (e) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Gagal: ${e.toString().replaceFirst('Exception: ', '')}'),
+      ),
+    );
+  }
+}
+
+class _DialogBatasPulang extends StatefulWidget {
+  const _DialogBatasPulang({required this.awal});
+  final int awal;
+
+  @override
+  State<_DialogBatasPulang> createState() => _DialogBatasPulangState();
+}
+
+class _DialogBatasPulangState extends State<_DialogBatasPulang> {
+  late int _jam = widget.awal;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Batas jawab pengajuan pulang'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Sales punya waktu ini untuk menjawab sejak kurir mengajukan pulang. '
+          'Lewat dari itu, pesanan dibatalkan otomatis. Berlaku untuk pengajuan berikutnya.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        Text('$_jam jam', style: Theme.of(context).textTheme.titleLarge),
+        Slider(
+          value: _jam.toDouble(),
+          min: 1,
+          max: 12,
+          divisions: 11,
+          label: '$_jam jam',
+          semanticFormatterCallback: (v) => '${v.round()} jam',
+          onChanged: (v) => setState(() => _jam = v.round()),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _jam),
+        child: const Text('Simpan'),
+      ),
+    ],
+  );
+}

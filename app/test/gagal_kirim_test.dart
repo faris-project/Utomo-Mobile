@@ -5,7 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:material_ui/material_ui.dart' show FilledButton, Scrollable;
+import 'package:material_ui/material_ui.dart'
+    show FilledButton, Scrollable, Slider;
 import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/data/lokasi_aman.dart';
 import 'package:utomo_mobile/main.dart';
@@ -112,5 +113,20 @@ void main() {
       find.textContaining('pengajuan pulang perlu keputusan'),
       findsNothing,
     );
+  });
+
+  testWidgets('BM mengatur batas jawab pulang dari menu akun', (t) async {
+    await _masuk(t, 'Branch Manager (BM)', const Size(1200, 900));
+    await t.tap(find.byTooltip('Akun'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Batas jawab pulang'));
+    await t.pumpAndSettle();
+    expect(find.text('3 jam'), findsWidgets);
+    await t.tapAt(t.getTopLeft(find.byType(Slider)) + const Offset(2, 24));
+    await t.pumpAndSettle();
+    expect(find.text('1 jam'), findsWidgets);
+    await t.tap(find.text('Simpan'));
+    await t.pumpAndSettle();
+    expect(find.text('Batas jawab pengajuan pulang: 1 jam'), findsOneWidget);
   });
 }
