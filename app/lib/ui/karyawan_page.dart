@@ -22,7 +22,9 @@ Color _warnaStatus(StatusUbahHr s) => switch (s) {
 bool giliranSaya(PermintaanUbahHr r, Profile? me) =>
     me != null &&
     r.diajukanOleh != me.id &&
-    ((r.status == StatusUbahHr.menungguHr && me.role == UserRole.hr) ||
+    ((r.status == StatusUbahHr.menungguHr &&
+            me.role == UserRole.hr &&
+            !(me.cabangId != null && r.kolom.diProfiles)) ||
         (r.status == StatusUbahHr.menungguOwner && me.role == UserRole.owner));
 
 enum _Saring { semua, belumLengkap, nonaktif }
@@ -467,7 +469,12 @@ class DetailKaryawan extends ConsumerWidget {
                                     (k.nilaiHr(kol) ?? '').isEmpty &&
                                         !kol.diProfiles
                                     ? (bisaIsi ? 'Isi' : null)
-                                    : (jadiHr ? 'Ajukan perubahan' : null),
+                                    : (jadiHr &&
+                                              !(me?.cabangId != null &&
+                                                  kol.diProfiles &&
+                                                  k.id != me?.id)
+                                          ? 'Ajukan perubahan'
+                                          : null),
                                 onAksi: () =>
                                     _aksiKolom(context, ref, k, kol, cabang),
                               ),
@@ -552,6 +559,16 @@ class BerandaHr extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (me?.role == UserRole.hr)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                me?.cabangId == null
+                    ? 'HR pusat: semua cabang'
+                    : 'HR cabang ${(ref.watch(cabangProvider).value ?? const <Cabang>[]).where((c) => c.id == me?.cabangId).firstOrNull?.nama ?? ''}: hanya karyawan cabang ini',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
           KartuPermintaanHr(buka: () => go('Karyawan')),
           karyawan.when(
             loading: () => const Padding(

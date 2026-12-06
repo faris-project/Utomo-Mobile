@@ -350,3 +350,10 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 ## 2026-12-06 — Deploy web (profil karyawan dan HR)
 - Versi baru `99aa09cb-fb6c-4c2a-85b1-fafeffc1e853`, asal commit `c0b4ea5` (sudah di `origin/main`); sebelumnya live `ae12a34e` (tercatat). `main.dart.js` live identik dengan build (SHA-256 sama) dan memuat Profil saya, Data karyawan, Ajukan perubahan.
 - Mode demo (data tiruan). Cara sama seperti deploy `ae12a34e`.
+
+## 2026-12-06 — HR cabang (migrasi 034, diterapkan ke produksi)
+- Satu peran `hr`: `cabang_id` kosong = HR pusat (semua cabang), terisi = HR cabang (hanya karyawan cabangnya). Tidak ada nilai enum baru.
+- 034: `cabang_visible` tidak lagi memuat peran hr (HR cabang tak melihat stok dan harga cabang); helper `hr_lingkup`, `hr_lihat_profil`, `hr_pusat`, `owner_aktif`; select `profiles`, `karyawan_hr`, `karyawan_profil`, `permintaan_ubah_hr`, dan foto profil dibatasi cakupan; `isi_data_hr`, `ajukan_ubah_hr`, `putuskan_ubah_hr`, `atur_akun_aktif` ditulis ulang dengan cakupan.
+- Aturan: HR cabang mengisi data HR, mengajukan dan memutuskan tahap HR untuk karyawan cabangnya, serta menonaktifkan akun karyawan cabangnya. Perubahan jabatan dan cabang hanya diajukan dan diputuskan HR pusat (termasuk jabatan HR cabang itu sendiri). Akun HR lain hanya diatur HR pusat.
+- Uji SQL (rollback, produksi): 462 skenario, 0 gagal (G14 baru, 36 asersi). 209 tes Flutter lulus.
+- App: Kelola user, Owner memilih "Semua cabang (HR pusat)" atau satu cabang saat menambah HR (sebelumnya cabang wajib, jadi HR pusat tak bisa dibuat dari app); Beranda HR menampilkan cakupan; tombol Ajukan perubahan jabatan/cabang disembunyikan untuk HR cabang; demo punya `hrcabang@demo`.

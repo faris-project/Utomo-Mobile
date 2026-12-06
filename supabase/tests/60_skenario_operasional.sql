@@ -17,8 +17,8 @@ create function pg_temp.cab(k text) returns uuid language sql as
 -- a0 owner | a1 supervisor TS1 | a2 sales TS1 (di bawah a1) | a3 inventory TS1 | a4 kurir TS1
 -- a5 inventory TS2 | a6 kurir TS2 | a7 BM TS1 | a8 kurir TS1 (kedua) | a9 sales TS1 (tanpa atasan)
 -- a10 sales TS2 | a11 BM TS2 | a12 tanpa profil | a13 RM ('manajemen', tanpa cabang; ditugaskan ke TS1 saja)
--- a14 HR | a15 HR kedua
-insert into auth.users (id) select pg_temp.u(n)::uuid from generate_series(0, 15) n;
+-- a14 HR pusat | a15 HR pusat kedua | a16 HR cabang TS1 | a17 HR cabang TS2
+insert into auth.users (id) select pg_temp.u(n)::uuid from generate_series(0, 17) n;
 insert into profiles (id, nama, role, cabang_id) values
   (pg_temp.u(0)::uuid, 'Owner', 'owner', null),
   (pg_temp.u(1)::uuid, 'Spv', 'supervisor', pg_temp.cab('TS1')),
@@ -32,7 +32,9 @@ insert into profiles (id, nama, role, cabang_id) values
   (pg_temp.u(11)::uuid, 'BM2', 'branch_manager', pg_temp.cab('TS2')),
   (pg_temp.u(13)::uuid, 'RM', 'manajemen', null),
   (pg_temp.u(14)::uuid, 'HR', 'hr', null),
-  (pg_temp.u(15)::uuid, 'HR2', 'hr', null);
+  (pg_temp.u(15)::uuid, 'HR2', 'hr', null),
+  (pg_temp.u(16)::uuid, 'HR TS1', 'hr', pg_temp.cab('TS1')),
+  (pg_temp.u(17)::uuid, 'HR TS2', 'hr', pg_temp.cab('TS2'));
 insert into rm_cabang values (pg_temp.u(13)::uuid, pg_temp.cab('TS1'));
 insert into profiles (id, nama, role, cabang_id, atasan_id) values
   (pg_temp.u(2)::uuid, 'Sales2', 'sales', pg_temp.cab('TS1'), pg_temp.u(1)::uuid),
@@ -1036,7 +1038,7 @@ end $$;
 
 -- ================================================================== G13 profil karyawan dan HR
 do $$ declare rid uuid; begin
-  perform pg_temp.cek('G13', 'HR tanpa cabang dibolehkan', '2', (select count(*)::text from profiles where role = 'hr'));
+  perform pg_temp.cek('G13', 'HR tanpa cabang dibolehkan', '2', (select count(*)::text from profiles where role = 'hr' and cabang_id is null));
   -- HR tidak melihat data bisnis
   perform pg_temp.cek('G13', 'HR tak melihat customer', '0', pg_temp.nilai(pg_temp.u(14), 'select count(*)::text from customers'));
   perform pg_temp.cek('G13', 'HR tak melihat pesanan', '0', pg_temp.nilai(pg_temp.u(14), 'select count(*)::text from pesanan'));
@@ -1167,6 +1169,78 @@ do $$ declare rid uuid; begin
   perform pg_temp.cek('G13', 'akun nonaktif tak bisa mengajukan', 'ERR%',
     pg_temp.nilai(pg_temp.u(2), format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', pg_temp.u(2), 'bank', 'BNI', 'x')));
   perform pg_temp.cek('G13', 'HR mengaktifkan kembali', 'OK%', pg_temp.nilai(pg_temp.u(14), format('select atur_akun_aktif(%L, true)', pg_temp.u(2))));
+end $$;
+
+-- ================================================================== G14 HR cabang dan HR pusat
+do $$ declare rid uuid; a text := pg_temp.u(1); b text := pg_temp.u(10); t1 text := pg_temp.cab('TS1')::text; begin
+  perform pg_temp.cek('G14', 'HR cabang tak melihat customer', '0', pg_temp.nilai(pg_temp.u(16), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G14', 'HR cabang tak melihat pesanan', '0', pg_temp.nilai(pg_temp.u(16), 'select count(*)::text from pesanan'));
+  perform pg_temp.cek('G14', 'HR cabang tak melihat stok', '0', pg_temp.nilai(pg_temp.u(16), 'select count(*)::text from stok_mutasi'));
+  perform pg_temp.cek('G14', 'HR cabang tak melihat penjualan', '0', pg_temp.nilai(pg_temp.u(16), 'select count(*)::text from penjualan'));
+  perform pg_temp.cek('G14', 'HR cabang tak melihat pengiriman', '0', pg_temp.nilai(pg_temp.u(16), 'select count(*)::text from pengiriman'));
+  perform pg_temp.cek('G14', 'HR cabang hanya melihat karyawan cabangnya', '0',
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from profiles where cabang_id is distinct from %L', t1)));
+  perform pg_temp.cek('G14', 'HR cabang melihat karyawan cabangnya', (select count(*)::text from profiles where cabang_id = t1::uuid),
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from profiles where cabang_id = %L', t1)));
+
+  perform pg_temp.cek('G14', 'HR cabang mengisi data karyawan cabangnya', 'OK%',
+    pg_temp.nilai(pg_temp.u(16), format('select isi_data_hr(%L, %L::jsonb)', a, '{"nomor_id":"EMP-101","nama_lengkap":"Spv Satu"}')));
+  perform pg_temp.cek('G14', 'HR cabang tak mengisi cabang lain', 'ERR%berwenang%',
+    pg_temp.nilai(pg_temp.u(16), format('select isi_data_hr(%L, %L::jsonb)', b, '{"nomor_id":"EMP-102"}')));
+  perform pg_temp.cek('G14', 'HR pusat mengisi cabang mana pun', 'OK%',
+    pg_temp.nilai(pg_temp.u(14), format('select isi_data_hr(%L, %L::jsonb)', b, '{"nomor_id":"EMP-102"}')));
+  perform pg_temp.cek('G14', 'HR cabang melihat data HR cabangnya', '1',
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from karyawan_hr where profile_id = %L', a)));
+  perform pg_temp.cek('G14', 'HR cabang tak melihat data HR cabang lain', '0',
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from karyawan_hr where profile_id = %L', b)));
+  perform pg_temp.cek('G14', 'HR cabang lain tak melihat data HR ini', '0',
+    pg_temp.nilai(pg_temp.u(17), format('select count(*)::text from karyawan_hr where profile_id = %L', a)));
+  perform pg_temp.cek('G14', 'HR cabang lain melihat miliknya', '1',
+    pg_temp.nilai(pg_temp.u(17), format('select count(*)::text from karyawan_hr where profile_id = %L', b)));
+  perform pg_temp.cek('G14', 'HR pusat melihat semua', '2',
+    pg_temp.nilai(pg_temp.u(14), format('select count(*)::text from karyawan_hr where profile_id in (%L, %L)', a, b)));
+
+  -- pengajuan oleh HR cabang
+  perform pg_temp.cek('G14', 'HR cabang mengajukan data biasa, langsung ke Owner', '%-%-%-%-%',
+    pg_temp.nilai(pg_temp.u(16), format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', a, 'bank', 'BNI', 'Data baru')));
+  perform pg_temp.cek('G14', 'status menunggu Owner', 'menunggu_owner',
+    (select status from permintaan_ubah_hr where profile_id = a::uuid and kolom = 'bank'));
+  perform pg_temp.cek('G14', 'HR cabang tak mengajukan untuk cabang lain', 'ERR%berwenang%',
+    pg_temp.nilai(pg_temp.u(16), format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', b, 'bank', 'BNI', 'x')));
+  perform pg_temp.cek('G14', 'HR cabang tak mengajukan jabatan orang lain', 'ERR%HR pusat%',
+    pg_temp.nilai(pg_temp.u(16), format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', a, 'jabatan', 'sales', 'x')));
+  perform pg_temp.cek('G14', 'HR cabang tak melihat permintaan cabang lain', '0',
+    pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from permintaan_ubah_hr where profile_id = %L', b)));
+
+  -- tahap HR untuk permintaan karyawan
+  perform pg_temp.nilai(a, format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', a, 'status_kerja', 'tetap', 'Belum tercatat'));
+  rid := (select id from permintaan_ubah_hr where profile_id = a::uuid and kolom = 'status_kerja');
+  perform pg_temp.cek('G14', 'permintaan karyawan menunggu HR', 'menunggu_hr', (select status from permintaan_ubah_hr where id = rid));
+  perform pg_temp.cek('G14', 'HR cabang lain tak memutuskan', 'ERR%luar cabang%', pg_temp.nilai(pg_temp.u(17), format('select putuskan_ubah_hr(%L, true)', rid)));
+  perform pg_temp.cek('G14', 'HR cabang yang berwenang memutuskan', 'OK%', pg_temp.nilai(pg_temp.u(16), format('select putuskan_ubah_hr(%L, true)', rid)));
+  perform pg_temp.cek('G14', 'lanjut ke Owner', 'menunggu_owner', (select status from permintaan_ubah_hr where id = rid));
+
+  perform pg_temp.nilai(a, format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', a, 'jabatan', 'sales', 'Turun jabatan'));
+  rid := (select id from permintaan_ubah_hr where profile_id = a::uuid and kolom = 'jabatan');
+  perform pg_temp.cek('G14', 'HR cabang tak memutuskan jabatan', 'ERR%HR pusat%', pg_temp.nilai(pg_temp.u(16), format('select putuskan_ubah_hr(%L, true)', rid)));
+  perform pg_temp.cek('G14', 'HR cabang tak menolak jabatan juga', 'ERR%HR pusat%', pg_temp.nilai(pg_temp.u(16), format('select putuskan_ubah_hr(%L, false, %L)', rid, 'x')));
+  perform pg_temp.cek('G14', 'HR pusat memutuskan jabatan', 'OK%', pg_temp.nilai(pg_temp.u(14), format('select putuskan_ubah_hr(%L, true)', rid)));
+
+  -- HR cabang mengajukan jabatan dirinya: tetap lewat HR pusat
+  perform pg_temp.nilai(pg_temp.u(16), format('select ajukan_ubah_hr(%L, %L, %L, %L)::text', pg_temp.u(16), 'jabatan', 'supervisor', 'Alih tugas'));
+  rid := (select id from permintaan_ubah_hr where profile_id = pg_temp.u(16)::uuid and kolom = 'jabatan');
+  perform pg_temp.cek('G14', 'jabatan HR cabang menunggu HR pusat', 'menunggu_hr', (select status from permintaan_ubah_hr where id = rid));
+  perform pg_temp.cek('G14', 'HR cabang tak menyetujui dirinya', 'ERR%Pengaju%', pg_temp.nilai(pg_temp.u(16), format('select putuskan_ubah_hr(%L, true)', rid)));
+  perform pg_temp.cek('G14', 'HR pusat menyetujui tahap HR', 'OK%', pg_temp.nilai(pg_temp.u(15), format('select putuskan_ubah_hr(%L, true)', rid)));
+
+  -- akun
+  perform pg_temp.cek('G14', 'HR cabang menonaktifkan karyawan cabangnya', 'OK%', pg_temp.nilai(pg_temp.u(16), format('select atur_akun_aktif(%L, false)', pg_temp.u(3))));
+  perform pg_temp.cek('G14', 'HR cabang tak mengatur cabang lain', 'ERR%luar cabang%', pg_temp.nilai(pg_temp.u(16), format('select atur_akun_aktif(%L, false)', b)));
+  perform pg_temp.cek('G14', 'HR cabang tak mengatur HR lain', 'ERR%luar cabang%', pg_temp.nilai(pg_temp.u(16), format('select atur_akun_aktif(%L, false)', pg_temp.u(17))));
+  perform pg_temp.cek('G14', 'HR cabang tak mengatur HR pusat', 'ERR%luar cabang%', pg_temp.nilai(pg_temp.u(16), format('select atur_akun_aktif(%L, false)', pg_temp.u(15))));
+  perform pg_temp.cek('G14', 'HR pusat mengatur HR cabang', 'OK%', pg_temp.nilai(pg_temp.u(14), format('select atur_akun_aktif(%L, false)', pg_temp.u(17))));
+  perform pg_temp.cek('G14', 'HR cabang nonaktif tak melihat apa pun', '0', pg_temp.nilai(pg_temp.u(17), 'select count(*)::text from karyawan_hr'));
+  update profiles set aktif = true where id in (pg_temp.u(3)::uuid, pg_temp.u(17)::uuid);
 end $$;
 
 -- ================================================================== laporan

@@ -119,6 +119,35 @@ void main() {
     },
   );
 
+  test(
+    'HR cabang: hanya cabangnya; jabatan dan cabang lewat HR pusat',
+    () async {
+      final repo = DemoRepository();
+      await repo.login('hrcabang@demo', 'x');
+      final lihat = await repo.karyawan();
+      expect(lihat.map((k) => k.id), isNot(contains('u-owner')));
+      expect(lihat.map((k) => k.id), isNot(contains('u-hr')));
+      expect(lihat.map((k) => k.id), contains('u-miles'));
+      await repo.isiDataHr('u-miles', {'nomor_id': 'EMP-201'});
+      await repo.ajukanUbahHr('u-miles', KolomHr.bank, 'BNI', 'Pindah bank');
+      expect(
+        (await repo.permintaanUbahHr()).single.status,
+        StatusUbahHr.menungguOwner,
+      );
+      expect(
+        () => repo.ajukanUbahHr('u-miles', KolomHr.jabatan, 'sales', 'x'),
+        throwsException,
+      );
+      expect(() => repo.aturAkunAktif('u-hr', false), throwsException);
+      expect(() => repo.aturAkunAktif('u-owner', false), throwsException);
+      await repo.aturAkunAktif('u-miles', false);
+
+      await repo.login('hr@demo', 'x');
+      expect((await repo.karyawan()).map((k) => k.id), contains('u-owner'));
+      await repo.aturAkunAktif('u-hr-cabang', false);
+    },
+  );
+
   testWidgets('HR hanya punya menu Beranda dan Karyawan', (t) async {
     await _masuk(t, 'HR', const Size(1200, 900));
     expect(find.text('Karyawan'), findsWidgets);

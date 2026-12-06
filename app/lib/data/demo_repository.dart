@@ -335,7 +335,7 @@ class DemoRepository implements Repository {
     final e = email.toLowerCase();
     final role = e.startsWith('rm@')
         ? UserRole.regionalManager
-        : e.startsWith('hr@')
+        : e.startsWith('hr@') || e.startsWith('hrcabang@')
         ? UserRole.hr
         : e.contains('owner')
         ? UserRole.owner
@@ -348,11 +348,23 @@ class DemoRepository implements Repository {
         : e.contains('miles')
         ? UserRole.miles
         : UserRole.sales;
+    final hrCabang = e.startsWith('hrcabang@');
     return _session = Profile(
-      id: role == UserRole.sales ? 's1' : 'u-${role.kode}',
-      nama: role == UserRole.sales ? _sales.first.$2 : role.label,
+      id: role == UserRole.sales
+          ? 's1'
+          : hrCabang
+          ? 'u-hr-cabang'
+          : 'u-${role.kode}',
+      nama: role == UserRole.sales
+          ? _sales.first.$2
+          : hrCabang
+          ? 'HR Cabang'
+          : role.label,
       role: role,
-      cabangId: role == UserRole.owner || role == UserRole.regionalManager
+      cabangId:
+          role == UserRole.owner ||
+              role == UserRole.regionalManager ||
+              (role == UserRole.hr && !hrCabang)
           ? null
           : cabangId,
     );
@@ -896,6 +908,14 @@ class DemoRepository implements Repository {
       aktif: true,
     ),
     const Pengguna(id: 'u-hr', nama: 'HR', role: UserRole.hr, aktif: true),
+    const Pengguna(
+      id: 'u-hr-cabang',
+      nama: 'HR Cabang',
+      role: UserRole.hr,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      aktif: true,
+    ),
     const Pengguna(
       id: 'u-branch_manager',
       nama: 'Branch Manager (BM)',
@@ -1945,6 +1965,17 @@ class DemoRepository implements Repository {
   bool get _hrAtauOwner =>
       _session?.role == UserRole.hr || _session?.role == UserRole.owner;
 
+  /// HR pusat berwenang atas semua orang; HR cabang hanya atas karyawan cabangnya.
+  bool _hrBerwenang(String profileId) {
+    final me = _session;
+    if (me?.role != UserRole.hr) return false;
+    if (me!.cabangId == null) return true;
+    return _pengguna.any((u) => u.id == profileId && u.cabangId == me.cabangId);
+  }
+
+  bool _lingkupHrAtauOwner(String profileId) =>
+      _session?.role == UserRole.owner || _hrBerwenang(profileId);
+
   @override
   Future<Karyawan> profilSaya() async => _karyawan(_session!.id);
 
@@ -1953,7 +1984,10 @@ class DemoRepository implements Repository {
     if (!_hrAtauOwner) {
       throw Exception('Hanya HR dan Owner yang melihat data karyawan');
     }
-    return [for (final p in _pengguna) _karyawan(p.id)];
+    return [
+      for (final p in _pengguna)
+        if (_lingkupHrAtauOwner(p.id)) _karyawan(p.id),
+    ];
   }
 
   @override
@@ -2024,7 +2058,11 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> isiDataHr(String profileId, Map<String, String> data) async {
-    if (!_hrAtauOwner) throw Exception('Hanya HR yang boleh mengisi data HR');
+    if (!_lingkupHrAtauOwner(profileId)) {
+      throw Exception(
+        'Hanya HR yang berwenang atas karyawan ini boleh mengisi data HR',
+      );
+    }
     final k = _karyawan(profileId);
     for (final e in data.entries) {
       final kolom = KolomHr.values.where((x) => x.kode == e.key).firstOrNull;
@@ -2049,13 +2087,17 @@ class DemoRepository implements Repository {
     String alasan,
   ) async {
     final me = _session!;
-    if (!(me.id == profileId || me.role == UserRole.hr)) {
+    if (!(me.id == profileId || _hrBerwenang(profileId))) {
       throw Exception(
-        'Hanya yang bersangkutan atau HR yang boleh mengajukan perubahan',
+        'Hanya yang bersangkutan atau HR yang berwenang boleh mengajukan perubahan',
       );
     }
     if (me.role == UserRole.owner && me.id == profileId) {
       throw Exception('Minta HR mengajukan perubahan data Owner');
+    }
+    final hrCabang = me.role == UserRole.hr && me.cabangId != null;
+    if (hrCabang && me.id != profileId && kolom.diProfiles) {
+      throw Exception('Perubahan jabatan atau cabang diajukan oleh HR pusat');
     }
     if (alasan.trim().isEmpty) throw Exception('Isi alasan perubahan');
     final baru = _periksaHr(kolom, nilai);
@@ -2069,7 +2111,7 @@ class DemoRepository implements Repository {
         'Sudah ada permintaan perubahan ${kolom.kode} yang menunggu',
       );
     }
-    final hr = me.role == UserRole.hr;
+    final hr = me.role == UserRole.hr && !(hrCabang && kolom.diProfiles);
     _ubahHr.insert(
       0,
       PermintaanUbahHr(
@@ -2093,7 +2135,10 @@ class DemoRepository implements Repository {
     final me = _session!;
     return [
       for (final r in _ubahHr)
-        if (_hrAtauOwner || r.profileId == me.id || r.diajukanOleh == me.id) r,
+        if (_lingkupHrAtauOwner(r.profileId) ||
+            r.profileId == me.id ||
+            r.diajukanOleh == me.id)
+          r,
     ];
   }
 
@@ -2113,6 +2158,12 @@ class DemoRepository implements Repository {
     if (r.status == StatusUbahHr.menungguHr) {
       if (me.role != UserRole.hr) {
         throw Exception('Giliran HR memutuskan permintaan ini');
+      }
+      if (!_hrBerwenang(r.profileId)) {
+        throw Exception('Karyawan ini di luar cabang Anda');
+      }
+      if (me.cabangId != null && r.kolom.diProfiles) {
+        throw Exception('Perubahan jabatan atau cabang diputuskan HR pusat');
       }
       _ubahHr[i] = r.salin(
         status: setuju ? StatusUbahHr.menungguOwner : StatusUbahHr.ditolak,
@@ -2149,6 +2200,12 @@ class DemoRepository implements Repository {
     if (p < 0) throw Exception('Karyawan tidak ditemukan');
     if (_pengguna[p].role == UserRole.owner) {
       throw Exception('Akun Owner tidak diatur dari sini');
+    }
+    if (!_hrBerwenang(profileId)) {
+      throw Exception('Karyawan ini di luar cabang Anda');
+    }
+    if (_pengguna[p].role == UserRole.hr && _session!.cabangId != null) {
+      throw Exception('Akun HR hanya diatur HR pusat');
     }
     _pengguna[p] = _pengguna[p].salin(aktif: aktif);
   }

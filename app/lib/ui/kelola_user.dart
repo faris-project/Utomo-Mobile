@@ -257,10 +257,16 @@ class _FormUserState extends ConsumerState<_FormUser> {
                   initialValue: _cabang,
                   decoration: const InputDecoration(labelText: 'Cabang'),
                   items: [
+                    if (_role == UserRole.hr)
+                      const DropdownMenuItem(
+                        value: null,
+                        child: Text('Semua cabang (HR pusat)'),
+                      ),
                     for (final c in cabang)
                       DropdownMenuItem(value: c.id, child: Text(c.nama)),
                   ],
-                  validator: (v) => v == null ? 'Pilih cabang' : null,
+                  validator: (v) =>
+                      v == null && _role != UserRole.hr ? 'Pilih cabang' : null,
                   onChanged: (v) => setState(() => _cabang = v),
                 ),
               ],
