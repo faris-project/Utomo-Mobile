@@ -1415,8 +1415,15 @@ do $$ declare ts1 text := (select cabang_id::text from profiles where id = pg_te
 end $$;
 
 -- ================================================================== G17 jenis cuti dan jatah per karyawan
-do $$ declare s9 text := pg_temp.u(9); hi date := (now() at time zone 'Asia/Jakarta')::date; sen date; begin
-  sen := hi + ((8 - extract(dow from hi)::int) % 7 + case when extract(dow from hi)::int = 1 then 7 else 0 end);
+-- Tanggal di tahun depan supaya jatah (per tahun mulai) tidak terpecah di pergantian tahun.
+-- u(9) bisa saja sudah pindah cabang oleh grup sebelumnya, jadi HR dan BM dipilih menurut cabangnya sekarang.
+do $$ declare s9 text := pg_temp.u(9);
+  sen date := date_trunc('week', make_date(extract(year from (now() at time zone 'Asia/Jakarta'))::int + 1, 3, 1))::date + 7;
+  ts1 boolean := (select cabang_id = pg_temp.cab('TS1') from profiles where id = pg_temp.u(9)::uuid);
+  hrc text; hrl text; bm text; begin
+  hrc := case when ts1 then pg_temp.u(16) else pg_temp.u(17) end;
+  hrl := case when ts1 then pg_temp.u(17) else pg_temp.u(16) end;
+  bm := case when ts1 then pg_temp.u(7) else pg_temp.u(11) end;
   perform pg_temp.cek('G17', 'semua orang membaca jenis cuti', '6', pg_temp.nilai(s9, 'select count(*)::text from jenis_cuti'));
   perform pg_temp.cek('G17', 'saldo hanya jenis berjatah', '4', pg_temp.nilai(s9, 'select count(*)::text from saldo_cuti()'));
   perform pg_temp.cek('G17', 'sales tak mengatur jenis', 'ERR%jenis cuti%', pg_temp.nilai(s9, 'select atur_jenis_cuti(''lainnya'', ''Cuti lain'', 5, 0)::text'));
@@ -1427,35 +1434,35 @@ do $$ declare s9 text := pg_temp.u(9); hi date := (now() at time zone 'Asia/Jaka
   perform pg_temp.cek('G17', 'jenis baru langsung muncul di saldo', '5', pg_temp.nilai(s9, 'select count(*)::text from saldo_cuti()'));
 
   perform pg_temp.cek('G17', 'cuti menikah 3 hari kerja', '%-%-%-%-%',
-    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'menikah', sen + 14, sen + 16, 'Menikah')));
-  perform pg_temp.cek('G17', 'sisa menikah habis', '0', pg_temp.nilai(s9, 'select sisa_cuti(null, null, ''menikah'')::text'));
+    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'menikah', sen, sen + 2, 'Menikah')));
+  perform pg_temp.cek('G17', 'sisa menikah habis', '0', pg_temp.nilai(s9, format('select sisa_cuti(null, %s, ''menikah'')::text', extract(year from sen)::int)));
   perform pg_temp.cek('G17', 'sisa cuti tahunan tak ikut berkurang', '12', pg_temp.nilai(s9, 'select sisa_cuti()::text'));
   perform pg_temp.cek('G17', 'melebihi jatah menikah ditolak', 'ERR%Sisa cuti menikah%',
-    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'menikah', sen + 21, sen + 21, 'Lagi')));
+    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'menikah', sen + 7, sen + 7, 'Lagi')));
   perform pg_temp.cek('G17', 'jenis tak dikenal ditolak', 'ERR%tidak dikenal%',
-    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'liburan', sen + 28, sen + 28, 'x')));
+    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'liburan', sen + 14, sen + 14, 'x')));
 
   perform pg_temp.cek('G17', 'sales tak mengubah jatah rekan', 'ERR%berwenang%', pg_temp.nilai(pg_temp.u(2), format('select atur_jatah_karyawan(%L, %L, 9)::text', s9, 'menikah')));
-  perform pg_temp.cek('G17', 'HR cabang lain tak mengubah jatah', 'ERR%berwenang%', pg_temp.nilai(pg_temp.u(17), format('select atur_jatah_karyawan(%L, %L, 9)::text', s9, 'menikah')));
+  perform pg_temp.cek('G17', 'HR cabang lain tak mengubah jatah', 'ERR%berwenang%', pg_temp.nilai(hrl, format('select atur_jatah_karyawan(%L, %L, 9)::text', s9, 'menikah')));
   perform pg_temp.cek('G17', 'HR cabang tak mengubah jatah sendiri', 'ERR%sendiri%', pg_temp.nilai(pg_temp.u(16), format('select atur_jatah_karyawan(%L, %L, 9)::text', pg_temp.u(16), 'menikah')));
   perform pg_temp.cek('G17', 'jenis tanpa jatah ditolak', 'ERR%tidak berjatah%', pg_temp.nilai(pg_temp.u(14), format('select atur_jatah_karyawan(%L, %L, 9)::text', s9, 'sakit')));
   perform pg_temp.cek('G17', 'jatah khusus di luar batas ditolak', 'ERR%Jatah%', pg_temp.nilai(pg_temp.u(14), format('select atur_jatah_karyawan(%L, %L, 999)::text', s9, 'menikah')));
-  perform pg_temp.cek('G17', 'HR cabang mengatur jatah karyawan cabangnya', 'OK%', pg_temp.nilai(pg_temp.u(16), format('select atur_jatah_karyawan(%L, %L, 5)::text', s9, 'menikah')));
-  perform pg_temp.cek('G17', 'jatah khusus berlaku (5 - 3)', '2', pg_temp.nilai(s9, 'select sisa_cuti(null, null, ''menikah'')::text'));
+  perform pg_temp.cek('G17', 'HR cabang mengatur jatah karyawan cabangnya', 'OK%', pg_temp.nilai(hrc, format('select atur_jatah_karyawan(%L, %L, 5)::text', s9, 'menikah')));
+  perform pg_temp.cek('G17', 'jatah khusus berlaku (5 - 3)', '2', pg_temp.nilai(s9, format('select sisa_cuti(null, %s, ''menikah'')::text', extract(year from sen)::int)));
   perform pg_temp.cek('G17', 'bendera khusus menyala', 'true', pg_temp.nilai(s9, 'select khusus::text from saldo_cuti() where kode = ''menikah'''));
   perform pg_temp.cek('G17', 'orang lain tak melihat jatah khusus', '0', pg_temp.nilai(pg_temp.u(10), 'select count(*)::text from jatah_cuti_khusus'));
-  perform pg_temp.cek('G17', 'HR cabang lain tak melihat jatah khusus', '0', pg_temp.nilai(pg_temp.u(17), 'select count(*)::text from jatah_cuti_khusus'));
-  perform pg_temp.cek('G17', 'HR cabang melihat jatah khusus cabangnya', '1', pg_temp.nilai(pg_temp.u(16), 'select count(*)::text from jatah_cuti_khusus'));
+  perform pg_temp.cek('G17', 'HR cabang lain tak melihat jatah khusus', '0', pg_temp.nilai(hrl, 'select count(*)::text from jatah_cuti_khusus'));
+  perform pg_temp.cek('G17', 'HR cabang melihat jatah khusus cabangnya', '1', pg_temp.nilai(hrc, 'select count(*)::text from jatah_cuti_khusus'));
   perform pg_temp.cek('G17', 'Owner menghapus pengecualian', 'OK%', pg_temp.nilai(pg_temp.u(0), format('select atur_jatah_karyawan(%L, %L, null)::text', s9, 'menikah')));
-  perform pg_temp.cek('G17', 'kembali ke bawaan', '0', pg_temp.nilai(s9, 'select sisa_cuti(null, null, ''menikah'')::text'));
+  perform pg_temp.cek('G17', 'kembali ke bawaan', '0', pg_temp.nilai(s9, format('select sisa_cuti(null, %s, ''menikah'')::text', extract(year from sen)::int)));
 
-  perform pg_temp.nilai(pg_temp.u(7), format('select putuskan_cuti(%L, true)::text', (select id from pengajuan_cuti where profile_id = s9::uuid and jenis = 'menikah')));
+  perform pg_temp.nilai(bm, format('select putuskan_cuti(%L, true)::text', (select id from pengajuan_cuti where profile_id = s9::uuid and jenis = 'menikah' order by created_at limit 1)));
   perform pg_temp.cek('G17', 'cuti menikah disetujui masuk kolom cuti', 'true',
-    pg_temp.nilai(pg_temp.u(14), format('select (cuti > 0)::text from rekap_kehadiran(%L) where profile_id = %L', sen + 14, s9)));
+    pg_temp.nilai(pg_temp.u(14), format('select (cuti > 0)::text from rekap_kehadiran(%L) where profile_id = %L', sen, s9)));
 
   perform pg_temp.nilai(pg_temp.u(14), 'select atur_jenis_cuti(''lainnya'', ''Cuti lain'', 5, 0, false)::text');
   perform pg_temp.cek('G17', 'jenis nonaktif tak bisa diajukan', 'ERR%tidak dikenal%',
-    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'lainnya', sen + 35, sen + 35, 'x')));
+    pg_temp.nilai(s9, format('select ajukan_cuti(%L, %L, %L, %L)::text', 'lainnya', sen + 21, sen + 21, 'x')));
   perform pg_temp.cek('G17', 'jenis nonaktif hilang dari saldo', '4', pg_temp.nilai(s9, 'select count(*)::text from saldo_cuti()'));
 end $$;
 
