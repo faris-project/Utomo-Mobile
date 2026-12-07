@@ -2430,7 +2430,6 @@ class DemoRepository implements Repository {
       DateTime(y, 12, 25): 'Hari Raya Natal',
     },
   };
-  JamKerja _jamKerja = const JamKerja(8 * 60, 15);
 
   void _wajibLibur() {
     final me = _session!;
@@ -2453,7 +2452,11 @@ class DemoRepository implements Repository {
     if (nama.trim().isEmpty) {
       throw Exception('Tanggal dan nama libur wajib diisi');
     }
-    _libur[DateTime(tanggal.year, tanggal.month, tanggal.day)] = nama.trim();
+    final k = DateTime(tanggal.year, tanggal.month, tanggal.day);
+    if (_libur.containsKey(k)) {
+      throw Exception('Tanggal itu sudah ada di kalender libur');
+    }
+    _libur[k] = nama.trim();
   }
 
   @override
@@ -2463,16 +2466,5 @@ class DemoRepository implements Repository {
         null) {
       throw Exception('Hari libur tidak ditemukan');
     }
-  }
-
-  @override
-  Future<JamKerja> jamKerja(String cabangId) async => _jamKerja;
-
-  @override
-  Future<void> aturJamKerja(String cabangId, JamKerja jam) async {
-    if (jam.toleransi < 0 || jam.toleransi > 120) {
-      throw Exception('Jam masuk wajib diisi, toleransi 0 sampai 120 menit');
-    }
-    _jamKerja = jam;
   }
 }

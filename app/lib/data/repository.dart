@@ -265,6 +265,4 @@ abstract class Repository {
   Future<List<LiburNasional>> liburNasional();
   Future<void> tambahLibur(DateTime tanggal, String nama);
   Future<void> hapusLibur(DateTime tanggal);
-  Future<JamKerja> jamKerja(String cabangId);
-  Future<void> aturJamKerja(String cabangId, JamKerja jam);
 }

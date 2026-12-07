@@ -650,9 +650,6 @@ class _KartuRekap extends StatelessWidget {
   }
 }
 
-String _jam(int menit) =>
-    '${(menit ~/ 60).toString().padLeft(2, '0')}:${(menit % 60).toString().padLeft(2, '0')}';
-
 /// Daftar libur nasional; Owner dan HR pusat boleh menambah dan menghapus.
 class _DialogLibur extends ConsumerWidget {
   const _DialogLibur();
@@ -784,99 +781,6 @@ class _DialogNamaLiburState extends State<_DialogNamaLibur> {
       ),
       FilledButton(
         onPressed: () => Navigator.pop(context, _c.text),
-        child: const Text('Simpan'),
-      ),
-    ],
-  );
-}
-
-/// BM mengatur jam masuk dan toleransi keterlambatan cabangnya.
-Future<void> aturJamKerjaDialog(
-  BuildContext context,
-  WidgetRef ref,
-  String cabangId,
-) async {
-  final repo = ref.read(repositoryProvider);
-  final pesan = ScaffoldMessenger.of(context);
-  try {
-    final awal = await repo.jamKerja(cabangId);
-    if (!context.mounted) return;
-    final baru = await showDialog<JamKerja>(
-      context: context,
-      builder: (_) => _DialogJamKerja(awal: awal),
-    );
-    if (baru == null) return;
-    await repo.aturJamKerja(cabangId, baru);
-    ref.invalidate(rekapKehadiranProvider);
-    pesan.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Jam masuk ${_jam(baru.menitMasuk)}, toleransi ${baru.toleransi} menit',
-        ),
-      ),
-    );
-  } catch (e) {
-    pesan.showSnackBar(
-      SnackBar(
-        content: Text('Gagal: ${e.toString().replaceFirst('Exception: ', '')}'),
-      ),
-    );
-  }
-}
-
-class _DialogJamKerja extends StatefulWidget {
-  const _DialogJamKerja({required this.awal});
-  final JamKerja awal;
-  @override
-  State<_DialogJamKerja> createState() => _DialogJamKerjaState();
-}
-
-class _DialogJamKerjaState extends State<_DialogJamKerja> {
-  late int _menit = widget.awal.menitMasuk;
-  late int _toleransi = widget.awal.toleransi;
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Jam masuk cabang'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Absen masuk setelah jam masuk ditambah toleransi dihitung terlambat di rekap.',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          icon: const Icon(Icons.schedule),
-          label: Text('Jam masuk ${_jam(_menit)}'),
-          onPressed: () async {
-            final t = await showTimePicker(
-              context: context,
-              initialTime: TimeOfDay(hour: _menit ~/ 60, minute: _menit % 60),
-            );
-            if (t != null) setState(() => _menit = t.hour * 60 + t.minute);
-          },
-        ),
-        const SizedBox(height: 12),
-        Text('Toleransi $_toleransi menit'),
-        Slider(
-          value: _toleransi.toDouble(),
-          max: 60,
-          divisions: 12,
-          label: '$_toleransi menit',
-          semanticFormatterCallback: (v) => '${v.round()} menit',
-          onChanged: (v) => setState(() => _toleransi = v.round()),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Batal'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, JamKerja(_menit, _toleransi)),
         child: const Text('Simpan'),
       ),
     ],

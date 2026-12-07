@@ -305,7 +305,7 @@ void mainCuti() {
     });
   }
 
-  test('libur nasional: hanya Owner atau HR pusat yang mengubah; jam kerja tersimpan', () async {
+  test('libur nasional: hanya Owner atau HR pusat yang mengubah', () async {
     final repo = DemoRepository(contoh: true);
     await repo.login('sales@demo', 'x');
     expect(
@@ -320,10 +320,8 @@ void mainCuti() {
     );
     await repo.hapusLibur(DateTime(2026, 12, 31));
     expect(() => repo.hapusLibur(DateTime(2026, 12, 31)), throwsException);
-    await repo.aturJamKerja('c', const JamKerja(9 * 60, 10));
-    expect((await repo.jamKerja('c')).menitMasuk, 540);
     expect(
-      () => repo.aturJamKerja('c', const JamKerja(540, 500)),
+      () => repo.tambahLibur(DateTime(2026, 8, 17), 'Ganda'),
       throwsException,
     );
   });

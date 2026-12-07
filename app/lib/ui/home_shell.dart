@@ -158,8 +158,6 @@ class HomeShell extends ConsumerWidget {
               );
             } else if (v == 'batas') {
               aturBatasPulangDialog(context, ref, profile.cabangId!);
-            } else if (v == 'jam') {
-              aturJamKerjaDialog(context, ref, profile.cabangId!);
             } else if (v == 'user') {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const KelolaUser()),
@@ -226,12 +224,6 @@ class HomeShell extends ConsumerWidget {
               const PopupMenuItem(
                 value: 'batas',
                 child: Text('Batas jawab pulang'),
-              ),
-            if (profile.role == UserRole.branchManager &&
-                profile.cabangId != null)
-              const PopupMenuItem(
-                value: 'jam',
-                child: Text('Jam masuk cabang'),
               ),
             if (profile.role.bisaKelolaUser)
               const PopupMenuItem(value: 'user', child: Text('Kelola user')),

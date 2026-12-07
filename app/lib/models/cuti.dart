@@ -164,10 +164,3 @@ class LiburNasional {
   final DateTime tanggal;
   final String nama;
 }
-
-/// Jam masuk cabang (menit sejak 00:00) dan toleransi keterlambatan.
-class JamKerja {
-  const JamKerja(this.menitMasuk, this.toleransi);
-  final int menitMasuk;
-  final int toleransi;
-}
