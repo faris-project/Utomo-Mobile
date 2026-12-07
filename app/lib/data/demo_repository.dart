@@ -2420,4 +2420,59 @@ class DemoRepository implements Repository {
           }(),
     ];
   }
+
+  final Map<DateTime, String> _libur = {
+    for (final y in [2026, 2027]) ...{
+      DateTime(y, 1, 1): 'Tahun Baru Masehi',
+      DateTime(y, 5, 1): 'Hari Buruh',
+      DateTime(y, 6, 1): 'Hari Lahir Pancasila',
+      DateTime(y, 8, 17): 'Hari Kemerdekaan RI',
+      DateTime(y, 12, 25): 'Hari Raya Natal',
+    },
+  };
+  JamKerja _jamKerja = const JamKerja(8 * 60, 15);
+
+  void _wajibLibur() {
+    final me = _session!;
+    if (me.role != UserRole.owner &&
+        !(me.role == UserRole.hr && me.cabangId == null)) {
+      throw Exception(
+        'Hanya Owner atau HR pusat yang boleh mengatur hari libur',
+      );
+    }
+  }
+
+  @override
+  Future<List<LiburNasional>> liburNasional() async =>
+      (_libur.entries.map((e) => LiburNasional(e.key, e.value)).toList()
+        ..sort((a, b) => a.tanggal.compareTo(b.tanggal)));
+
+  @override
+  Future<void> tambahLibur(DateTime tanggal, String nama) async {
+    _wajibLibur();
+    if (nama.trim().isEmpty) {
+      throw Exception('Tanggal dan nama libur wajib diisi');
+    }
+    _libur[DateTime(tanggal.year, tanggal.month, tanggal.day)] = nama.trim();
+  }
+
+  @override
+  Future<void> hapusLibur(DateTime tanggal) async {
+    _wajibLibur();
+    if (_libur.remove(DateTime(tanggal.year, tanggal.month, tanggal.day)) ==
+        null) {
+      throw Exception('Hari libur tidak ditemukan');
+    }
+  }
+
+  @override
+  Future<JamKerja> jamKerja(String cabangId) async => _jamKerja;
+
+  @override
+  Future<void> aturJamKerja(String cabangId, JamKerja jam) async {
+    if (jam.toleransi < 0 || jam.toleransi > 120) {
+      throw Exception('Jam masuk wajib diisi, toleransi 0 sampai 120 menit');
+    }
+    _jamKerja = jam;
+  }
 }

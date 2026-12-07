@@ -480,6 +480,17 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
               ),
             ],
           ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              icon: const Icon(Icons.event_busy_outlined),
+              label: const Text('Hari libur'),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => const _DialogLibur(),
+              ),
+            ),
+          ),
           rekap.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(32),
@@ -557,6 +568,7 @@ class _Tabel extends StatelessWidget {
             DataColumn(label: Text('Sakit'), numeric: true),
             DataColumn(label: Text('Izin'), numeric: true),
             DataColumn(label: Text('Alpa'), numeric: true),
+            DataColumn(label: Text('Terlambat'), numeric: true),
             DataColumn(label: Text('Perlu tinjau'), numeric: true),
           ],
           rows: [
@@ -578,6 +590,7 @@ class _Tabel extends StatelessWidget {
                           : null,
                     ),
                   ),
+                  DataCell(Text('${r.terlambat}')),
                   DataCell(Text('${r.perluTinjau}')),
                 ],
               ),
@@ -626,6 +639,7 @@ class _KartuRekap extends StatelessWidget {
                 angka('Sakit', r.sakit),
                 angka('Izin', r.izin),
                 angka('Alpa', r.alpa, warna: r.alpa > 0 ? warnaBuruk : null),
+                angka('Telat', r.terlambat),
                 angka('Tinjau', r.perluTinjau),
               ],
             ),
@@ -634,4 +648,237 @@ class _KartuRekap extends StatelessWidget {
       ),
     );
   }
+}
+
+String _jam(int menit) =>
+    '${(menit ~/ 60).toString().padLeft(2, '0')}:${(menit % 60).toString().padLeft(2, '0')}';
+
+/// Daftar libur nasional; Owner dan HR pusat boleh menambah dan menghapus.
+class _DialogLibur extends ConsumerWidget {
+  const _DialogLibur();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(sessionProvider).value;
+    final bisaUbah =
+        me != null &&
+        (me.role == UserRole.owner ||
+            (me.role == UserRole.hr && me.cabangId == null));
+    final libur = ref.watch(liburNasionalProvider);
+    Future<void> kerja(Future<void> Function() f) async {
+      final pesan = ScaffoldMessenger.of(context);
+      try {
+        await f();
+        ref
+          ..invalidate(liburNasionalProvider)
+          ..invalidate(rekapKehadiranProvider)
+          ..invalidate(sisaCutiProvider);
+      } catch (e) {
+        pesan.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal: ${e.toString().replaceFirst('Exception: ', '')}',
+            ),
+          ),
+        );
+      }
+    }
+
+    return AlertDialog(
+      title: const Text('Hari libur nasional'),
+      content: SizedBox(
+        width: 420,
+        child: libur.when(
+          loading: () => const SizedBox(
+            height: 80,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => Text('Gagal memuat: $e'),
+          data: (rows) => ListView(
+            shrinkWrap: true,
+            children: [
+              Text(
+                'Libur tidak dihitung sebagai hari kerja, jatah cuti, atau alpa.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              for (final l in rows)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.nama),
+                  subtitle: Text(_tgl(l.tanggal)),
+                  trailing: bisaUbah
+                      ? IconButton(
+                          tooltip: 'Hapus ${l.nama}',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => kerja(
+                            () => ref
+                                .read(repositoryProvider)
+                                .hapusLibur(l.tanggal),
+                          ),
+                        )
+                      : null,
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        if (bisaUbah)
+          TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: const Text('Tambah'),
+            onPressed: () async {
+              final tgl = await showDatePicker(
+                context: context,
+                initialDate: DateTime.now(),
+                firstDate: DateTime(2026),
+                lastDate: DateTime(2030),
+              );
+              if (tgl == null || !context.mounted) return;
+              final nama = await showDialog<String>(
+                context: context,
+                builder: (_) => const _DialogNamaLibur(),
+              );
+              if (nama == null) return;
+              await kerja(
+                () => ref.read(repositoryProvider).tambahLibur(tgl, nama),
+              );
+            },
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tutup'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DialogNamaLibur extends StatefulWidget {
+  const _DialogNamaLibur();
+  @override
+  State<_DialogNamaLibur> createState() => _DialogNamaLiburState();
+}
+
+class _DialogNamaLiburState extends State<_DialogNamaLibur> {
+  final _c = TextEditingController();
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Nama hari libur'),
+    content: TextField(
+      controller: _c,
+      autofocus: true,
+      decoration: const InputDecoration(labelText: 'Nama, mis. Idul Fitri'),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _c.text),
+        child: const Text('Simpan'),
+      ),
+    ],
+  );
+}
+
+/// BM mengatur jam masuk dan toleransi keterlambatan cabangnya.
+Future<void> aturJamKerjaDialog(
+  BuildContext context,
+  WidgetRef ref,
+  String cabangId,
+) async {
+  final repo = ref.read(repositoryProvider);
+  final pesan = ScaffoldMessenger.of(context);
+  try {
+    final awal = await repo.jamKerja(cabangId);
+    if (!context.mounted) return;
+    final baru = await showDialog<JamKerja>(
+      context: context,
+      builder: (_) => _DialogJamKerja(awal: awal),
+    );
+    if (baru == null) return;
+    await repo.aturJamKerja(cabangId, baru);
+    ref.invalidate(rekapKehadiranProvider);
+    pesan.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Jam masuk ${_jam(baru.menitMasuk)}, toleransi ${baru.toleransi} menit',
+        ),
+      ),
+    );
+  } catch (e) {
+    pesan.showSnackBar(
+      SnackBar(
+        content: Text('Gagal: ${e.toString().replaceFirst('Exception: ', '')}'),
+      ),
+    );
+  }
+}
+
+class _DialogJamKerja extends StatefulWidget {
+  const _DialogJamKerja({required this.awal});
+  final JamKerja awal;
+  @override
+  State<_DialogJamKerja> createState() => _DialogJamKerjaState();
+}
+
+class _DialogJamKerjaState extends State<_DialogJamKerja> {
+  late int _menit = widget.awal.menitMasuk;
+  late int _toleransi = widget.awal.toleransi;
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Jam masuk cabang'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Absen masuk setelah jam masuk ditambah toleransi dihitung terlambat di rekap.',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.schedule),
+          label: Text('Jam masuk ${_jam(_menit)}'),
+          onPressed: () async {
+            final t = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: _menit ~/ 60, minute: _menit % 60),
+            );
+            if (t != null) setState(() => _menit = t.hour * 60 + t.minute);
+          },
+        ),
+        const SizedBox(height: 12),
+        Text('Toleransi $_toleransi menit'),
+        Slider(
+          value: _toleransi.toDouble(),
+          max: 60,
+          divisions: 12,
+          label: '$_toleransi menit',
+          semanticFormatterCallback: (v) => '${v.round()} menit',
+          onChanged: (v) => setState(() => _toleransi = v.round()),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, JamKerja(_menit, _toleransi)),
+        child: const Text('Simpan'),
+      ),
+    ],
+  );
 }

@@ -261,4 +261,10 @@ abstract class Repository {
 
   /// Rekap kehadiran satu bulan untuk orang dalam cakupan user (Owner, HR, BM, supervisor).
   Future<List<RekapHadir>> rekapKehadiran(DateTime bulan);
+
+  Future<List<LiburNasional>> liburNasional();
+  Future<void> tambahLibur(DateTime tanggal, String nama);
+  Future<void> hapusLibur(DateTime tanggal);
+  Future<JamKerja> jamKerja(String cabangId);
+  Future<void> aturJamKerja(String cabangId, JamKerja jam);
 }

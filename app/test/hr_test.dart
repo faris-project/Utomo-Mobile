@@ -304,4 +304,27 @@ void mainCuti() {
       expect(t.takeException(), isNull);
     });
   }
+
+  test('libur nasional: hanya Owner atau HR pusat yang mengubah; jam kerja tersimpan', () async {
+    final repo = DemoRepository(contoh: true);
+    await repo.login('sales@demo', 'x');
+    expect(
+      () => repo.tambahLibur(DateTime(2026, 12, 31), 'X'),
+      throwsException,
+    );
+    await repo.login('hr@demo', 'x');
+    await repo.tambahLibur(DateTime(2026, 12, 31), 'Cuti bersama');
+    expect(
+      (await repo.liburNasional()).any((l) => l.nama == 'Cuti bersama'),
+      isTrue,
+    );
+    await repo.hapusLibur(DateTime(2026, 12, 31));
+    expect(() => repo.hapusLibur(DateTime(2026, 12, 31)), throwsException);
+    await repo.aturJamKerja('c', const JamKerja(9 * 60, 10));
+    expect((await repo.jamKerja('c')).menitMasuk, 540);
+    expect(
+      () => repo.aturJamKerja('c', const JamKerja(540, 500)),
+      throwsException,
+    );
+  });
 }

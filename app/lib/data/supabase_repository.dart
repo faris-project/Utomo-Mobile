@@ -927,4 +927,52 @@ class SupabaseRepository implements Repository {
         .map((e) => RekapHadir.fromJson(e as Map<String, dynamic>))
         .toList();
   }
+
+  @override
+  Future<List<LiburNasional>> liburNasional() async {
+    final rows = await _db.from('libur_nasional').select().order('tanggal');
+    return (rows as List)
+        .map(
+          (e) => LiburNasional(
+            DateTime.parse(e['tanggal'] as String),
+            e['nama'] as String,
+          ),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> tambahLibur(DateTime tanggal, String nama) => _db.rpc(
+    'tambah_libur',
+    params: {'p_tanggal': _tgl(tanggal), 'p_nama': nama},
+  );
+
+  @override
+  Future<void> hapusLibur(DateTime tanggal) =>
+      _db.rpc('hapus_libur', params: {'p_tanggal': _tgl(tanggal)});
+
+  @override
+  Future<JamKerja> jamKerja(String cabangId) async {
+    final r = await _db
+        .from('cabang')
+        .select('jam_masuk, toleransi_menit')
+        .eq('id', cabangId)
+        .single();
+    final p = (r['jam_masuk'] as String).split(':');
+    return JamKerja(
+      int.parse(p[0]) * 60 + int.parse(p[1]),
+      (r['toleransi_menit'] as num).toInt(),
+    );
+  }
+
+  @override
+  Future<void> aturJamKerja(String cabangId, JamKerja jam) => _db.rpc(
+    'atur_jam_kerja',
+    params: {
+      'p_cabang': cabangId,
+      'p_jam':
+          '${(jam.menitMasuk ~/ 60).toString().padLeft(2, '0')}:${(jam.menitMasuk % 60).toString().padLeft(2, '0')}',
+      'p_toleransi': jam.toleransi,
+    },
+  );
 }

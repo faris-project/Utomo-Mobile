@@ -1349,6 +1349,61 @@ do $$ declare p uuid; g uuid; r uuid; s0 numeric; kid uuid; begin
     pg_temp.nilai(pg_temp.u(3), format('update retur_barang set status = %L where id = %L', 'dalam_perjalanan', r)));
 end $$;
 
+-- ================================================================== G16 libur nasional, jam masuk, terlambat
+do $$ declare ts1 text := pg_temp.cab('TS1')::text; ts2 text := pg_temp.cab('TS2')::text;
+  bln date := date_trunc('month', now() at time zone 'Asia/Jakarta')::date; begin
+  perform pg_temp.cek('G16', 'libur tetap ter-seed', '1', (select count(*)::text from libur_nasional where tanggal = '2026-08-17'));
+  perform pg_temp.cek('G16', 'sales tak boleh tambah libur', 'ERR%libur%',
+    pg_temp.nilai(pg_temp.u(2), format('select tambah_libur(%L, %L)::text', '2027-03-03', 'Uji')));
+  perform pg_temp.cek('G16', 'BM tak boleh tambah libur', 'ERR%libur%',
+    pg_temp.nilai(pg_temp.u(7), format('select tambah_libur(%L, %L)::text', '2027-03-03', 'Uji')));
+  perform pg_temp.cek('G16', 'HR cabang tak boleh tambah libur', 'ERR%libur%',
+    pg_temp.nilai(pg_temp.u(16), format('select tambah_libur(%L, %L)::text', '2027-03-03', 'Uji')));
+  perform pg_temp.cek('G16', 'sebelum libur: Senin-Sabtu = 6 hari kerja', '6', private.hari_kerja('2027-03-01', '2027-03-06')::text);
+  perform pg_temp.nilai(pg_temp.u(14), format('select tambah_libur(%L, %L)::text', '2027-03-03', 'Uji'));
+  perform pg_temp.cek('G16', 'HR pusat menambah libur', '1', (select count(*)::text from libur_nasional where tanggal = '2027-03-03'));
+  perform pg_temp.cek('G16', 'libur tidak dihitung hari kerja', '5', private.hari_kerja('2027-03-01', '2027-03-06')::text);
+  perform pg_temp.cek('G16', 'nama kosong ditolak', 'ERR%wajib%',
+    pg_temp.nilai(pg_temp.u(0), format('select tambah_libur(%L, %L)::text', '2027-03-04', '  ')));
+  perform pg_temp.cek('G16', 'semua orang boleh membaca libur', '1',
+    pg_temp.nilai(pg_temp.u(2), format('select count(*)::text from libur_nasional where tanggal = %L', '2027-03-03')));
+  perform pg_temp.cek('G16', 'sales tak boleh menghapus libur', 'ERR%libur%',
+    pg_temp.nilai(pg_temp.u(2), format('select hapus_libur(%L)::text', '2027-03-03')));
+  perform pg_temp.nilai(pg_temp.u(0), format('select hapus_libur(%L)::text', '2027-03-03'));
+  perform pg_temp.cek('G16', 'Owner menghapus libur', '6', private.hari_kerja('2027-03-01', '2027-03-06')::text);
+  perform pg_temp.cek('G16', 'hapus libur yang tak ada ditolak', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(0), format('select hapus_libur(%L)::text', '2027-03-03')));
+
+  perform pg_temp.cek('G16', 'jam bawaan 08:00 toleransi 15', '08:00:00/15',
+    (select jam_masuk::text || '/' || toleransi_menit from cabang where id = ts1::uuid));
+  perform pg_temp.cek('G16', 'sales tak boleh atur jam', 'ERR%jam kerja%',
+    pg_temp.nilai(pg_temp.u(2), format('select atur_jam_kerja(%L, %L, 5)::text', ts1, '08:00')));
+  perform pg_temp.cek('G16', 'BM cabang lain tak boleh atur jam', 'ERR%jam kerja%',
+    pg_temp.nilai(pg_temp.u(11), format('select atur_jam_kerja(%L, %L, 5)::text', ts1, '08:00')));
+  perform pg_temp.cek('G16', 'HR cabang tak boleh atur jam', 'ERR%jam kerja%',
+    pg_temp.nilai(pg_temp.u(16), format('select atur_jam_kerja(%L, %L, 5)::text', ts1, '08:00')));
+  perform pg_temp.cek('G16', 'toleransi di luar batas ditolak', 'ERR%toleransi%',
+    pg_temp.nilai(pg_temp.u(7), format('select atur_jam_kerja(%L, %L, 500)::text', ts1, '08:00')));
+
+  -- dua absen masuk: 08:10 (dalam toleransi) dan 08:30 (terlambat) WIB
+  delete from absensi where user_id = pg_temp.u(9)::uuid;
+  insert into absensi (user_id, cabang_id, tanggal, masuk_at) values
+    (pg_temp.u(9)::uuid, ts1::uuid, bln, (bln + time '08:10') at time zone 'Asia/Jakarta'),
+    (pg_temp.u(9)::uuid, ts1::uuid, bln + 1, ((bln + 1) + time '08:30') at time zone 'Asia/Jakarta');
+  perform pg_temp.cek('G16', 'terlambat 1 dengan jam bawaan', '1',
+    pg_temp.nilai(pg_temp.u(0), format('select terlambat::text from rekap_kehadiran(%L) where profile_id = %L', bln, pg_temp.u(9))));
+  perform pg_temp.nilai(pg_temp.u(7), format('select atur_jam_kerja(%L, %L, 5)::text', ts1, '08:00'));
+  perform pg_temp.cek('G16', 'BM mengatur jam cabangnya', '08:00:00/5',
+    (select jam_masuk::text || '/' || toleransi_menit from cabang where id = ts1::uuid));
+  perform pg_temp.cek('G16', 'toleransi diperketat: keduanya terlambat', '2',
+    pg_temp.nilai(pg_temp.u(0), format('select terlambat::text from rekap_kehadiran(%L) where profile_id = %L', bln, pg_temp.u(9))));
+  perform pg_temp.nilai(pg_temp.u(14), format('select atur_jam_kerja(%L, %L, 30)::text', ts1, '08:00'));
+  perform pg_temp.cek('G16', 'HR pusat mengatur jam cabang mana pun; 08:30 masih dalam toleransi', '0',
+    pg_temp.nilai(pg_temp.u(0), format('select terlambat::text from rekap_kehadiran(%L) where profile_id = %L', bln, pg_temp.u(9))));
+  perform pg_temp.cek('G16', 'cabang lain tak ikut berubah', '08:00:00/15',
+    (select jam_masuk::text || '/' || toleransi_menit from cabang where id = ts2::uuid));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

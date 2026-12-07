@@ -110,6 +110,7 @@ class RekapHadir {
     required this.izin,
     required this.alpa,
     required this.perluTinjau,
+    this.terlambat = 0,
     this.cabangNama,
   });
   final String profileId;
@@ -123,6 +124,7 @@ class RekapHadir {
   final int izin;
   final int alpa;
   final int perluTinjau;
+  final int terlambat;
 
   factory RekapHadir.fromJson(Map<String, dynamic> j) => RekapHadir(
     profileId: j['profile_id'] as String,
@@ -136,10 +138,11 @@ class RekapHadir {
     izin: j['izin'] as int,
     alpa: j['alpa'] as int,
     perluTinjau: j['perlu_tinjau'] as int,
+    terlambat: j['terlambat'] as int,
   );
 
   static const kepalaCsv =
-      'Nama,Jabatan,Cabang,Hari kerja,Hadir,Cuti,Sakit,Izin,Alpa,Perlu tinjau';
+      'Nama,Jabatan,Cabang,Hari kerja,Hadir,Cuti,Sakit,Izin,Alpa,Terlambat,Perlu tinjau';
 
   String get barisCsv => [
     nama,
@@ -151,6 +154,20 @@ class RekapHadir {
     sakit,
     izin,
     alpa,
+    terlambat,
     perluTinjau,
   ].map((e) => '"${e.toString().replaceAll('"', '""')}"').join(',');
+}
+
+class LiburNasional {
+  const LiburNasional(this.tanggal, this.nama);
+  final DateTime tanggal;
+  final String nama;
+}
+
+/// Jam masuk cabang (menit sejak 00:00) dan toleransi keterlambatan.
+class JamKerja {
+  const JamKerja(this.menitMasuk, this.toleransi);
+  final int menitMasuk;
+  final int toleransi;
 }
