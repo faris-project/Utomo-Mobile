@@ -1017,6 +1017,22 @@ class DemoRepository implements Repository {
 
   final _logAkun = <LogAkun>[];
 
+  final _kebijakan = {'kurir_customer_hari': 3};
+
+  @override
+  Future<Map<String, int>> kebijakan() async => Map.of(_kebijakan);
+
+  @override
+  Future<void> aturKebijakan(String kode, int nilai) async {
+    if (_session?.role != UserRole.owner) {
+      throw Exception('Hanya Owner yang mengatur kebijakan');
+    }
+    if (!_kebijakan.containsKey(kode)) {
+      throw Exception('Kebijakan $kode tidak dikenal');
+    }
+    _kebijakan[kode] = nilai;
+  }
+
   @override
   Future<bool> harusGantiSandi() async => false;
 
@@ -1328,7 +1344,13 @@ class DemoRepository implements Repository {
     final g = _pengiriman[i];
     final stops = [
       for (final s in g.stops)
-        s.id == stopId ? s.copyWith(status: hasil, catatan: catatan) : s,
+        s.id == stopId
+            ? s.copyWith(
+                status: hasil,
+                catatan: catatan,
+                selesaiAt: DateTime.now(),
+              )
+            : s,
     ];
     _pengiriman[i] = g.copyWith(
       stops: stops,

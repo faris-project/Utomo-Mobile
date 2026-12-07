@@ -461,3 +461,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 
 ## 2026-12-07 — Deploy web 1faf926e
 - Web deploy `1faf926e-aaf5-4b4f-af69-129693b3886f` (sebelumnya `450d6c5d`) berisi sisa audit 003; `main.dart.js` live sama dengan build. Push ke GitHub bersama commit ini.
+
+## 2026-12-07 — Kurir dan Inventory tanpa tab Customer; kurir membatasi customer dan WhatsApp per tujuan (migrasi 042 diuji rollback, belum diterapkan)
+- App: Inventory dan Kurir tidak punya tab Customer (`UserRole.lihatCustomer`). Kurir melihat bagian "Customer yang baru diantar" di bawah daftar Pengiriman: customer dari tujuan yang selesai ia antar dalam N hari (N dari kebijakan `kurir_customer_hari`, bawaan 3). Setiap tujuan kurir punya tombol WhatsApp (pesan awal menyebut kode pesanan); tanpa nomor tombol mati.
+- Migrasi 042 (diuji rollback di produksi: 626 skenario, 0 gagal, produksi tak berubah): tabel `kebijakan` (kode, nilai, minimum, maksimum, keterangan; baca semua yang login, tulis hanya lewat `atur_kebijakan` oleh Owner) dengan `kurir_customer_hari = 3`. Policy `customers_select` dan `pesanan_select` untuk kurir kini hanya tujuan aktif atau selesai dalam N hari, lewat fungsi `private.lihat_customer(c, pemegang, cid)` dan `private.lihat_pesanan_baris`. Sebelum ini kurir bisa membaca semua customer dan pesanan cabangnya lewat API. Riwayat pengiriman tetap terbaca; nama customer pada tujuan lama kosong.
+- Belum: Inventory masih bisa membaca semua customer dan pesanan cabang di database (daftar pesanan gudang membawa nama customer lewat relasi, jadi perlu rancangan tersendiri); layar Owner untuk mengubah kebijakan; 042 belum diterapkan ke produksi (produksi belum punya akun kurir atau inventory). 218 tes lulus.

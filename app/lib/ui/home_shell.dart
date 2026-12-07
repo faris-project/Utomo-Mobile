@@ -86,11 +86,12 @@ class HomeShell extends ConsumerWidget {
           ]
         : <_Menu>[
             berandaMenu,
-            _Menu(
-              'Customer',
-              Icons.storefront_outlined,
-              () => const CustomerPage(),
-            ),
+            if (profile.role.lihatCustomer)
+              _Menu(
+                'Customer',
+                Icons.storefront_outlined,
+                () => const CustomerPage(),
+              ),
             if (profile.role.lihatStok)
               _Menu('Stok', Icons.inventory_2_outlined, () => const StokPage()),
             _Menu(

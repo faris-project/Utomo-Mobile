@@ -556,9 +556,7 @@ void main() {
   });
 
   for (final r in ['Inventory', 'Kurir']) {
-    testWidgets('$r: hanya melihat, tanpa analisa dan tanpa tambah customer', (
-      t,
-    ) async {
+    testWidgets('$r: tanpa analisa dan tanpa tab Customer', (t) async {
       await _app(t);
       await t.ensureVisible(find.text('Masuk sebagai $r'));
       await t.tap(find.text('Masuk sebagai $r'));
@@ -569,9 +567,10 @@ void main() {
         find.descendant(of: nav, matching: find.text('Analisa')),
         findsNothing,
       );
-      await t.tap(find.descendant(of: nav, matching: find.text('Customer')));
-      await t.pumpAndSettle();
-      expect(find.byTooltip('Tambah customer'), findsNothing);
+      expect(
+        find.descendant(of: nav, matching: find.text('Customer')),
+        findsNothing,
+      );
     });
   }
 
@@ -694,15 +693,15 @@ void main() {
       ),
       (
         'Inventory',
-        ['Beranda', 'Customer', 'Stok', 'Pengiriman', 'Pesanan'],
+        ['Beranda', 'Stok', 'Pengiriman', 'Pesanan'],
         ['Keluar'],
-        ['Analisa'],
+        ['Analisa', 'Customer'],
       ),
       (
         'Kurir',
-        ['Beranda', 'Customer', 'Pengiriman', 'Pesanan'],
+        ['Beranda', 'Pengiriman', 'Pesanan'],
         ['Keluar'],
-        ['Analisa', 'Stok'],
+        ['Analisa', 'Stok', 'Customer'],
       ),
       (
         'Sales',

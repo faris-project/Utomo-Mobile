@@ -1571,6 +1571,63 @@ do $$ declare akun uuid := '00000000-0000-0000-0000-00000000f001'; rid text; beg
   perform pg_temp.cek('G21', 'jejak tak bisa diubah lewat API', 'ERR%', pg_temp.nilai(pg_temp.u(0), 'delete from log_akun'));
 end $$;
 
+-- ================================================================== G22 kurir hanya melihat customer yang ia antar
+do $$ declare p1 uuid; g uuid; s1 uuid; begin
+  insert into auth.users (id) values (pg_temp.u(18)::uuid), (pg_temp.u(19)::uuid);
+  insert into profiles (id, nama, role, cabang_id) values
+    (pg_temp.u(18)::uuid, 'Kurir baru', 'miles', pg_temp.cab('TS1')),
+    (pg_temp.u(19)::uuid, 'Kurir lain', 'miles', pg_temp.cab('TS1'));
+  p1 := pg_temp.psn(1, jsonb_build_array(pg_temp.item('CTRUSS', 1)));
+  perform pg_temp.cek('G22', 'sebelum ada pengiriman kurir tak melihat customer', '0',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'sebelum ada pengiriman kurir tak melihat pesanan', '0',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from pesanan'));
+  g := pg_temp.kirim(18, p1);
+  perform pg_temp.cek('G22', 'tujuan aktif: kurir melihat customernya saja', '1',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'tujuan aktif: nama customer terbaca', 'Toko 1',
+    pg_temp.nilai(pg_temp.u(18), 'select nama from customers'));
+  perform pg_temp.cek('G22', 'kurir lain di cabang sama tak melihat customer itu', '0',
+    pg_temp.nilai(pg_temp.u(19), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'kurir melihat pesanannya', '1',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from pesanan'));
+  perform pg_temp.cek('G22', 'inventory tetap melihat customer cabang', '14',
+    pg_temp.nilai(pg_temp.u(3), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'BM tetap melihat customer cabang', '14',
+    pg_temp.nilai(pg_temp.u(7), 'select count(*)::text from customers'));
+  perform pg_temp.ambil_semua(g, 18);
+  perform pg_temp.nilai(pg_temp.u(18), format('select berangkat_pengiriman(%L)', g));
+  select id into s1 from pengiriman_stop where pengiriman_id = g limit 1;
+  perform pg_temp.cek('G22', 'selesaikan tujuan', 'OK%',
+    pg_temp.nilai(pg_temp.u(18), format('select selesaikan_stop(%L, true)', s1)));
+  perform pg_temp.cek('G22', 'baru selesai: masih terlihat', '1',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
+  update pengiriman_stop set selesai_at = now() - interval '4 days' where id = s1;
+  update pengiriman set selesai_at = now() - interval '4 days' where id = g;
+  perform pg_temp.cek('G22', 'lewat batas hari: customer tak terlihat', '0',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'lewat batas hari: pesanan tak terlihat', '0',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from pesanan'));
+  perform pg_temp.cek('G22', 'riwayat pengiriman tetap terbaca', '1',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from pengiriman'));
+  perform pg_temp.cek('G22', 'sales tak mengatur kebijakan', 'ERR%Hanya Owner%',
+    pg_temp.nilai(pg_temp.u(2), 'select atur_kebijakan(''kurir_customer_hari'', 5)'));
+  perform pg_temp.cek('G22', 'kebijakan tak dikenal ditolak', 'ERR%tidak dikenal%',
+    pg_temp.nilai(pg_temp.u(0), 'select atur_kebijakan(''hantu'', 5)'));
+  perform pg_temp.cek('G22', 'nilai di luar batas ditolak', 'ERR%antara%',
+    pg_temp.nilai(pg_temp.u(0), 'select atur_kebijakan(''kurir_customer_hari'', 99)'));
+  perform pg_temp.cek('G22', 'Owner menaikkan jendela ke 5 hari', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), 'select atur_kebijakan(''kurir_customer_hari'', 5)'));
+  perform pg_temp.cek('G22', 'jendela 5 hari: customer terlihat lagi', '1',
+    pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'kebijakan tak bisa diubah langsung', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), 'update kebijakan set nilai = 1 returning nilai::text'));
+  perform pg_temp.cek('G22', 'semua yang login membaca kebijakan', '1',
+    pg_temp.nilai(pg_temp.u(2), 'select count(*)::text from kebijakan'));
+  perform pg_temp.cek('G22', 'pencatat perubahan kebijakan tersimpan', (pg_temp.u(0)),
+    (select diubah_oleh::text from kebijakan where kode = 'kurir_customer_hari'));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

@@ -256,6 +256,11 @@ abstract class Repository {
   /// Jejak perubahan akun, terbaru dulu. Hanya Owner dan HR sesuai cakupan.
   Future<List<LogAkun>> logAkun();
 
+  /// Kebijakan angka (kode -> nilai), dibaca semua yang login, diatur Owner.
+  Future<Map<String, int>> kebijakan();
+
+  Future<void> aturKebijakan(String kode, int nilai);
+
   /// Alasan gagal kirim (termasuk yang nonaktif; filter `aktif` di UI).
   Future<List<AlasanGagal>> alasanGagal();
 

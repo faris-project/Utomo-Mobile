@@ -78,6 +78,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await t.drag(find.byType(Scrollable).first, const Offset(0, -150));
+    await t.pumpAndSettle();
     await t.tap(find.text('Gagal kirim').first);
     await t.pumpAndSettle();
     final simpan = find.widgetWithText(FilledButton, 'Simpan percobaan');

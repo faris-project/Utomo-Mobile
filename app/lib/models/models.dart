@@ -46,6 +46,10 @@ enum UserRole {
   /// Melihat menu Stok (peran yang terikat satu cabang kecuali sales dan miles).
   bool get lihatStok => bisaKelolaStok;
 
+  /// Punya tab Customer. Inventory dan Kurir tidak: kurir hanya melihat customer yang ia
+  /// antar (bagian di Pengiriman), inventory bekerja dari pesanan.
+  bool get lihatCustomer => this != inventory && this != miles;
+
   /// Boleh menambah atau mengubah customer. Inventory dan Miles hanya melihat.
   bool get bisaTulisCustomer => this != inventory && this != miles;
 
@@ -957,6 +961,7 @@ class PengirimanStop {
     required this.customerNama,
     required this.total,
     this.kode,
+    this.selesaiAt,
     this.diambil = false,
     this.alamat,
     this.whatsapp,
@@ -966,6 +971,9 @@ class PengirimanStop {
   final String id;
   final String pesananId;
   final String? kode;
+
+  /// Kapan tujuan ini selesai (terkirim atau gagal); kosong selama masih menunggu.
+  final DateTime? selesaiAt;
 
   /// Sudah dicocokkan lewat scan QR atau ketik kode saat ambil barang.
   final bool diambil;
@@ -982,10 +990,12 @@ class PengirimanStop {
     StopStatus? status,
     String? catatan,
     bool? diambil,
+    DateTime? selesaiAt,
   }) => PengirimanStop(
     id: id,
     pesananId: pesananId,
     kode: kode,
+    selesaiAt: selesaiAt ?? this.selesaiAt,
     diambil: diambil ?? this.diambil,
     urutan: urutan,
     status: status ?? this.status,
@@ -1004,6 +1014,9 @@ class PengirimanStop {
       id: j['id'] as String,
       pesananId: j['pesanan_id'] as String,
       kode: pesanan['kode'] as String?,
+      selesaiAt: j['selesai_at'] == null
+          ? null
+          : DateTime.parse(j['selesai_at'] as String).toLocal(),
       diambil: j['diambil_at'] != null,
       urutan: j['urutan'] as int,
       status: StopStatus.parse(j['status'] as String),

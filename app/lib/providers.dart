@@ -302,6 +302,11 @@ final saldoCutiProvider = FutureProvider<List<SaldoCuti>>((ref) {
   return ref.read(repositoryProvider).saldoCuti();
 });
 
+final kebijakanProvider = FutureProvider<Map<String, int>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).kebijakan();
+});
+
 final harusGantiSandiProvider = FutureProvider<bool>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).harusGantiSandi();

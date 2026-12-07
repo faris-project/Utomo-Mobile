@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -138,12 +139,126 @@ class _PengirimanPageState extends ConsumerState<PengirimanPage> {
                       ),
                     for (final g in tampil)
                       _BarisPengiriman(g: g, kurir: kurir),
+                    if (kurir) _CustomerBaruDiantar(rows: rows),
                   ],
                 );
               },
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Membuka WhatsApp ke customer. Kurir menghubungi customer dari tujuan antarannya sendiri.
+Future<void> bukaWhatsappTujuan(BuildContext context, PengirimanStop s) async {
+  final nomor = s.whatsapp;
+  if (nomor == null || nomor.trim().isEmpty) return;
+  final teks = s.kode == null
+      ? 'Halo, saya kurir yang mengantar pesanan Anda.'
+      : 'Halo, saya kurir yang mengantar pesanan ${s.kode}.';
+  if (!await launchUrl(
+        linkWhatsapp(nomor, teks: teks),
+        mode: LaunchMode.externalApplication,
+      ) &&
+      context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Tidak bisa membuka WhatsApp.')),
+    );
+  }
+}
+
+/// Tombol WhatsApp di setiap tujuan; tanpa nomor, tombol mati dan menyebut alasannya.
+class TombolWhatsappTujuan extends StatelessWidget {
+  const TombolWhatsappTujuan({super.key, required this.stop});
+  final PengirimanStop stop;
+
+  @override
+  Widget build(BuildContext context) {
+    final ada = (stop.whatsapp ?? '').trim().isNotEmpty;
+    return OutlinedButton.icon(
+      onPressed: ada ? () => bukaWhatsappTujuan(context, stop) : null,
+      icon: const Icon(Icons.chat_outlined, size: 18),
+      label: Text(ada ? 'WhatsApp' : 'Nomor WhatsApp belum ada'),
+    );
+  }
+}
+
+/// Satu-satunya data customer yang dilihat kurir selain tujuan yang sedang berjalan: yang
+/// selesai ia antar dalam N hari terakhir (N dari kebijakan `kurir_customer_hari`).
+/// Database menerapkan batas yang sama, jadi daftar ini tidak bisa diperluas dari app.
+class _CustomerBaruDiantar extends ConsumerWidget {
+  const _CustomerBaruDiantar({required this.rows});
+  final List<Pengiriman> rows;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hari =
+        ref.watch(kebijakanProvider).value?['kurir_customer_hari'] ?? 3;
+    final batas = DateTime.now().subtract(Duration(days: hari));
+    final terbaru = <String, PengirimanStop>{};
+    for (final g in rows) {
+      for (final s in g.stops) {
+        final at = s.selesaiAt;
+        if (s.status != StopStatus.terkirim ||
+            at == null ||
+            at.isBefore(batas)) {
+          continue;
+        }
+        final kunci = '${s.customerNama}|${s.alamat}';
+        final lama = terbaru[kunci];
+        if (lama == null || at.isAfter(lama.selesaiAt!)) terbaru[kunci] = s;
+      }
+    }
+    final daftar = terbaru.values.toList()
+      ..sort((a, b) => b.selesaiAt!.compareTo(a.selesaiAt!));
+    if (daftar.isEmpty) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    final fmt = DateFormat('d MMM, HH:mm', 'id_ID');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Customer yang baru diantar', style: t.titleMedium),
+              const SizedBox(height: 2),
+              Text(
+                '$hari hari terakhir. Setelah itu datanya tidak terlihat lagi.',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              for (final s in daftar)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text(s.customerNama, style: t.titleSmall),
+                  subtitle: Text(
+                    [
+                      if (s.alamat != null) s.alamat!,
+                      if (s.whatsapp != null) s.whatsapp!,
+                    ].join(' · '),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(fmt.format(s.selesaiAt!), style: t.bodySmall),
+                      IconButton(
+                        tooltip: 'WhatsApp ${s.customerNama}',
+                        icon: const Icon(Icons.chat_outlined),
+                        onPressed: (s.whatsapp ?? '').trim().isEmpty
+                            ? null
+                            : () => bukaWhatsappTujuan(context, s),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -936,6 +1051,14 @@ class PengirimanDetail extends ConsumerWidget {
                       style: t.bodyMedium,
                     ),
                     Text(rupiahPenuh(s.total), style: t.bodySmall),
+                    if (milikKurir)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TombolWhatsappTujuan(stop: s),
+                        ),
+                      ),
                     if (s.status == StopStatus.gagal && s.catatan != null)
                       Text('Alasan: ${s.catatan}', style: t.bodySmall),
                     if (s.status == StopStatus.gagal)

@@ -492,7 +492,7 @@ class SupabaseRepository implements Repository {
 
   static const _kolomPengiriman =
       'id, kurir_id, status, catatan, created_at, kurir:profiles!kurir_id(nama), '
-      'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, diambil_at, '
+      'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, diambil_at, selesai_at, '
       'pesanan(kode, total, customer:customers(nama, alamat, whatsapp), '
       'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))))';
 
@@ -888,6 +888,16 @@ class SupabaseRepository implements Repository {
     'atur_akun_aktif',
     params: {'p_profile': profileId, 'p_aktif': aktif},
   );
+
+  @override
+  Future<Map<String, int>> kebijakan() async {
+    final rows = await _db.from('kebijakan').select('kode, nilai');
+    return {for (final r in rows) r['kode'] as String: r['nilai'] as int};
+  }
+
+  @override
+  Future<void> aturKebijakan(String kode, int nilai) =>
+      _db.rpc('atur_kebijakan', params: {'p_kode': kode, 'p_nilai': nilai});
 
   @override
   Future<bool> harusGantiSandi() async =>
