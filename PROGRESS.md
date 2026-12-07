@@ -497,3 +497,4 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 ## 2026-12-07 — Libur nasional 2027 dan pengingat kalender kosong
 - Migrasi 044 (diterapkan ke produksi, diuji rollback dan dijalankan ulang: 18 baris): 18 libur nasional 2027 menurut SKB 3 Menteri (15 September 2026). Sumber pemberitaan detik.com; belum dicocokkan dengan PDF resmi Kemenko PMK, jadi HR perlu memeriksa. Cuti bersama (8 hari, fakultatif untuk swasta) tidak dimasukkan; HR memutuskan lewat Kebijakan > Hari libur nasional.
 - Beranda HR pusat dan Owner: kartu "Kalender libur <tahun> masih kosong" (tahun depan mulai November, selain itu tahun berjalan), ketuk untuk membuka daftar libur. 226 tes lulus. Belum di-deploy.
+- Web demo di-deploy: versi a7e4edbb (hash main.dart.js sama dengan build).
