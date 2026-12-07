@@ -70,13 +70,57 @@ class DialogStatusKerja extends ConsumerWidget {
   }
 }
 
+class DialogJenisPeringatan extends ConsumerWidget {
+  const DialogJenisPeringatan({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(jenisPeringatanProvider);
+    return _DaftarReferensi(
+      judul: 'Jenis surat peringatan',
+      catatan: 'Masa berlaku dihitung dari tanggal surat. Jenis yang dinonaktifkan tidak bisa dipakai lagi, surat lama tetap terbaca.',
+      labelAngka: 'Masa berlaku (hari)',
+      muat: data.when(
+        data: (rows) => [
+          for (final j in rows)
+            _Baris(
+              j.kode,
+              j.nama,
+              j.aktif,
+              'Berlaku ${j.berlakuHari} hari',
+              angka: j.berlakuHari,
+            ),
+        ],
+        loading: () => null,
+        error: (e, _) => const [],
+      ),
+      galat: data.hasError ? 'Gagal memuat: ${data.error}' : null,
+      pakaiDihitung: false,
+      simpan: (b) async {
+        await ref
+            .read(repositoryProvider)
+            .aturJenisPeringatan(b.kode, b.nama, b.angka ?? 180, b.aktif);
+        ref.invalidate(jenisPeringatanProvider);
+      },
+    );
+  }
+}
+
 class _Baris {
-  const _Baris(this.kode, this.nama, this.aktif, this.ket, {this.dihitung});
+  const _Baris(
+    this.kode,
+    this.nama,
+    this.aktif,
+    this.ket, {
+    this.dihitung,
+    this.angka,
+  });
   final String kode;
   final String nama;
   final bool aktif;
   final String ket;
   final bool? dihitung;
+  final int? angka;
 }
 
 class _DaftarReferensi extends StatelessWidget {
@@ -87,7 +131,9 @@ class _DaftarReferensi extends StatelessWidget {
     required this.pakaiDihitung,
     required this.simpan,
     this.galat,
+    this.labelAngka,
   });
+  final String? labelAngka;
   final String judul;
   final String catatan;
   final String? galat;
@@ -99,7 +145,8 @@ class _DaftarReferensi extends StatelessWidget {
     final pesan = ScaffoldMessenger.of(context);
     final h = await showDialog<_Baris>(
       context: context,
-      builder: (_) => _UbahBaris(b, pakaiDihitung: pakaiDihitung),
+      builder: (_) =>
+          _UbahBaris(b, pakaiDihitung: pakaiDihitung, labelAngka: labelAngka),
     );
     if (h == null) return;
     try {
@@ -160,7 +207,8 @@ class _DaftarReferensi extends StatelessWidget {
 }
 
 class _UbahBaris extends StatefulWidget {
-  const _UbahBaris(this.b, {required this.pakaiDihitung});
+  const _UbahBaris(this.b, {required this.pakaiDihitung, this.labelAngka});
+  final String? labelAngka;
   final _Baris? b;
   final bool pakaiDihitung;
   @override
@@ -172,12 +220,14 @@ class _UbahBarisState extends State<_UbahBaris> {
   late final _nama = TextEditingController(text: widget.b?.nama ?? '');
   late bool _aktif = widget.b?.aktif ?? true;
   late bool _dihitung = widget.b?.dihitung ?? true;
+  late final _angka = TextEditingController(text: '${widget.b?.angka ?? ''}');
   String? _salah;
 
   @override
   void dispose() {
     _kode.dispose();
     _nama.dispose();
+    _angka.dispose();
     super.dispose();
   }
 
@@ -199,6 +249,12 @@ class _UbahBarisState extends State<_UbahBaris> {
             controller: _nama,
             decoration: InputDecoration(labelText: 'Nama', errorText: _salah),
           ),
+          if (widget.labelAngka != null)
+            TextField(
+              controller: _angka,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(labelText: widget.labelAngka),
+            ),
           if (widget.pakaiDihitung)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -226,6 +282,10 @@ class _UbahBarisState extends State<_UbahBaris> {
             setState(() => _salah = 'Isi kode dan nama');
             return;
           }
+          if (widget.labelAngka != null && int.tryParse(_angka.text) == null) {
+            setState(() => _salah = '${widget.labelAngka} harus angka');
+            return;
+          }
           Navigator.pop(
             context,
             _Baris(
@@ -234,6 +294,7 @@ class _UbahBarisState extends State<_UbahBaris> {
               _aktif,
               '',
               dihitung: widget.pakaiDihitung ? _dihitung : null,
+              angka: int.tryParse(_angka.text),
             ),
           );
         },

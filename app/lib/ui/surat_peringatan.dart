@@ -15,7 +15,9 @@ class KartuSuratPeringatan extends ConsumerWidget {
     required this.profileId,
     required this.nama,
     required this.bisaKelola,
+    this.sembunyiKosong = false,
   });
+  final bool sembunyiKosong;
   final String profileId;
   final String nama;
   final bool bisaKelola;
@@ -43,6 +45,9 @@ class KartuSuratPeringatan extends ConsumerWidget {
     final t = Theme.of(context).textTheme;
     final data = ref.watch(suratPeringatanProvider(profileId));
     final sekarang = DateTime.now();
+    if (sembunyiKosong && (data.value?.isEmpty ?? true)) {
+      return const SizedBox.shrink();
+    }
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

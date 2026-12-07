@@ -487,3 +487,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Belum: layar untuk mengubah jenis peringatan (fungsinya ada), tampilan surat di Profil saya.
 
 - Web demo di-deploy: versi 2ba5a5db (hash main.dart.js sama dengan build).
+
+## 2026-12-07 — Layar jenis peringatan dan surat di Profil saya
+- Kebijakan > Karyawan > "Jenis surat peringatan" (Owner dan HR pusat; Kelola > Karyawan untuk Owner lewat Kebijakan HR): tambah, ubah nama dan masa berlaku, nonaktifkan. Memakai `atur_jenis_peringatan`.
+- Profil saya menampilkan surat peringatan milik karyawan sendiri (hanya baca, disembunyikan bila kosong).
+- 224 tes lulus. Dicek di Chrome hanya sampai beranda HR (tab Kebijakan tampil); ekstensi Chrome terputus sebelum detail karyawan sempat dibuka. Belum di-deploy.

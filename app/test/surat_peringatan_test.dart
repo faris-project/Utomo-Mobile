@@ -38,4 +38,33 @@ void main() {
       );
     },
   );
+
+  test(
+    'jenis peringatan: HR pusat mengatur, nonaktif tak bisa dipakai',
+    () async {
+      final r = DemoRepository();
+      await r.login('hr@demo', 'x');
+      final saya = (await r.currentProfile())!.id;
+      final k = (await r.karyawan()).firstWhere((x) => x.id != saya);
+      await r.aturJenisPeringatan('teguran', 'Teguran lisan', 90, true);
+      expect(
+        (await r.jenisPeringatan()).any((j) => j.kode == 'teguran'),
+        isTrue,
+      );
+      await expectLater(
+        r.aturJenisPeringatan('x', 'X', 0, true),
+        throwsException,
+      );
+      await r.aturJenisPeringatan('teguran', 'Teguran lisan', 90, false);
+      await expectLater(
+        r.terbitkanPeringatan(
+          k.id,
+          'teguran',
+          'Alasan cukup panjang',
+          DateTime.now(),
+        ),
+        throwsException,
+      );
+    },
+  );
 }

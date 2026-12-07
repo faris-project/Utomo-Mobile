@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../providers.dart';
 import 'keamanan_akun.dart';
 import 'komponen.dart';
+import 'surat_peringatan.dart';
 import 'theme.dart';
 
 /// Pemilih foto profil dari galeri. Diganti di uji widget.
@@ -408,6 +409,12 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
       children: [
         _KepalaProfil(k: k, onGantiFoto: _gantiFoto),
         const SizedBox(height: 16),
+        KartuSuratPeringatan(
+          profileId: k.id,
+          nama: k.nama,
+          bisaKelola: false,
+          sembunyiKosong: true,
+        ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.lock_outline),

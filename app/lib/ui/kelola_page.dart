@@ -202,6 +202,13 @@ class KebijakanHrPage extends ConsumerWidget {
               'Tetap, kontrak, percobaan, dan lainnya',
               (c, _) => _dialog(c, const DialogStatusKerja()),
             ),
+          if (pusat)
+            _Entri(
+              Icons.gavel_outlined,
+              'Jenis surat peringatan',
+              'SP1 sampai SP3 dan masa berlakunya',
+              (c, _) => _dialog(c, const DialogJenisPeringatan()),
+            ),
         ]),
         _Grup('Akun', [
           _Entri(
