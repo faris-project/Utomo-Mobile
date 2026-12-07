@@ -492,3 +492,4 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Kebijakan > Karyawan > "Jenis surat peringatan" (Owner dan HR pusat; Kelola > Karyawan untuk Owner lewat Kebijakan HR): tambah, ubah nama dan masa berlaku, nonaktifkan. Memakai `atur_jenis_peringatan`.
 - Profil saya menampilkan surat peringatan milik karyawan sendiri (hanya baca, disembunyikan bila kosong).
 - 224 tes lulus. Dicek di Chrome hanya sampai beranda HR (tab Kebijakan tampil); ekstensi Chrome terputus sebelum detail karyawan sempat dibuka. Belum di-deploy.
+- Web demo di-deploy: versi 5724b60b (hash main.dart.js sama dengan build).
