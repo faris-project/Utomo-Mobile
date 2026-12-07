@@ -1494,6 +1494,19 @@ do $$ begin
   perform pg_temp.cek('G18', 'data lama dengan status nonaktif tetap terbaca', 'honorer', (select status_kerja from karyawan_hr where profile_id = pg_temp.u(9)::uuid));
 end $$;
 
+-- ================================================================== G19 indeks, policy, dan hak eksekusi
+do $$ begin
+  perform pg_temp.cek('G19', 'tak ada policy dengan auth.uid() tanpa select', '0',
+    (select count(*)::text from pg_policies where schemaname = 'public'
+       and (coalesce(qual, '') || coalesce(with_check, '')) ~ 'auth\.uid\(\)'
+       and (coalesce(qual, '') || coalesce(with_check, '')) !~ 'SELECT auth\.uid\(\)'));
+  perform pg_temp.cek('G19', 'indeks profiles.cabang_id ada', '1', (select count(*)::text from pg_indexes where indexname = 'profiles_cabang_idx'));
+  perform pg_temp.cek('G19', 'anon tak mengeksekusi fungsi trigger', 'false',
+    (select (has_function_privilege('anon', 'public.hitung_total_pesanan()', 'execute') or has_function_privilege('anon', 'public.cek_harga_item()', 'execute'))::text));
+  perform pg_temp.cek('G19', 'authenticated tak mengeksekusi fungsi trigger', 'false',
+    (select has_function_privilege('authenticated', 'public.set_pesanan_identitas()', 'execute')::text));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop
