@@ -278,6 +278,30 @@ abstract class Repository {
   /// Owner atau HR pusat: tambah atau ubah status kerja.
   Future<void> aturStatusKerja(String kode, String nama, bool aktif);
 
+  /// Jenis surat peringatan (termasuk yang nonaktif; filter `aktif` di UI).
+  Future<List<JenisPeringatan>> jenisPeringatan();
+
+  /// Surat peringatan satu karyawan, terbaru dulu. Hanya Owner, HR sesuai cakupan, dan yang bersangkutan.
+  Future<List<SuratPeringatan>> suratPeringatan(String profileId);
+
+  /// Owner atau HR sesuai cakupan; tidak untuk diri sendiri.
+  Future<void> terbitkanPeringatan(
+    String profileId,
+    String jenis,
+    String alasan,
+    DateTime tanggal,
+  );
+
+  Future<void> batalkanPeringatan(String id, String alasan);
+
+  /// Owner atau HR pusat: tambah atau ubah jenis peringatan.
+  Future<void> aturJenisPeringatan(
+    String kode,
+    String nama,
+    int berlakuHari,
+    bool aktif,
+  );
+
   /// Semua jenis cuti (termasuk yang nonaktif; filter `aktif` di UI).
   Future<List<JenisCuti>> jenisCuti();
 

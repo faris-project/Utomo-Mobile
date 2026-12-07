@@ -9,6 +9,7 @@ import 'grafik.dart';
 import 'home_shell.dart' show navMenuProvider;
 import 'komponen.dart';
 import 'profil_page.dart';
+import 'surat_peringatan.dart';
 import 'theme.dart';
 
 Color _warnaStatus(StatusUbahHr s) => switch (s) {
@@ -529,6 +530,12 @@ class DetailKaryawan extends ConsumerWidget {
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 16),
+                  KartuSuratPeringatan(
+                    profileId: k.id,
+                    nama: k.nama,
+                    bisaKelola: bisaIsi && k.id != me.id,
                   ),
                   if (jadiHr && k.id != me?.id && k.role != UserRole.owner) ...[
                     const SizedBox(height: 16),

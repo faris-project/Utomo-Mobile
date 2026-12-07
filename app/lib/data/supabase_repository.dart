@@ -965,6 +965,61 @@ class SupabaseRepository implements Repository {
   );
 
   @override
+  Future<List<JenisPeringatan>> jenisPeringatan() async {
+    final rows = await _db.from('jenis_peringatan').select().order('urutan');
+    return rows.map<JenisPeringatan>(JenisPeringatan.fromJson).toList();
+  }
+
+  @override
+  Future<List<SuratPeringatan>> suratPeringatan(String profileId) async {
+    final rows = await _db
+        .from('surat_peringatan')
+        .select(
+          '*, jenis_peringatan(nama, berlaku_hari), penerbit:profiles!surat_peringatan_diterbitkan_oleh_fkey(nama)',
+        )
+        .eq('profile_id', profileId)
+        .order('tanggal', ascending: false)
+        .order('dibuat_at', ascending: false);
+    return rows.map<SuratPeringatan>(SuratPeringatan.fromJson).toList();
+  }
+
+  @override
+  Future<void> terbitkanPeringatan(
+    String profileId,
+    String jenis,
+    String alasan,
+    DateTime tanggal,
+  ) => _db.rpc(
+    'terbitkan_peringatan',
+    params: {
+      'p_profile': profileId,
+      'p_jenis': jenis,
+      'p_alasan': alasan,
+      'p_tanggal': tanggal.toIso8601String().substring(0, 10),
+    },
+  );
+
+  @override
+  Future<void> batalkanPeringatan(String id, String alasan) =>
+      _db.rpc('batalkan_peringatan', params: {'p_id': id, 'p_alasan': alasan});
+
+  @override
+  Future<void> aturJenisPeringatan(
+    String kode,
+    String nama,
+    int berlakuHari,
+    bool aktif,
+  ) => _db.rpc(
+    'atur_jenis_peringatan',
+    params: {
+      'p_kode': kode,
+      'p_nama': nama,
+      'p_berlaku_hari': berlakuHari,
+      'p_aktif': aktif,
+    },
+  );
+
+  @override
   Future<List<JenisCuti>> jenisCuti() async {
     final rows = await _db.from('jenis_cuti').select().order('urutan');
     return rows.map<JenisCuti>(JenisCuti.fromJson).toList();

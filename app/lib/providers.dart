@@ -368,6 +368,17 @@ final statusKerjaProvider = FutureProvider<List<StatusKerja>>((ref) {
   return ref.read(repositoryProvider).statusKerja();
 });
 
+final jenisPeringatanProvider = FutureProvider<List<JenisPeringatan>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).jenisPeringatan();
+});
+
+final suratPeringatanProvider =
+    FutureProvider.family<List<SuratPeringatan>, String>((ref, profileId) {
+      ref.watch(sessionProvider);
+      return ref.read(repositoryProvider).suratPeringatan(profileId);
+    });
+
 final jenisCutiProvider = FutureProvider<List<JenisCuti>>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).jenisCuti();

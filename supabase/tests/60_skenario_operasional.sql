@@ -1628,6 +1628,50 @@ do $$ declare p1 uuid; g uuid; s1 uuid; begin
     (select diubah_oleh::text from kebijakan where kode = 'kurir_customer_hari'));
 end $$;
 
+-- ================================================================== G23 surat peringatan
+insert into auth.users (id) values (pg_temp.u(30)::uuid);
+insert into profiles (id, nama, role, cabang_id) values (pg_temp.u(30)::uuid, 'Sales30', 'sales', pg_temp.cab('TS1'));
+do $$ declare sp uuid; begin
+  perform pg_temp.cek('G23', 'tiga jenis awal tersedia', '3', (select count(*)::text from jenis_peringatan where aktif));
+  perform pg_temp.cek('G23', 'HR cabang TS1 menerbitkan untuk sales TS1', '________-____-____-____-____________',
+    pg_temp.nilai(pg_temp.u(16), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'sp1', 'Terlambat berulang tanpa kabar')));
+  sp := (select id from surat_peringatan where profile_id = pg_temp.u(30)::uuid);
+  perform pg_temp.cek('G23', 'penerbit tercatat', pg_temp.u(16), (select diterbitkan_oleh::text from surat_peringatan where id = sp));
+  perform pg_temp.cek('G23', 'HR cabang TS2 tak berwenang atas TS1', 'ERR%',
+    pg_temp.nilai(pg_temp.u(17), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'sp1', 'Alasan yang cukup panjang')));
+  perform pg_temp.cek('G23', 'BM tak bisa menerbitkan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'sp1', 'Alasan yang cukup panjang')));
+  perform pg_temp.cek('G23', 'tak bisa untuk diri sendiri', 'ERR%',
+    pg_temp.nilai(pg_temp.u(14), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(14), 'sp1', 'Alasan yang cukup panjang')));
+  perform pg_temp.cek('G23', 'alasan terlalu pendek ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'sp1', 'telat')));
+  perform pg_temp.cek('G23', 'jenis di luar daftar ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'sp9', 'Alasan yang cukup panjang')));
+  perform pg_temp.cek('G23', 'tanggal masa depan ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select terbitkan_peringatan(%L, %L, %L, current_date + 1)', pg_temp.u(30), 'sp1', 'Alasan yang cukup panjang')));
+  perform pg_temp.cek('G23', 'karyawan membaca surat miliknya', '1',
+    pg_temp.nilai(pg_temp.u(30), 'select count(*)::text from surat_peringatan'));
+  perform pg_temp.cek('G23', 'karyawan lain tak melihat', '0',
+    pg_temp.nilai(pg_temp.u(10), 'select count(*)::text from surat_peringatan'));
+  perform pg_temp.cek('G23', 'HR TS2 tak melihat surat TS1', '0',
+    pg_temp.nilai(pg_temp.u(17), 'select count(*)::text from surat_peringatan'));
+  perform pg_temp.cek('G23', 'tak bisa tulis langsung', 'ERR%',
+    pg_temp.nilai(pg_temp.u(14), format('insert into surat_peringatan (profile_id, jenis, alasan, diterbitkan_oleh) values (%L, %L, %L, %L)', pg_temp.u(30), 'sp1', 'Alasan yang cukup panjang', pg_temp.u(14))));
+  perform pg_temp.cek('G23', 'karyawan tak bisa membatalkan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(30), format('select batalkan_peringatan(%L, %L)', sp, 'Salah catat')));
+  perform pg_temp.cek('G23', 'Owner membatalkan', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), format('select batalkan_peringatan(%L, %L)', sp, 'Salah catat')));
+  perform pg_temp.cek('G23', 'batal dua kali ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select batalkan_peringatan(%L, %L)', sp, 'Salah catat')));
+  perform pg_temp.cek('G23', 'HR pusat menambah jenis', 'OK%',
+    pg_temp.nilai(pg_temp.u(14), 'select atur_jenis_peringatan(''teguran'', ''Teguran lisan'', 90)'));
+  perform pg_temp.cek('G23', 'HR cabang tak mengatur jenis', 'ERR%',
+    pg_temp.nilai(pg_temp.u(16), 'select atur_jenis_peringatan(''x1'', ''X'', 90)'));
+  perform pg_temp.cek('G23', 'jenis nonaktif tak bisa dipakai', 'OKERR%',
+    (select pg_temp.nilai(pg_temp.u(14), 'select atur_jenis_peringatan(''teguran'', ''Teguran lisan'', 90, false)')
+       || pg_temp.nilai(pg_temp.u(0), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'teguran', 'Alasan yang cukup panjang'))));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

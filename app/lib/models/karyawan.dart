@@ -293,3 +293,70 @@ class PermintaanUbahHr {
     catatan: j['catatan'] as String?,
   );
 }
+
+/// Satu baris tabel `jenis_peringatan`.
+class JenisPeringatan {
+  const JenisPeringatan({
+    required this.kode,
+    required this.nama,
+    required this.berlakuHari,
+    this.aktif = true,
+  });
+  final String kode;
+  final String nama;
+  final int berlakuHari;
+  final bool aktif;
+
+  factory JenisPeringatan.fromJson(Map<String, dynamic> j) => JenisPeringatan(
+    kode: j['kode'] as String,
+    nama: j['nama'] as String,
+    berlakuHari: j['berlaku_hari'] as int,
+    aktif: j['aktif'] as bool,
+  );
+}
+
+/// Surat peringatan. Masih berlaku dihitung dari tanggal dan masa berlaku jenisnya.
+class SuratPeringatan {
+  const SuratPeringatan({
+    required this.id,
+    required this.profileId,
+    required this.jenis,
+    required this.jenisNama,
+    required this.berlakuHari,
+    required this.tanggal,
+    required this.alasan,
+    required this.penerbitNama,
+    this.dibatalkanAt,
+    this.alasanBatal,
+  });
+  final String id;
+  final String profileId;
+  final String jenis;
+  final String jenisNama;
+  final int berlakuHari;
+  final DateTime tanggal;
+  final String alasan;
+  final String penerbitNama;
+  final DateTime? dibatalkanAt;
+  final String? alasanBatal;
+
+  bool get dibatalkan => dibatalkanAt != null;
+  DateTime get berlakuSampai => tanggal.add(Duration(days: berlakuHari));
+  bool masihBerlaku(DateTime sekarang) =>
+      !dibatalkan && sekarang.isBefore(berlakuSampai);
+
+  factory SuratPeringatan.fromJson(Map<String, dynamic> j) => SuratPeringatan(
+    id: j['id'] as String,
+    profileId: j['profile_id'] as String,
+    jenis: j['jenis'] as String,
+    jenisNama: (j['jenis_peringatan'] as Map)['nama'] as String,
+    berlakuHari: (j['jenis_peringatan'] as Map)['berlaku_hari'] as int,
+    tanggal: DateTime.parse(j['tanggal'] as String),
+    alasan: j['alasan'] as String,
+    penerbitNama: (j['penerbit'] as Map?)?['nama'] as String? ?? '',
+    dibatalkanAt: j['dibatalkan_at'] == null
+        ? null
+        : DateTime.parse(j['dibatalkan_at'] as String),
+    alasanBatal: j['alasan_batal'] as String?,
+  );
+}

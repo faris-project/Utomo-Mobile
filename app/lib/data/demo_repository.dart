@@ -1604,6 +1604,137 @@ class DemoRepository implements Repository {
     i >= 0 ? _statusKerja[i] = s : _statusKerja.add(s);
   }
 
+  final _jenisPeringatan = <JenisPeringatan>[
+    const JenisPeringatan(
+      kode: 'sp1',
+      nama: 'Surat Peringatan 1',
+      berlakuHari: 180,
+    ),
+    const JenisPeringatan(
+      kode: 'sp2',
+      nama: 'Surat Peringatan 2',
+      berlakuHari: 180,
+    ),
+    const JenisPeringatan(
+      kode: 'sp3',
+      nama: 'Surat Peringatan 3',
+      berlakuHari: 180,
+    ),
+  ];
+  final _surat = <SuratPeringatan>[];
+
+  @override
+  Future<List<JenisPeringatan>> jenisPeringatan() async =>
+      List.of(_jenisPeringatan);
+
+  @override
+  Future<List<SuratPeringatan>> suratPeringatan(String profileId) async {
+    final me = _session!;
+    if (me.id != profileId && !_lingkupHrAtauOwner(profileId)) {
+      return const [];
+    }
+    return [
+      for (final s in _surat.reversed)
+        if (s.profileId == profileId) s,
+    ];
+  }
+
+  bool _bisaPeringatan(String profileId) =>
+      profileId != _session!.id &&
+      _hrAtauOwner &&
+      _lingkupHrAtauOwner(profileId);
+
+  @override
+  Future<void> terbitkanPeringatan(
+    String profileId,
+    String jenis,
+    String alasan,
+    DateTime tanggal,
+  ) async {
+    if (!_bisaPeringatan(profileId)) {
+      throw Exception(
+        'Anda tidak berwenang menerbitkan peringatan untuk karyawan ini',
+      );
+    }
+    final j = _jenisPeringatan
+        .where((e) => e.kode == jenis && e.aktif)
+        .firstOrNull;
+    if (j == null) throw Exception('Pilih jenis peringatan dari daftar');
+    if (alasan.trim().length < 10) {
+      throw Exception('Alasan minimal 10 karakter');
+    }
+    if (tanggal.isAfter(DateTime.now())) {
+      throw Exception('Tanggal tidak boleh di masa depan');
+    }
+    _surat.add(
+      SuratPeringatan(
+        id: 'sp-${_surat.length + 1}',
+        profileId: profileId,
+        jenis: j.kode,
+        jenisNama: j.nama,
+        berlakuHari: j.berlakuHari,
+        tanggal: DateTime(tanggal.year, tanggal.month, tanggal.day),
+        alasan: alasan.trim(),
+        penerbitNama: _session!.nama,
+      ),
+    );
+  }
+
+  @override
+  Future<void> batalkanPeringatan(String id, String alasan) async {
+    final i = _surat.indexWhere((s) => s.id == id);
+    if (i < 0) throw Exception('Surat tidak ditemukan');
+    final s = _surat[i];
+    if (!_bisaPeringatan(s.profileId)) {
+      throw Exception('Anda tidak berwenang membatalkan peringatan ini');
+    }
+    if (s.dibatalkan) throw Exception('Surat sudah dibatalkan');
+    if (alasan.trim().length < 5) throw Exception('Isi alasan pembatalan');
+    _surat[i] = SuratPeringatan(
+      id: s.id,
+      profileId: s.profileId,
+      jenis: s.jenis,
+      jenisNama: s.jenisNama,
+      berlakuHari: s.berlakuHari,
+      tanggal: s.tanggal,
+      alasan: s.alasan,
+      penerbitNama: s.penerbitNama,
+      dibatalkanAt: DateTime.now(),
+      alasanBatal: alasan.trim(),
+    );
+  }
+
+  @override
+  Future<void> aturJenisPeringatan(
+    String kode,
+    String nama,
+    int berlakuHari,
+    bool aktif,
+  ) async {
+    final me = _session!;
+    if (me.role != UserRole.owner &&
+        !(me.role == UserRole.hr && me.cabangId == null)) {
+      throw Exception(
+        'Hanya Owner atau HR pusat yang mengatur jenis peringatan',
+      );
+    }
+    if (!RegExp(r'^[a-z0-9_]{2,30}$').hasMatch(kode)) {
+      throw Exception('Kode 2 sampai 30 huruf kecil atau angka');
+    }
+    if (nama.trim().isEmpty) throw Exception('Isi nama jenis');
+    if (berlakuHari < 1 || berlakuHari > 3650) {
+      throw Exception('Masa berlaku 1 sampai 3650 hari');
+    }
+    final j = JenisPeringatan(
+      kode: kode,
+      nama: nama.trim(),
+      berlakuHari: berlakuHari,
+      aktif: aktif,
+    );
+    final i = _jenisPeringatan.indexWhere((e) => e.kode == kode);
+    i >= 0 ? _jenisPeringatan[i] = j : _jenisPeringatan.add(j);
+  }
+
   final _percobaan = <PercobaanKirim>[];
   final _pulang = <PermintaanPulang>[];
 
