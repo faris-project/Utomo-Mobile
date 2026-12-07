@@ -458,3 +458,6 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Nomor 6: `DiagramAlur` (Alur pesanan, Retensi customer) memakai lintasan abu muda di belakang batang; tahap bernilai nol hanya satu baris teks redup tanpa batang.
 - Nomor 10: `StatusKosong` memakai ikon dalam lingkaran merek muda. Nomor 11: pita "Data uji coba" jadi kotak kuning lembut. Awalan [DUMMY] pada data demo dibiarkan.
 - Belum: nomor 9 dan 12 (ikon nav diganti, tidak diubah karena ikon Material outline sudah cukup konsisten), chip filter Pesanan tetap bisa digulir. 218 tes lulus, analyze bersih; dicek di Chrome (Beranda, Customer, Pesanan). Belum di-deploy dan belum di-push.
+
+## 2026-12-07 — Deploy web 1faf926e
+- Web deploy `1faf926e-aaf5-4b4f-af69-129693b3886f` (sebelumnya `450d6c5d`) berisi sisa audit 003; `main.dart.js` live sama dengan build. Push ke GitHub bersama commit ini.
