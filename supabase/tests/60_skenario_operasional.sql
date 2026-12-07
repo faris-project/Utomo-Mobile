@@ -1531,6 +1531,46 @@ do $$ declare e text; begin
   perform pg_temp.cek('G20', 'berhasil menghapus hitungan gagal', '0', (select count(*)::text from percobaan_login where kunci = 'sembilan'));
 end $$;
 
+-- ================================================================== G21 sandi awal wajib diganti dan jejak akun
+do $$ declare akun uuid := '00000000-0000-0000-0000-00000000f001'; rid text; begin
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at)
+    values (akun, 'karyawan.akun@uji.test', extensions.crypt('sandi-awal-admin', extensions.gen_salt('bf')), now());
+  perform pg_temp.cek('G21', 'sales tak menambah profil', 'ERR%Tidak boleh%',
+    pg_temp.nilai(pg_temp.u(2), format('select tambah_profil(%L, %L, null, %L, %L)', 'karyawan.akun@uji.test', 'Baru', 'sales', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G21', 'Owner menautkan akun akun', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), format('select tambah_profil(%L, %L, null, %L, %L)', 'karyawan.akun@uji.test', 'Karyawan Baru', 'sales', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G21', 'akun akun wajib ganti sandi', 'true', pg_temp.nilai(akun::text, 'select harus_ganti_sandi()::text'));
+  perform pg_temp.cek('G21', 'akun lama tak diminta ganti sandi', 'false', pg_temp.nilai(pg_temp.u(2), 'select harus_ganti_sandi()::text'));
+  perform pg_temp.cek('G21', 'belum diganti: penanda tak bisa dilepas', 'ERR%belum diganti%', pg_temp.nilai(akun::text, 'select sandi_sudah_diganti()::text'));
+  perform pg_temp.cek('G21', 'orang lain tak bisa melepas penanda akun akun', 'OK%', pg_temp.nilai(pg_temp.u(2), 'select sandi_sudah_diganti()::text'));
+  perform pg_temp.cek('G21', 'penanda akun akun masih ada', 'true', pg_temp.nilai(akun::text, 'select harus_ganti_sandi()::text'));
+  perform pg_temp.cek('G21', 'tabel sandi_sementara tertutup untuk authenticated', 'false', has_table_privilege('authenticated', 'public.sandi_sementara', 'select')::text);
+  perform pg_temp.cek('G21', 'tabel sandi_sementara tertutup untuk anon', 'false', has_table_privilege('anon', 'public.sandi_sementara', 'select')::text);
+  update auth.users set encrypted_password = extensions.crypt('sandi-akun-pemilik', extensions.gen_salt('bf')) where id = akun;
+  perform pg_temp.cek('G21', 'setelah sandi berganti penanda lepas', 'OK%', pg_temp.nilai(akun::text, 'select sandi_sudah_diganti()::text'));
+  perform pg_temp.cek('G21', 'tak lagi wajib ganti', 'false', pg_temp.nilai(akun::text, 'select harus_ganti_sandi()::text'));
+
+  perform pg_temp.cek('G21', 'jejak: akun ditambahkan oleh Owner', '1',
+    (select count(*)::text from log_akun where profile_id = akun and aksi = 'tambah' and oleh = pg_temp.u(0)::uuid));
+  perform pg_temp.cek('G21', 'jejak: sandi awal diganti', '1', (select count(*)::text from log_akun where profile_id = akun and aksi = 'sandi_diganti'));
+  perform pg_temp.nilai(pg_temp.u(0), format('update profiles set aktif = false where id = %L', akun));
+  perform pg_temp.cek('G21', 'jejak: penonaktifan tercatat dengan nilai lama dan akun', 'true/false',
+    (select (lama->>'aktif') || '/' || (baru->>'aktif') from log_akun where profile_id = akun and aksi = 'ubah' order by id desc limit 1));
+  perform pg_temp.cek('G21', 'jejak: pelaku tercatat', 'Owner', (select oleh_nama from log_akun where profile_id = akun and aksi = 'ubah' order by id desc limit 1));
+  perform pg_temp.nilai(pg_temp.u(0), format('update profiles set aktif = true where id = %L', akun));
+  perform pg_temp.nilai(pg_temp.u(0), format('update profiles set aktif = aktif where id = %L', akun));
+  perform pg_temp.cek('G21', 'pengaktifan kembali tercatat, update tanpa perubahan tidak', '4',
+    (select count(*)::text from log_akun where profile_id = akun));
+
+  perform pg_temp.cek('G21', 'Owner membaca jejak', '4', pg_temp.nilai(pg_temp.u(0), format('select count(*)::text from log_akun where profile_id = %L', akun)));
+  perform pg_temp.cek('G21', 'HR pusat membaca jejak', '4', pg_temp.nilai(pg_temp.u(14), format('select count(*)::text from log_akun where profile_id = %L', akun)));
+  perform pg_temp.cek('G21', 'HR cabang lain tak membaca jejak', '0', pg_temp.nilai(pg_temp.u(17), format('select count(*)::text from log_akun where profile_id = %L', akun)));
+  perform pg_temp.cek('G21', 'HR cabang sendiri membaca jejak', '4', pg_temp.nilai(pg_temp.u(16), format('select count(*)::text from log_akun where profile_id = %L', akun)));
+  perform pg_temp.cek('G21', 'sales tak membaca jejak', '0', pg_temp.nilai(pg_temp.u(2), 'select count(*)::text from log_akun'));
+  perform pg_temp.cek('G21', 'BM tak membaca jejak', '0', pg_temp.nilai(pg_temp.u(7), 'select count(*)::text from log_akun'));
+  perform pg_temp.cek('G21', 'jejak tak bisa diubah lewat API', 'ERR%', pg_temp.nilai(pg_temp.u(0), 'delete from log_akun'));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

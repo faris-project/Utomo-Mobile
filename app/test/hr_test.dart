@@ -430,4 +430,27 @@ void mainCuti() {
       );
     },
   );
+
+  test('keamanan akun: ganti sandi dan riwayat akun', () async {
+    final repo = DemoRepository(contoh: true);
+    await repo.login('owner@demo', 'x');
+    expect(await repo.harusGantiSandi(), isFalse);
+    expect(() => repo.gantiSandi('', 'sandi-baru-12345'), throwsException);
+    expect(() => repo.gantiSandi('lama', 'pendek'), throwsException);
+    expect(
+      () => repo.gantiSandi('sama-sama-12345', 'sama-sama-12345'),
+      throwsException,
+    );
+    await repo.gantiSandi('lama', 'sandi-baru-12345');
+
+    final u = (await repo.pengguna()).firstWhere(
+      (p) => p.aktif && p.role.kode == 'sales',
+    );
+    await repo.simpanPengguna(u.salin(aktif: false));
+    final log = await repo.logAkun();
+    expect(log.first.aksi, 'ubah');
+    expect(log.first.ringkas, contains('aktif'));
+    await repo.login('sales@demo', 'x');
+    expect(await repo.logAkun(), isEmpty, reason: 'sales tak melihat riwayat');
+  });
 }

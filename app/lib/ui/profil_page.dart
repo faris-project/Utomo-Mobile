@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
 import '../providers.dart';
+import 'keamanan_akun.dart';
 import 'komponen.dart';
 import 'theme.dart';
 
@@ -406,6 +407,21 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
       padding: const EdgeInsets.all(16),
       children: [
         _KepalaProfil(k: k, onGantiFoto: _gantiFoto),
+        const SizedBox(height: 16),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Ganti sandi'),
+            subtitle: const Text(
+              'Minimal 12 karakter. Sandi lama diminta lagi.',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showDialog<void>(
+              context: context,
+              builder: (_) => const DialogGantiSandi(),
+            ),
+          ),
+        ),
         const SizedBox(height: 16),
         Card(
           child: Padding(

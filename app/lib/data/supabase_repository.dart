@@ -32,13 +32,23 @@ class SupabaseRepository implements Repository {
 
   Future<Profile?> _loadProfile(String uid) async {
     final row = await _db.from('profiles').select().eq('id', uid).maybeSingle();
+    if (row != null && row['aktif'] == false) {
+      // Data memang sudah tertutup oleh RLS; di sini sesi juga diakhiri.
+      await _db.auth.signOut();
+      throw Exception('Akun dinonaktifkan. Hubungi atasan atau HR.');
+    }
     return _profile = row == null ? null : profileFromRow(row);
   }
 
   @override
   Future<Profile?> currentProfile() async {
     final u = _db.auth.currentUser;
-    return u == null ? null : _loadProfile(u.id);
+    if (u == null) return null;
+    try {
+      return await _loadProfile(u.id);
+    } on Exception {
+      return null;
+    }
   }
 
   @override
@@ -878,6 +888,37 @@ class SupabaseRepository implements Repository {
     'atur_akun_aktif',
     params: {'p_profile': profileId, 'p_aktif': aktif},
   );
+
+  @override
+  Future<bool> harusGantiSandi() async =>
+      (await _db.rpc('harus_ganti_sandi')) as bool;
+
+  @override
+  Future<void> gantiSandi(String lama, String baru) async {
+    if (baru.length < 12) throw Exception('Sandi baru minimal 12 karakter');
+    if (baru == lama) {
+      throw Exception('Sandi baru harus berbeda dari yang lama');
+    }
+    final email = _db.auth.currentUser?.email;
+    if (email == null) throw Exception('Sesi berakhir, masuk lagi');
+    try {
+      await _db.auth.signInWithPassword(email: email, password: lama);
+    } on AuthException {
+      throw Exception('Sandi lama salah');
+    }
+    await _db.auth.updateUser(UserAttributes(password: baru));
+    await _db.rpc('sandi_sudah_diganti');
+  }
+
+  @override
+  Future<List<LogAkun>> logAkun() async {
+    final rows = await _db
+        .from('log_akun')
+        .select()
+        .order('waktu', ascending: false)
+        .limit(100);
+    return rows.map<LogAkun>(LogAkun.fromJson).toList();
+  }
 
   @override
   Future<List<AlasanGagal>> alasanGagal() async {

@@ -138,6 +138,56 @@ class Profile {
 }
 
 /// Baris di layar Kelola user.
+/// Satu baris jejak perubahan akun (`log_akun`).
+class LogAkun {
+  const LogAkun({
+    required this.nama,
+    required this.aksi,
+    required this.waktu,
+    this.olehNama,
+    this.lama,
+    this.baru,
+  });
+  final String nama;
+  final String? olehNama;
+  final String aksi;
+  final Map<String, dynamic>? lama;
+  final Map<String, dynamic>? baru;
+  final DateTime waktu;
+
+  factory LogAkun.fromJson(Map<String, dynamic> j) => LogAkun(
+    nama: j['nama'] as String,
+    olehNama: j['oleh_nama'] as String?,
+    aksi: j['aksi'] as String,
+    lama: (j['lama'] as Map?)?.cast<String, dynamic>(),
+    baru: (j['baru'] as Map?)?.cast<String, dynamic>(),
+    waktu: DateTime.parse(j['waktu'] as String).toLocal(),
+  );
+
+  /// Ringkasan satu baris: apa yang terjadi pada akun.
+  String get ringkas {
+    String nilai(String k, Object? v) => switch (k) {
+      'aktif' => v == true ? 'aktif' : 'nonaktif',
+      'role' =>
+        UserRole.values
+                .where((r) => r.kode == v)
+                .map((r) => r.label)
+                .firstOrNull ??
+            '$v',
+      _ => '${v ?? '-'}',
+    };
+    return switch (aksi) {
+      'tambah' => 'Akun ditambahkan (${nilai('role', baru?['role'])})',
+      'sandi_diganti' => 'Sandi awal diganti pemilik akun',
+      _ => [
+        for (final k in (baru ?? const <String, dynamic>{}).keys)
+          if (lama?[k] != baru![k])
+            '${k == 'cabang_id' ? 'cabang' : k}: ${nilai(k, lama?[k])} -> ${nilai(k, baru![k])}',
+      ].join(', '),
+    };
+  }
+}
+
 class Pengguna {
   const Pengguna({
     required this.id,

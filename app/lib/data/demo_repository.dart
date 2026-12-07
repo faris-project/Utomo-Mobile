@@ -990,7 +990,50 @@ class DemoRepository implements Repository {
   @override
   Future<void> simpanPengguna(Pengguna p) async {
     final i = _pengguna.indexWhere((u) => u.id == p.id);
-    if (i >= 0) _pengguna[i] = p;
+    if (i < 0) return;
+    final lama = _pengguna[i];
+    if (lama.aktif != p.aktif ||
+        lama.role != p.role ||
+        lama.username != p.username ||
+        lama.nama != p.nama) {
+      _logAkun.insert(
+        0,
+        LogAkun(
+          nama: p.nama,
+          olehNama: _session?.nama,
+          aksi: 'ubah',
+          lama: {
+            'aktif': lama.aktif,
+            'role': lama.role.kode,
+            'username': lama.username,
+          },
+          baru: {'aktif': p.aktif, 'role': p.role.kode, 'username': p.username},
+          waktu: DateTime.now(),
+        ),
+      );
+    }
+    _pengguna[i] = p;
+  }
+
+  final _logAkun = <LogAkun>[];
+
+  @override
+  Future<bool> harusGantiSandi() async => false;
+
+  @override
+  Future<void> gantiSandi(String lama, String baru) async {
+    if (lama.isEmpty) throw Exception('Sandi lama salah');
+    if (baru.length < 12) throw Exception('Sandi baru minimal 12 karakter');
+    if (baru == lama) {
+      throw Exception('Sandi baru harus berbeda dari yang lama');
+    }
+  }
+
+  @override
+  Future<List<LogAkun>> logAkun() async {
+    final me = _session!;
+    if (me.role != UserRole.owner && me.role != UserRole.hr) return const [];
+    return List.of(_logAkun);
   }
 
   @override
@@ -1001,6 +1044,16 @@ class DemoRepository implements Repository {
     required UserRole role,
     String? cabangId,
   }) async {
+    _logAkun.insert(
+      0,
+      LogAkun(
+        nama: nama,
+        olehNama: _session?.nama,
+        aksi: 'tambah',
+        baru: {'role': role.kode, 'aktif': true},
+        waktu: DateTime.now(),
+      ),
+    );
     _pengguna.add(
       Pengguna(
         id: 'u${_pengguna.length + 1}',

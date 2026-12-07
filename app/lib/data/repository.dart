@@ -247,6 +247,15 @@ abstract class Repository {
   /// HR menonaktifkan atau mengaktifkan akun karyawan.
   Future<void> aturAkunAktif(String profileId, bool aktif);
 
+  /// Apakah akun ini masih memakai sandi awal buatan admin dan wajib menggantinya.
+  Future<bool> harusGantiSandi();
+
+  /// Ganti sandi sendiri. Sandi lama diperiksa ulang; sandi baru minimal 12 karakter.
+  Future<void> gantiSandi(String lama, String baru);
+
+  /// Jejak perubahan akun, terbaru dulu. Hanya Owner dan HR sesuai cakupan.
+  Future<List<LogAkun>> logAkun();
+
   /// Alasan gagal kirim (termasuk yang nonaktif; filter `aktif` di UI).
   Future<List<AlasanGagal>> alasanGagal();
 

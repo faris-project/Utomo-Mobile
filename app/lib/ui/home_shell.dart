@@ -10,6 +10,7 @@ import 'customer_page.dart';
 import 'gagal_kirim.dart';
 import 'cuti_page.dart';
 import 'karyawan_page.dart';
+import 'keamanan_akun.dart';
 import 'kelola_user.dart';
 import 'profil_page.dart';
 import 'pengaturan_produk.dart';
@@ -41,6 +42,16 @@ class HomeShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Sandi awal buatan admin wajib diganti sebelum app dipakai.
+    ref.listen(harusGantiSandiProvider, (_, next) {
+      if (next.value == true) {
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => const DialogGantiSandi(wajib: true),
+        );
+      }
+    });
     final aktif = ref.watch(navMenuProvider);
     final berandaMenu = _Menu(
       'Beranda',
@@ -163,6 +174,11 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const KelolaUser()),
               );
+            } else if (v == 'riwayatakun') {
+              showDialog<void>(
+                context: context,
+                builder: (_) => const DialogRiwayatAkun(),
+              );
             } else if (v == 'alasan') {
               showDialog<void>(
                 context: context,
@@ -235,6 +251,11 @@ class HomeShell extends ConsumerWidget {
               const PopupMenuItem(
                 value: 'batas',
                 child: Text('Batas jawab pulang'),
+              ),
+            if (profile.role == UserRole.owner || profile.role == UserRole.hr)
+              const PopupMenuItem(
+                value: 'riwayatakun',
+                child: Text('Riwayat akun'),
               ),
             if (profile.role == UserRole.owner)
               const PopupMenuItem(
