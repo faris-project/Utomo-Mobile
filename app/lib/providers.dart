@@ -297,9 +297,14 @@ final karyawanProvider = FutureProvider<List<Karyawan>>((ref) {
   return ref.read(repositoryProvider).karyawan();
 });
 
-final sisaCutiProvider = FutureProvider<int>((ref) {
+final saldoCutiProvider = FutureProvider<List<SaldoCuti>>((ref) {
   ref.watch(sessionProvider);
-  return ref.read(repositoryProvider).sisaCuti();
+  return ref.read(repositoryProvider).saldoCuti();
+});
+
+final jenisCutiProvider = FutureProvider<List<JenisCuti>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).jenisCuti();
 });
 
 final pengajuanCutiProvider = FutureProvider<List<PengajuanCuti>>((ref) {

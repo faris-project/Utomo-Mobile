@@ -33,7 +33,7 @@ Future<void> _jalankan(
     await kerja();
     ref
       ..invalidate(pengajuanCutiProvider)
-      ..invalidate(sisaCutiProvider)
+      ..invalidate(saldoCutiProvider)
       ..invalidate(rekapKehadiranProvider);
     pesan.showSnackBar(SnackBar(content: Text(berhasil)));
   } catch (e) {
@@ -134,7 +134,7 @@ class _CutiPageState extends ConsumerState<CutiPage> {
     Profile me,
   ) {
     final t = Theme.of(context).textTheme;
-    final sisa = ref.watch(sisaCutiProvider).value;
+    final saldo = ref.watch(saldoCutiProvider).value;
     final milik = rows.where((c) => c.profileId == me.id).toList();
     return [
       Card(
@@ -147,10 +147,16 @@ class _CutiPageState extends ConsumerState<CutiPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Sisa cuti tahun ini', style: t.bodySmall),
-                    Text(
-                      sisa == null ? '-' : '$sisa dari $jatahCutiTahunan hari',
-                      style: t.titleLarge,
-                    ),
+                    if (saldo == null)
+                      Text('-', style: t.titleLarge)
+                    else
+                      for (final s in saldo)
+                        Text(
+                          '${s.nama}: ${s.sisa} dari ${s.jatah} hari',
+                          style: s.kode == 'cuti'
+                              ? t.titleMedium
+                              : t.bodyMedium,
+                        ),
                   ],
                 ),
               ),
@@ -272,15 +278,23 @@ class _CutiPageState extends ConsumerState<CutiPage> {
   }
 }
 
-class _Kartu extends StatelessWidget {
+class _Kartu extends ConsumerWidget {
   const _Kartu(this.c, {this.tampilNama = false, this.aksi});
   final PengajuanCuti c;
   final bool tampilNama;
   final Widget? aksi;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
+    final jenis =
+        ref
+            .watch(jenisCutiProvider)
+            .value
+            ?.where((j) => j.kode == c.jenis)
+            .firstOrNull
+            ?.nama ??
+        c.jenis;
     return Card(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
@@ -292,7 +306,7 @@ class _Kartu extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    tampilNama ? '${c.nama}: ${c.jenis.label}' : c.jenis.label,
+                    tampilNama ? '${c.nama}: $jenis' : jenis,
                     style: t.titleSmall,
                   ),
                 ),
@@ -314,21 +328,27 @@ class _Kartu extends StatelessWidget {
 
 class _Isian {
   const _Isian(this.jenis, this.mulai, this.selesai, this.alasan);
-  final JenisCuti jenis;
+  final String jenis;
   final DateTime mulai;
   final DateTime selesai;
   final String alasan;
 }
 
-class _FormCuti extends StatefulWidget {
+class _FormCuti extends ConsumerStatefulWidget {
   const _FormCuti();
 
   @override
-  State<_FormCuti> createState() => _FormCutiState();
+  ConsumerState<_FormCuti> createState() => _FormCutiState();
 }
 
-class _FormCutiState extends State<_FormCuti> {
-  JenisCuti _jenis = JenisCuti.cuti;
+class _FormCutiState extends ConsumerState<_FormCuti> {
+  String _jenis = 'cuti';
+  List<JenisCuti> get _daftar =>
+      (ref.read(jenisCutiProvider).value ?? const <JenisCuti>[])
+          .where((j) => j.aktif)
+          .toList();
+  int get _mundur =>
+      _daftar.where((j) => j.kode == _jenis).firstOrNull?.maksMundur ?? 0;
   DateTime _mulai = DateTime.now().add(const Duration(days: 1));
   DateTime? _selesai;
   final _alasan = TextEditingController();
@@ -345,9 +365,11 @@ class _FormCutiState extends State<_FormCuti> {
     final d = await showDatePicker(
       context: context,
       initialDate: awal ? _mulai : (_selesai ?? _mulai),
-      firstDate: _jenis == JenisCuti.cuti
-          ? DateTime(sekarang.year, sekarang.month, sekarang.day)
-          : sekarang.subtract(const Duration(days: 7)),
+      firstDate: DateTime(
+        sekarang.year,
+        sekarang.month,
+        sekarang.day,
+      ).subtract(Duration(days: _mundur)),
       lastDate: sekarang.add(const Duration(days: 365)),
     );
     if (d == null) return;
@@ -371,12 +393,12 @@ class _FormCutiState extends State<_FormCuti> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            DropdownButtonFormField<JenisCuti>(
+            DropdownButtonFormField<String>(
               initialValue: _jenis,
               decoration: const InputDecoration(labelText: 'Jenis'),
               items: [
-                for (final j in JenisCuti.values)
-                  DropdownMenuItem(value: j, child: Text(j.label)),
+                for (final j in _daftar)
+                  DropdownMenuItem(value: j.kode, child: Text(j.nama)),
               ],
               onChanged: (v) => setState(() => _jenis = v ?? _jenis),
             ),
@@ -483,7 +505,7 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
           Wrap(
             alignment: WrapAlignment.end,
             children: [
-              if (_bisaAturKantor(ref.watch(sessionProvider).value))
+              if (_bisaAturKantor(ref.watch(sessionProvider).value)) ...[
                 TextButton.icon(
                   icon: const Icon(Icons.schedule_outlined),
                   label: const Text('Jam masuk'),
@@ -492,6 +514,15 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
                     builder: (_) => const _DialogJamKerja(),
                   ),
                 ),
+                TextButton.icon(
+                  icon: const Icon(Icons.category_outlined),
+                  label: const Text('Jenis cuti'),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const _DialogJenisCuti(),
+                  ),
+                ),
+              ],
               TextButton.icon(
                 icon: const Icon(Icons.event_busy_outlined),
                 label: const Text('Hari libur'),
@@ -520,6 +551,10 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
                 );
               }
               final lebar = MediaQuery.sizeOf(context).width >= 760;
+              final me = ref.watch(sessionProvider).value;
+              final bisaJatah =
+                  me != null &&
+                  (me.role == UserRole.owner || me.role == UserRole.hr);
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -549,7 +584,26 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (lebar) _Tabel(rows) else ...rows.map(_KartuRekap.new),
+                  if (bisaJatah)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'Ketuk nama karyawan untuk mengatur jatah cutinya.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  if (lebar)
+                    _Tabel(
+                      rows,
+                      onTap: bisaJatah ? (r) => _bukaJatah(context, r) : null,
+                    )
+                  else
+                    ...rows.map(
+                      (r) => _KartuRekap(
+                        r,
+                        onTap: bisaJatah ? (r) => _bukaJatah(context, r) : null,
+                      ),
+                    ),
                 ],
               );
             },
@@ -560,9 +614,15 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
   }
 }
 
+void _bukaJatah(BuildContext context, RekapHadir r) => showDialog<void>(
+  context: context,
+  builder: (_) => _DialogJatah(r.profileId, r.nama),
+);
+
 class _Tabel extends StatelessWidget {
-  const _Tabel(this.rows);
+  const _Tabel(this.rows, {this.onTap});
   final List<RekapHadir> rows;
+  final void Function(RekapHadir)? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -586,7 +646,10 @@ class _Tabel extends StatelessWidget {
             for (final r in rows)
               DataRow(
                 cells: [
-                  DataCell(Text('${r.nama} (${r.role.label})')),
+                  DataCell(
+                    Text('${r.nama} (${r.role.label})'),
+                    onTap: onTap == null ? null : () => onTap!(r),
+                  ),
                   DataCell(Text(r.cabangNama ?? 'Pusat')),
                   DataCell(Text('${r.hariKerja}')),
                   DataCell(Text('${r.hadir}')),
@@ -613,8 +676,9 @@ class _Tabel extends StatelessWidget {
 }
 
 class _KartuRekap extends StatelessWidget {
-  const _KartuRekap(this.r);
+  const _KartuRekap(this.r, {this.onTap});
   final RekapHadir r;
+  final void Function(RekapHadir)? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -631,30 +695,34 @@ class _KartuRekap extends StatelessWidget {
     );
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(r.nama, style: t.titleSmall),
-            Text(
-              '${r.role.label} · ${r.cabangNama ?? 'Pusat'}',
-              style: t.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              runSpacing: 8,
-              children: [
-                angka('Hadir', r.hadir),
-                angka('Cuti', r.cuti),
-                angka('Sakit', r.sakit),
-                angka('Izin', r.izin),
-                angka('Alpa', r.alpa, warna: r.alpa > 0 ? warnaBuruk : null),
-                angka('Telat', r.terlambat),
-                angka('Tinjau', r.perluTinjau),
-              ],
-            ),
-          ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap == null ? null : () => onTap!(r),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(r.nama, style: t.titleSmall),
+              Text(
+                '${r.role.label} · ${r.cabangNama ?? 'Pusat'}',
+                style: t.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                runSpacing: 8,
+                children: [
+                  angka('Hadir', r.hadir),
+                  angka('Cuti', r.cuti),
+                  angka('Sakit', r.sakit),
+                  angka('Izin', r.izin),
+                  angka('Alpa', r.alpa, warna: r.alpa > 0 ? warnaBuruk : null),
+                  angka('Telat', r.terlambat),
+                  angka('Tinjau', r.perluTinjau),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -809,6 +877,308 @@ class _DialogUbahJamState extends State<_DialogUbahJam> {
   }
 }
 
+String _angkaAtauKosong(int? n) => n == null ? '' : '$n';
+
+/// Daftar jenis cuti; Owner dan HR pusat menambah, mengubah jatah bawaan, dan menonaktifkan.
+class _DialogJenisCuti extends ConsumerWidget {
+  const _DialogJenisCuti();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(jenisCutiProvider);
+    Future<void> ubah([JenisCuti? j]) async {
+      final pesan = ScaffoldMessenger.of(context);
+      final h = await showDialog<JenisCuti>(
+        context: context,
+        builder: (_) => _DialogUbahJenis(j),
+      );
+      if (h == null) return;
+      try {
+        await ref
+            .read(repositoryProvider)
+            .aturJenisCuti(h.kode, h.nama, h.jatah, h.maksMundur, h.aktif);
+        ref
+          ..invalidate(jenisCutiProvider)
+          ..invalidate(saldoCutiProvider);
+      } catch (e) {
+        pesan.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal: ${e.toString().replaceFirst('Exception: ', '')}',
+            ),
+          ),
+        );
+      }
+    }
+
+    return AlertDialog(
+      title: const Text('Jenis cuti'),
+      content: SizedBox(
+        width: 460,
+        child: data.when(
+          loading: () => const SizedBox(
+            height: 80,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => Text('Gagal memuat: $e'),
+          data: (rows) => ListView(
+            shrinkWrap: true,
+            children: [
+              Text(
+                'Jatah bawaan berlaku untuk semua karyawan, dalam hari kerja per tahun. '
+                'Kosong berarti tanpa jatah. Kebijakan khusus satu karyawan diatur dari rekap kehadiran.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              for (final j in rows)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(j.aktif ? j.nama : '${j.nama} (nonaktif)'),
+                  subtitle: Text(
+                    '${j.jatah == null ? 'Tanpa jatah' : 'Jatah ${j.jatah} hari'}'
+                    ', boleh dicatat mundur ${j.maksMundur} hari',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Ubah ${j.nama}',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => ubah(j),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton.icon(
+          icon: const Icon(Icons.add),
+          label: const Text('Tambah'),
+          onPressed: ubah,
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tutup'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DialogUbahJenis extends StatefulWidget {
+  const _DialogUbahJenis(this.j);
+  final JenisCuti? j;
+  @override
+  State<_DialogUbahJenis> createState() => _DialogUbahJenisState();
+}
+
+class _DialogUbahJenisState extends State<_DialogUbahJenis> {
+  late final _kode = TextEditingController(text: widget.j?.kode ?? '');
+  late final _nama = TextEditingController(text: widget.j?.nama ?? '');
+  late final _jatah = TextEditingController(
+    text: _angkaAtauKosong(widget.j?.jatah),
+  );
+  late final _mundur = TextEditingController(
+    text: '${widget.j?.maksMundur ?? 0}',
+  );
+  late bool _aktif = widget.j?.aktif ?? true;
+  String? _salah;
+
+  @override
+  void dispose() {
+    _kode.dispose();
+    _nama.dispose();
+    _jatah.dispose();
+    _mundur.dispose();
+    super.dispose();
+  }
+
+  void _simpan() {
+    final jatah = _jatah.text.trim().isEmpty
+        ? null
+        : int.tryParse(_jatah.text.trim());
+    final mundur = int.tryParse(_mundur.text.trim());
+    if (_nama.text.trim().isEmpty ||
+        _kode.text.trim().isEmpty ||
+        mundur == null ||
+        (_jatah.text.trim().isNotEmpty && jatah == null)) {
+      setState(
+        () => _salah = 'Isi kode, nama, jatah, dan batas mundur dengan angka',
+      );
+      return;
+    }
+    Navigator.pop(
+      context,
+      JenisCuti(
+        kode: _kode.text.trim(),
+        nama: _nama.text.trim(),
+        jatah: jatah,
+        maksMundur: mundur,
+        aktif: _aktif,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.j == null ? 'Jenis cuti baru' : widget.j!.nama),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _kode,
+            enabled: widget.j == null,
+            decoration: const InputDecoration(
+              labelText: 'Kode (huruf kecil, mis. haji)',
+            ),
+          ),
+          TextField(
+            controller: _nama,
+            decoration: const InputDecoration(labelText: 'Nama'),
+          ),
+          TextField(
+            controller: _jatah,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Jatah bawaan per tahun (hari, kosong = tanpa jatah)',
+            ),
+          ),
+          TextField(
+            controller: _mundur,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Boleh dicatat mundur (hari)',
+              errorText: _salah,
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Aktif'),
+            value: _aktif,
+            onChanged: (v) => setState(() => _aktif = v),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Batal'),
+      ),
+      FilledButton(onPressed: _simpan, child: const Text('Simpan')),
+    ],
+  );
+}
+
+/// Jatah per jenis untuk satu karyawan; HR sesuai cakupan dan Owner boleh menyimpang dari bawaan.
+class _DialogJatah extends ConsumerStatefulWidget {
+  const _DialogJatah(this.profileId, this.nama);
+  final String profileId;
+  final String nama;
+  @override
+  ConsumerState<_DialogJatah> createState() => _DialogJatahState();
+}
+
+class _DialogJatahState extends ConsumerState<_DialogJatah> {
+  late Future<List<SaldoCuti>> _saldo = ref
+      .read(repositoryProvider)
+      .saldoCuti(widget.profileId);
+
+  Future<void> _ubah(SaldoCuti s) async {
+    final pesan = ScaffoldMessenger.of(context);
+    final c = TextEditingController(text: '${s.jatah}');
+    final hasil = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('${s.nama}: ${widget.nama}'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Jatah (hari). Kosong = kembali ke bawaan',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, c.text.trim()),
+            child: const Text('Simpan'),
+          ),
+        ],
+      ),
+    );
+    c.dispose();
+    if (hasil == null) return;
+    try {
+      await ref
+          .read(repositoryProvider)
+          .aturJatahKaryawan(widget.profileId, s.kode, int.tryParse(hasil));
+      setState(
+        () => _saldo = ref.read(repositoryProvider).saldoCuti(widget.profileId),
+      );
+      ref.invalidate(saldoCutiProvider);
+    } catch (e) {
+      pesan.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text('Jatah cuti ${widget.nama}'),
+    content: SizedBox(
+      width: 420,
+      child: FutureBuilder<List<SaldoCuti>>(
+        future: _saldo,
+        builder: (context, snap) {
+          if (snap.hasError) return Text('Gagal memuat: ${snap.error}');
+          final rows = snap.data;
+          if (rows == null) {
+            return const SizedBox(
+              height: 80,
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return ListView(
+            shrinkWrap: true,
+            children: [
+              for (final s in rows)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(s.nama),
+                  subtitle: Text(
+                    'Terpakai ${s.terpakai} dari ${s.jatah} hari'
+                    '${s.khusus ? ' (kebijakan khusus)' : ''}',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Ubah jatah ${s.nama}',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _ubah(s),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Tutup'),
+      ),
+    ],
+  );
+}
+
 /// Daftar libur nasional; Owner dan HR pusat boleh menambah dan menghapus.
 class _DialogLibur extends ConsumerWidget {
   const _DialogLibur();
@@ -828,7 +1198,7 @@ class _DialogLibur extends ConsumerWidget {
         ref
           ..invalidate(liburNasionalProvider)
           ..invalidate(rekapKehadiranProvider)
-          ..invalidate(sisaCutiProvider);
+          ..invalidate(saldoCutiProvider);
       } catch (e) {
         pesan.showSnackBar(
           SnackBar(

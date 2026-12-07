@@ -3,7 +3,8 @@ import 'dart:ui' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable, TextField, TimeOfDay;
+import 'package:material_ui/material_ui.dart'
+    show Scrollable, TextField, TimeOfDay;
 import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/main.dart';
 import 'package:utomo_mobile/models/cuti.dart';
@@ -240,10 +241,10 @@ void mainCuti() {
       final besok = DateTime.now().add(const Duration(days: 1));
       final lusa = besok.add(const Duration(days: 2));
       final hari = hariKerja(besok, lusa);
-      await repo.ajukanCuti(JenisCuti.cuti, besok, lusa, 'Keluarga');
-      expect(await repo.sisaCuti(), jatahCutiTahunan - hari);
+      await repo.ajukanCuti('cuti', besok, lusa, 'Keluarga');
+      expect((await repo.saldoCuti()).first.sisa, 12 - hari);
       expect(
-        () => repo.ajukanCuti(JenisCuti.izin, besok, besok, 'x'),
+        () => repo.ajukanCuti('izin', besok, besok, 'x'),
         throwsException,
         reason: 'bertabrakan',
       );
@@ -260,12 +261,9 @@ void mainCuti() {
       );
       await repo.login('sales@demo', 'x');
       await repo.batalkanCuti(id);
-      expect(await repo.sisaCuti(), jatahCutiTahunan);
+      expect((await repo.saldoCuti()).first.sisa, 12);
       await repo.login('owner@demo', 'x');
-      expect(
-        () => repo.ajukanCuti(JenisCuti.cuti, besok, besok, 'x'),
-        throwsException,
-      );
+      expect(() => repo.ajukanCuti('cuti', besok, besok, 'x'), throwsException);
     });
   });
 
@@ -340,6 +338,48 @@ void mainCuti() {
     expect(
       () => repo.aturJamKerja('c', const TimeOfDay(hour: 9, minute: 0), 500),
       throwsException,
+    );
+  });
+
+  test('jenis cuti: jatah per jenis, jatah khusus, dan hak HR', () async {
+    final repo = DemoRepository(contoh: true);
+    final besok = DateTime.now().add(const Duration(days: 1));
+    await repo.login('sales@demo', 'x');
+    final saya = await repo.saldoCuti();
+    expect(saya.map((s) => s.kode), ['cuti', 'melahirkan', 'menikah', 'duka']);
+    expect(
+      () => repo.aturJenisCuti('haji', 'Cuti haji', 20, 0, true),
+      throwsException,
+    );
+    expect(
+      () => repo.ajukanCuti('liburan', besok, besok, 'x'),
+      throwsException,
+    );
+    final id = (await repo.profilSaya()).id;
+    expect(() => repo.aturJatahKaryawan(id, 'menikah', 9), throwsException);
+
+    await repo.login('hr@demo', 'x');
+    await repo.aturJenisCuti('haji', 'Cuti haji', 20, 0, true);
+    expect((await repo.jenisCuti()).any((j) => j.kode == 'haji'), isTrue);
+    await repo.aturJatahKaryawan(id, 'menikah', 9);
+    await repo.login('sales@demo', 'x');
+    expect(
+      (await repo.saldoCuti()).firstWhere((s) => s.kode == 'menikah').jatah,
+      9,
+    );
+    await repo.login('hr@demo', 'x');
+    await repo.aturJenisCuti('haji', 'Cuti haji', 20, 0, false);
+    await repo.login('sales@demo', 'x');
+    expect(
+      () => repo.ajukanCuti('haji', besok, besok, 'x'),
+      throwsException,
+      reason: 'jenis nonaktif',
+    );
+    final lusa = besok.add(const Duration(days: 2));
+    await repo.ajukanCuti('menikah', besok, lusa, 'Menikah');
+    expect(
+      (await repo.saldoCuti()).firstWhere((s) => s.kode == 'menikah').sisa,
+      9 - hariKerja(besok, lusa),
     );
   });
 }

@@ -247,13 +247,28 @@ abstract class Repository {
   /// HR menonaktifkan atau mengaktifkan akun karyawan.
   Future<void> aturAkunAktif(String profileId, bool aktif);
 
-  /// Sisa jatah cuti tahun berjalan milik user yang login.
-  Future<int> sisaCuti();
+  /// Semua jenis cuti (termasuk yang nonaktif; filter `aktif` di UI).
+  Future<List<JenisCuti>> jenisCuti();
+
+  /// Saldo tiap jenis berjatah tahun berjalan; `profileId` kosong = milik sendiri.
+  Future<List<SaldoCuti>> saldoCuti([String? profileId]);
+
+  /// Owner atau HR pusat: tambah atau ubah jenis cuti.
+  Future<void> aturJenisCuti(
+    String kode,
+    String nama,
+    int? jatah,
+    int maksMundur,
+    bool aktif,
+  );
+
+  /// Kebijakan khusus satu karyawan; `jatah` kosong = kembali ke bawaan.
+  Future<void> aturJatahKaryawan(String profileId, String kode, int? jatah);
 
   /// Pengajuan yang boleh dilihat user: miliknya, yang ia putuskan, dan cakupan HR.
   Future<List<PengajuanCuti>> pengajuanCuti();
   Future<void> ajukanCuti(
-    JenisCuti jenis,
+    String jenis,
     DateTime mulai,
     DateTime selesai,
     String alasan,

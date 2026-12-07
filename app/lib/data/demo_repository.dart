@@ -2233,20 +2233,119 @@ class DemoRepository implements Repository {
             t.role != UserRole.owner);
   }
 
+  final _jenisCuti = <JenisCuti>[
+    const JenisCuti(kode: 'cuti', nama: 'Cuti tahunan', jatah: 12),
+    const JenisCuti(kode: 'sakit', nama: 'Sakit', maksMundur: 7),
+    const JenisCuti(kode: 'izin', nama: 'Izin', maksMundur: 7),
+    const JenisCuti(kode: 'melahirkan', nama: 'Cuti melahirkan', jatah: 78),
+    const JenisCuti(kode: 'menikah', nama: 'Cuti menikah', jatah: 3),
+    const JenisCuti(kode: 'duka', nama: 'Cuti duka', jatah: 2, maksMundur: 7),
+  ];
+  final _jatahKhusus = <(String, String), int>{};
+
+  int? _jatahEfektif(String profileId, JenisCuti j) =>
+      j.jatah == null ? null : _jatahKhusus[(profileId, j.kode)] ?? j.jatah;
+
+  int _terpakaiCuti(String profileId, String kode) => _cuti
+      .where(
+        (c) =>
+            c.profileId == profileId &&
+            c.jenis == kode &&
+            c.mulai.year == _hariIni.year &&
+            (c.status == StatusCuti.menunggu ||
+                c.status == StatusCuti.disetujui),
+      )
+      .fold<int>(0, (a, c) => a + c.hari);
+
   @override
-  Future<int> sisaCuti() async {
+  Future<List<JenisCuti>> jenisCuti() async => List.of(_jenisCuti);
+
+  @override
+  Future<List<SaldoCuti>> saldoCuti([String? profileId]) async {
     final me = _session!;
-    final pakai = _cuti
-        .where(
-          (c) =>
-              c.profileId == me.id &&
-              c.jenis == JenisCuti.cuti &&
-              c.mulai.year == _hariIni.year &&
-              (c.status == StatusCuti.menunggu ||
-                  c.status == StatusCuti.disetujui),
-        )
-        .fold<int>(0, (a, c) => a + c.hari);
-    return jatahCutiTahunan - pakai;
+    final id = profileId ?? me.id;
+    if (id != me.id &&
+        !(me.role == UserRole.owner ||
+            _bolehPutusCuti(id) ||
+            _hrBerwenang(id))) {
+      throw Exception('Tidak boleh melihat sisa cuti ini');
+    }
+    return [
+      for (final j in _jenisCuti)
+        if (j.aktif && j.jatah != null)
+          SaldoCuti(
+            kode: j.kode,
+            nama: j.nama,
+            jatah: _jatahEfektif(id, j)!,
+            terpakai: _terpakaiCuti(id, j.kode),
+            khusus: _jatahKhusus.containsKey((id, j.kode)),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> aturJenisCuti(
+    String kode,
+    String nama,
+    int? jatah,
+    int maksMundur,
+    bool aktif,
+  ) async {
+    final me = _session!;
+    if (me.role != UserRole.owner &&
+        !(me.role == UserRole.hr && me.cabangId == null)) {
+      throw Exception('Hanya Owner atau HR pusat yang mengatur jenis cuti');
+    }
+    if (!RegExp(r'^[a-z_]{2,20}$').hasMatch(kode)) {
+      throw Exception('Kode jenis 2 sampai 20 huruf kecil');
+    }
+    if (nama.trim().isEmpty) throw Exception('Isi nama jenis cuti');
+    if (jatah != null && (jatah < 0 || jatah > 366)) {
+      throw Exception('Jatah 0 sampai 366 hari');
+    }
+    if (maksMundur < 0 || maksMundur > 60) {
+      throw Exception('Batas mundur 0 sampai 60 hari');
+    }
+    final j = JenisCuti(
+      kode: kode,
+      nama: nama.trim(),
+      jatah: jatah,
+      maksMundur: maksMundur,
+      aktif: aktif,
+    );
+    final i = _jenisCuti.indexWhere((e) => e.kode == kode);
+    if (i >= 0) {
+      _jenisCuti[i] = j;
+    } else {
+      _jenisCuti.add(j);
+    }
+    if (jatah == null) _jatahKhusus.removeWhere((k, _) => k.$2 == kode);
+  }
+
+  @override
+  Future<void> aturJatahKaryawan(
+    String profileId,
+    String kode,
+    int? jatah,
+  ) async {
+    final me = _session!;
+    if (profileId == me.id && me.role != UserRole.owner) {
+      throw Exception('Jatah cuti sendiri tidak bisa diubah sendiri');
+    }
+    if (!(me.role == UserRole.owner || _hrBerwenang(profileId))) {
+      throw Exception(
+        'Hanya HR yang berwenang atas karyawan ini yang mengatur jatah cuti',
+      );
+    }
+    if (!_jenisCuti.any((j) => j.kode == kode && j.jatah != null)) {
+      throw Exception('Jenis itu tidak berjatah');
+    }
+    if (jatah == null) {
+      _jatahKhusus.remove((profileId, kode));
+    } else {
+      if (jatah < 0 || jatah > 366) throw Exception('Jatah 0 sampai 366 hari');
+      _jatahKhusus[(profileId, kode)] = jatah;
+    }
   }
 
   @override
@@ -2264,7 +2363,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> ajukanCuti(
-    JenisCuti jenis,
+    String kode,
     DateTime mulai,
     DateTime selesai,
     String alasan,
@@ -2276,19 +2375,20 @@ class DemoRepository implements Repository {
       throw Exception('Owner tidak mengajukan cuti');
     }
     if (s.isBefore(m)) throw Exception('Periksa tanggal mulai dan selesai');
-    if (s.difference(m).inDays > 30) {
+    final jenis = _jenisCuti
+        .where((j) => j.kode == kode && j.aktif)
+        .firstOrNull;
+    if (jenis == null) throw Exception('Jenis cuti tidak dikenal');
+    final jatah = _jatahEfektif(me.id, jenis);
+    if (jatah == null && s.difference(m).inDays > 30) {
       throw Exception('Satu pengajuan paling lama 31 hari');
     }
     if (alasan.trim().isEmpty) throw Exception('Isi alasan');
-    if (jenis == JenisCuti.cuti && m.isBefore(_hariIni)) {
+    if (m.isBefore(_hariIni.subtract(Duration(days: jenis.maksMundur)))) {
       throw Exception(
-        'Cuti tidak bisa diajukan untuk tanggal yang sudah lewat',
-      );
-    }
-    if (jenis != JenisCuti.cuti &&
-        m.isBefore(_hariIni.subtract(const Duration(days: 7)))) {
-      throw Exception(
-        'Sakit atau izin hanya bisa dicatat sampai 7 hari ke belakang',
+        jenis.maksMundur == 0
+            ? '${jenis.nama} tidak bisa diajukan untuk tanggal yang sudah lewat'
+            : '${jenis.nama} hanya bisa dicatat sampai ${jenis.maksMundur} hari ke belakang',
       );
     }
     final hari = hariKerja(m, s);
@@ -2302,9 +2402,11 @@ class DemoRepository implements Repository {
           !c.selesai.isBefore(m),
     );
     if (tabrak) throw Exception('Tanggalnya bertabrakan dengan pengajuan lain');
-    if (jenis == JenisCuti.cuti) {
-      final sisa = await sisaCuti();
-      if (sisa < hari) throw Exception('Sisa cuti tidak cukup ($sisa)');
+    if (jatah != null) {
+      final sisa = jatah - _terpakaiCuti(me.id, kode);
+      if (sisa < hari) {
+        throw Exception('Sisa ${jenis.nama.toLowerCase()} tidak cukup ($sisa)');
+      }
     }
     _cuti.insert(
       0,
@@ -2312,7 +2414,7 @@ class DemoRepository implements Repository {
         id: 'cu-${_cuti.length + 1}',
         profileId: me.id,
         nama: me.nama,
-        jenis: jenis,
+        jenis: kode,
         mulai: m,
         selesai: s,
         hari: hari,
@@ -2375,11 +2477,11 @@ class DemoRepository implements Repository {
     final awal = DateTime(bulan.year, bulan.month);
     final akhir = DateTime(bulan.year, bulan.month + 1, 0);
     final batas = akhir.isAfter(_hariIni) ? _hariIni : akhir;
-    int hariJenis(String id, JenisCuti j) => _cuti
+    int hariJenis(String id, bool Function(String) jenis) => _cuti
         .where(
           (c) =>
               c.profileId == id &&
-              c.jenis == j &&
+              jenis(c.jenis) &&
               c.status == StatusCuti.disetujui &&
               !c.mulai.isAfter(akhir) &&
               !c.selesai.isBefore(awal),
@@ -2401,9 +2503,10 @@ class DemoRepository implements Repository {
                 _hrBerwenang(p.id) ||
                 _bolehPutusCuti(p.id)))
           () {
-            final cu = hariJenis(p.id, JenisCuti.cuti);
-            final sa = hariJenis(p.id, JenisCuti.sakit);
-            final iz = hariJenis(p.id, JenisCuti.izin);
+            // kolom cuti = semua jenis selain sakit dan izin
+            final cu = hariJenis(p.id, (k) => k != 'sakit' && k != 'izin');
+            final sa = hariJenis(p.id, (k) => k == 'sakit');
+            final iz = hariJenis(p.id, (k) => k == 'izin');
             final lewat = batas.isBefore(awal) ? 0 : hariKerja(awal, batas);
             final hadir = (lewat - cu - sa - iz).clamp(0, lewat);
             return RekapHadir(

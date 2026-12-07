@@ -877,7 +877,43 @@ class SupabaseRepository implements Repository {
   );
 
   @override
-  Future<int> sisaCuti() async => (await _db.rpc('sisa_cuti')) as int;
+  Future<List<JenisCuti>> jenisCuti() async {
+    final rows = await _db.from('jenis_cuti').select().order('urutan');
+    return rows.map<JenisCuti>(JenisCuti.fromJson).toList();
+  }
+
+  @override
+  Future<List<SaldoCuti>> saldoCuti([String? profileId]) async {
+    final rows = await _db.rpc('saldo_cuti', params: {'p_profile': profileId});
+    return (rows as List)
+        .map((e) => SaldoCuti.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  @override
+  Future<void> aturJenisCuti(
+    String kode,
+    String nama,
+    int? jatah,
+    int maksMundur,
+    bool aktif,
+  ) => _db.rpc(
+    'atur_jenis_cuti',
+    params: {
+      'p_kode': kode,
+      'p_nama': nama,
+      'p_jatah': jatah,
+      'p_maks_mundur': maksMundur,
+      'p_aktif': aktif,
+    },
+  );
+
+  @override
+  Future<void> aturJatahKaryawan(String profileId, String kode, int? jatah) =>
+      _db.rpc(
+        'atur_jatah_karyawan',
+        params: {'p_profile': profileId, 'p_kode': kode, 'p_jatah': jatah},
+      );
 
   @override
   Future<List<PengajuanCuti>> pengajuanCuti() async {
@@ -894,14 +930,14 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> ajukanCuti(
-    JenisCuti jenis,
+    String jenis,
     DateTime mulai,
     DateTime selesai,
     String alasan,
   ) => _db.rpc(
     'ajukan_cuti',
     params: {
-      'p_jenis': jenis.kode,
+      'p_jenis': jenis,
       'p_mulai': _tgl(mulai),
       'p_selesai': _tgl(selesai),
       'p_alasan': alasan,

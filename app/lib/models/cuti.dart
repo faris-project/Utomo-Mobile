@@ -2,20 +2,53 @@ import 'package:material_ui/material_ui.dart' show TimeOfDay;
 
 import 'models.dart';
 
-/// Jatah cuti tahunan; sama dengan angka di fungsi `sisa_cuti` di database.
-const jatahCutiTahunan = 12;
-
-enum JenisCuti {
-  cuti('cuti', 'Cuti'),
-  sakit('sakit', 'Sakit'),
-  izin('izin', 'Izin');
-
-  const JenisCuti(this.kode, this.label);
+/// Satu baris tabel `jenis_cuti`. `jatah` kosong = tanpa jatah (mis. sakit, izin).
+class JenisCuti {
+  const JenisCuti({
+    required this.kode,
+    required this.nama,
+    this.jatah,
+    this.maksMundur = 0,
+    this.aktif = true,
+  });
   final String kode;
-  final String label;
+  final String nama;
+  final int? jatah;
+  final int maksMundur;
+  final bool aktif;
 
-  static JenisCuti parse(String v) =>
-      JenisCuti.values.firstWhere((e) => e.kode == v, orElse: () => izin);
+  factory JenisCuti.fromJson(Map<String, dynamic> j) => JenisCuti(
+    kode: j['kode'] as String,
+    nama: j['nama'] as String,
+    jatah: j['jatah'] as int?,
+    maksMundur: j['maks_mundur'] as int,
+    aktif: j['aktif'] as bool,
+  );
+}
+
+/// Saldo satu jenis berjatah untuk satu karyawan (hasil `saldo_cuti`).
+class SaldoCuti {
+  const SaldoCuti({
+    required this.kode,
+    required this.nama,
+    required this.jatah,
+    required this.terpakai,
+    required this.khusus,
+  });
+  final String kode;
+  final String nama;
+  final int jatah;
+  final int terpakai;
+  final bool khusus;
+  int get sisa => jatah - terpakai;
+
+  factory SaldoCuti.fromJson(Map<String, dynamic> j) => SaldoCuti(
+    kode: j['kode'] as String,
+    nama: j['nama'] as String,
+    jatah: j['jatah'] as int,
+    terpakai: j['terpakai'] as int,
+    khusus: j['khusus'] as bool,
+  );
 }
 
 enum StatusCuti {
@@ -62,7 +95,7 @@ class PengajuanCuti {
   final String id;
   final String profileId;
   final String nama;
-  final JenisCuti jenis;
+  final String jenis;
   final DateTime mulai;
   final DateTime selesai;
   final int hari;
@@ -89,7 +122,7 @@ class PengajuanCuti {
     id: j['id'] as String,
     profileId: j['profile_id'] as String,
     nama: (j['karyawan'] as Map?)?['nama'] as String? ?? '',
-    jenis: JenisCuti.parse(j['jenis'] as String),
+    jenis: j['jenis'] as String,
     mulai: DateTime.parse(j['mulai'] as String),
     selesai: DateTime.parse(j['selesai'] as String),
     hari: j['hari'] as int,
