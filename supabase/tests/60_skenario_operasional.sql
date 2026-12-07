@@ -1507,6 +1507,30 @@ do $$ begin
     (select has_function_privilege('authenticated', 'public.set_pesanan_identitas()', 'execute')::text));
 end $$;
 
+-- ================================================================== G20 login username tanpa membuka email
+do $$ declare e text; begin
+  update profiles set username = 'sembilan' where id = pg_temp.u(9)::uuid;
+  update auth.users set email = 'sembilan@uji.test', encrypted_password = extensions.crypt('rahasia-uji', extensions.gen_salt('bf')),
+    email_confirmed_at = now(), banned_until = null, deleted_at = null where id = pg_temp.u(9)::uuid;
+  perform pg_temp.cek('G20', 'fungsi lama pembuka email sudah hilang', 'true', (to_regprocedure('public.email_dari_username(text)') is null)::text);
+  perform pg_temp.cek('G20', 'anon boleh memanggil email_login', 'true', has_function_privilege('anon', 'public.email_login(text, text)', 'execute')::text);
+  perform pg_temp.cek('G20', 'anon tak membaca tabel percobaan_login', 'false', has_table_privilege('anon', 'public.percobaan_login', 'select')::text);
+  perform pg_temp.cek('G20', 'authenticated tak membaca tabel percobaan_login', 'false', has_table_privilege('authenticated', 'public.percobaan_login', 'select')::text);
+  perform pg_temp.cek('G20', 'sandi benar mengembalikan email', 'sembilan@uji.test', public.email_login('Sembilan', 'rahasia-uji'));
+  perform pg_temp.cek('G20', 'sandi salah tidak mengembalikan apa pun', '0 baris', coalesce(public.email_login('sembilan', 'salah'), '0 baris'));
+  perform pg_temp.cek('G20', 'username tak ada tidak mengembalikan apa pun', '0 baris', coalesce(public.email_login('tidak-ada', 'rahasia-uji'), '0 baris'));
+  perform pg_temp.cek('G20', 'email bukan username: tidak dilayani fungsi', '0 baris', coalesce(public.email_login('sembilan@uji.test', 'rahasia-uji'), '0 baris'));
+  update profiles set aktif = false where id = pg_temp.u(9)::uuid;
+  perform pg_temp.cek('G20', 'akun nonaktif tak mendapat email', '0 baris', coalesce(public.email_login('sembilan', 'rahasia-uji'), '0 baris'));
+  update profiles set aktif = true where id = pg_temp.u(9)::uuid;
+  perform pg_temp.cek('G20', 'akun aktif lagi bisa', 'sembilan@uji.test', public.email_login('sembilan', 'rahasia-uji'));
+  for i in 1..8 loop perform public.email_login('sembilan', 'salah-' || i); end loop;
+  perform pg_temp.cek('G20', 'dikunci setelah 8 gagal, sandi benar pun null', '0 baris', coalesce(public.email_login('sembilan', 'rahasia-uji'), '0 baris'));
+  delete from percobaan_login;
+  perform pg_temp.cek('G20', 'setelah jendela lewat bisa lagi', 'sembilan@uji.test', public.email_login('sembilan', 'rahasia-uji'));
+  perform pg_temp.cek('G20', 'berhasil menghapus hitungan gagal', '0', (select count(*)::text from percobaan_login where kunci = 'sembilan'));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

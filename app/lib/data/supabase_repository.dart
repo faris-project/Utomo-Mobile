@@ -43,14 +43,15 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<Profile> login(String email, String password) async {
-    // Kolom login menerima username atau email.
+    // Kolom login menerima username atau email. Username diterjemahkan di database dan
+    // emailnya baru dikembalikan bila sandi benar, jadi email akun tidak bisa diintip.
     var identitas = email.trim();
     if (!identitas.contains('@')) {
       final hasil = await _db.rpc(
-        'email_dari_username',
-        params: {'p_username': identitas},
+        'email_login',
+        params: {'p_identitas': identitas, 'p_password': password},
       );
-      // Pesan sama dengan password salah agar username yang tidak ada tidak terbuka.
+      // Pesan sama untuk username salah, sandi salah, dan akun terkunci sementara.
       if (hasil == null) throw Exception('Invalid login credentials');
       identitas = hasil as String;
     }
