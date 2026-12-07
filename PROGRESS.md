@@ -371,3 +371,10 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Uji SQL G16 (libur, jam kerja, terlambat) lulus: 517 skenario, 0 gagal, rollback di produksi.
 - App: tombol "Hari libur" di Rekap kehadiran (semua boleh lihat, Owner dan HR pusat menambah/menghapus), kolom Terlambat di tabel, kartu, CSV. Tes Flutter lulus, analyze bersih.
 - Belum: layar mengatur jam masuk cabang (produksi hanya mengizinkan Owner atau HR pusat, butuh pilihan cabang), demo belum menghitung libur di rekap. Perlu diselidiki: siapa atau sesi mana yang menerapkan perubahan produksi tanpa commit, kemungkinan ada pekerjaan lain yang belum di-push.
+
+## 2026-12-07 — Sinkron GitHub, Flutter 3.50.2, catatan menjalankan tes
+- Sinkron: `main` lokal di-fast-forward 25 commit dari `origin/main` (sampai HRIS tahap 1, migrasi 035), lalu dua commit HRIS tahap 2 ditambahkan dan di-push. Branch `claude/adoring-keller-olfp1f` di GitHub hanya berisi `docs/PROGRESS.md` lama, tidak dipakai.
+- Flutter dinaikkan 3.50.1 ke 3.50.2 (`flutter upgrade`). `flutter pub get` mengubah `pubspec.lock` (`test_api` 0.7.15 ke 0.7.14); perubahan itu sengaja tidak di-commit.
+- `/tmp` mesin pengembangan ini tmpfs 724 MB dan penuh saat `flutter test` mengompilasi semua tes, sehingga tes macet atau gagal dimuat ("No space left on device"). Jalankan dengan `TMPDIR=$HOME/.cache/flutter-tmp flutter test`. Hasil terakhir: 214 tes lulus, analyze bersih.
+- Produksi punya perubahan yang pernah diterapkan tanpa commit (lihat entri HRIS tahap 2 di atas); sebelum menerapkan migrasi berikutnya, bandingkan dulu skema produksi dengan `supabase/migrations`.
+- File yang berubah di working tree dan bukan dari pekerjaan ini (jangan di-commit tanpa dicek): `app/.metadata`, `app/analysis_options.yaml`, `app/devtools_options.yaml`, `app/linux/`.
