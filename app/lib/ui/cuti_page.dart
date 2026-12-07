@@ -502,37 +502,6 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
               ),
             ],
           ),
-          Wrap(
-            alignment: WrapAlignment.end,
-            children: [
-              if (_bisaAturKantor(ref.watch(sessionProvider).value)) ...[
-                TextButton.icon(
-                  icon: const Icon(Icons.schedule_outlined),
-                  label: const Text('Jam masuk'),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => const _DialogJamKerja(),
-                  ),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.category_outlined),
-                  label: const Text('Jenis cuti'),
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => const _DialogJenisCuti(),
-                  ),
-                ),
-              ],
-              TextButton.icon(
-                icon: const Icon(Icons.event_busy_outlined),
-                label: const Text('Hari libur'),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => const _DialogLibur(),
-                ),
-              ),
-            ],
-          ),
           rekap.when(
             loading: () => const Padding(
               padding: EdgeInsets.all(32),
@@ -729,14 +698,14 @@ class _KartuRekap extends StatelessWidget {
   }
 }
 
-bool _bisaAturKantor(Profile? me) =>
+bool bisaAturKantor(Profile? me) =>
     me != null &&
     (me.role == UserRole.owner ||
         (me.role == UserRole.hr && me.cabangId == null));
 
 /// Jam masuk dan toleransi tiap cabang; dasar hitung terlambat di rekap.
-class _DialogJamKerja extends ConsumerWidget {
-  const _DialogJamKerja();
+class DialogJamKerja extends ConsumerWidget {
+  const DialogJamKerja({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -880,8 +849,8 @@ class _DialogUbahJamState extends State<_DialogUbahJam> {
 String _angkaAtauKosong(int? n) => n == null ? '' : '$n';
 
 /// Daftar jenis cuti; Owner dan HR pusat menambah, mengubah jatah bawaan, dan menonaktifkan.
-class _DialogJenisCuti extends ConsumerWidget {
-  const _DialogJenisCuti();
+class DialogJenisCuti extends ConsumerWidget {
+  const DialogJenisCuti({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1180,8 +1149,8 @@ class _DialogJatahState extends ConsumerState<_DialogJatah> {
 }
 
 /// Daftar libur nasional; Owner dan HR pusat boleh menambah dan menghapus.
-class _DialogLibur extends ConsumerWidget {
-  const _DialogLibur();
+class DialogLibur extends ConsumerWidget {
+  const DialogLibur({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

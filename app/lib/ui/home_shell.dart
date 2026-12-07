@@ -7,17 +7,13 @@ import '../providers.dart';
 import 'analisa_page.dart';
 import 'beranda_page.dart';
 import 'customer_page.dart';
-import 'gagal_kirim.dart';
 import 'cuti_page.dart';
 import 'karyawan_page.dart';
 import 'keamanan_akun.dart';
-import 'kelola_user.dart';
+import 'kelola_page.dart';
 import 'profil_page.dart';
-import 'pengaturan_produk.dart';
 import 'pengiriman_page.dart';
-import 'penugasan_tim.dart';
 import 'pesanan_list.dart';
-import 'referensi.dart';
 import 'stok_page.dart';
 import 'theme.dart';
 
@@ -59,7 +55,7 @@ class HomeShell extends ConsumerWidget {
       Icons.home_outlined,
       () => BerandaPage(profile: profile),
     );
-    final menus = profile.role == UserRole.hr
+    final menuDasar = profile.role == UserRole.hr
         ? <_Menu>[
             _Menu('Beranda', Icons.home_outlined, () => const BerandaHr()),
             _Menu('Karyawan', Icons.badge_outlined, () => const KaryawanPage()),
@@ -69,6 +65,11 @@ class HomeShell extends ConsumerWidget {
               () => const RekapKehadiranPage(),
             ),
             _Menu('Cuti', Icons.event_busy_outlined, () => const CutiPage()),
+            _Menu(
+              'Kebijakan',
+              Icons.policy_outlined,
+              () => const KebijakanHrPage(),
+            ),
           ]
         : profile.role == UserRole.sales
         ? <_Menu>[
@@ -119,6 +120,15 @@ class HomeShell extends ConsumerWidget {
                 () => AnalisaPage(tabAwal: aktif == 'Sales' ? 1 : 0),
               ),
           ];
+    final menus = [
+      ...menuDasar,
+      if (punyaKelola(profile))
+        _Menu(
+          'Kelola',
+          Icons.tune_outlined,
+          () => KelolaPage(profile: profile),
+        ),
+    ];
     final index = menus
         .indexWhere(
           (m) => m.label == aktif || (aktif == 'Sales' && m.label == 'Analisa'),
@@ -142,62 +152,18 @@ class HomeShell extends ConsumerWidget {
           tooltip: 'Akun',
           icon: const Icon(Icons.account_circle_outlined),
           onSelected: (v) {
-            if (v == 'produk') {
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const PengaturanProduk()),
-              );
-            } else if (v == 'tim') {
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const PenugasanTimPage()),
-              );
-            } else if (v == 'profil') {
+            if (v == 'profil') {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const ProfilSayaPage()),
               );
-            } else if (v == 'cuti' || v == 'rekap') {
+            } else if (v == 'cuti') {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(
                   builder: (_) => Scaffold(
-                    appBar: AppBar(
-                      title: Text(
-                        v == 'cuti' ? 'Cuti dan izin' : 'Rekap kehadiran',
-                      ),
-                    ),
-                    body: v == 'cuti'
-                        ? const CutiPage()
-                        : const RekapKehadiranPage(),
+                    appBar: AppBar(title: const Text('Cuti dan izin')),
+                    body: const CutiPage(),
                   ),
                 ),
-              );
-            } else if (v == 'karyawan') {
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Data karyawan')),
-                    body: const KaryawanPage(),
-                  ),
-                ),
-              );
-            } else if (v == 'batas') {
-              aturBatasPulangDialog(context, ref, profile.cabangId!);
-            } else if (v == 'user') {
-              Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const KelolaUser()),
-              );
-            } else if (v == 'riwayatakun') {
-              showDialog<void>(
-                context: context,
-                builder: (_) => const DialogRiwayatAkun(),
-              );
-            } else if (v == 'alasan') {
-              showDialog<void>(
-                context: context,
-                builder: (_) => const DialogAlasanGagal(),
-              );
-            } else if (v == 'statuskerja') {
-              showDialog<void>(
-                context: context,
-                builder: (_) => const DialogStatusKerja(),
               );
             } else if (v == 'keluar') {
               ref.read(navMenuProvider.notifier).go('Beranda');
@@ -239,36 +205,6 @@ class HomeShell extends ConsumerWidget {
                 Icons.event_available_outlined,
                 'Cuti dan izin',
               ),
-            if (bisaPutusCuti(profile.role))
-              _itemAkun('rekap', Icons.fact_check_outlined, 'Rekap kehadiran'),
-            if (profile.role == UserRole.owner)
-              _itemAkun('karyawan', Icons.badge_outlined, 'Data karyawan'),
-            if (profile.role.bisaAtur)
-              _itemAkun(
-                'produk',
-                Icons.sell_outlined,
-                profile.role.bisaAturSku ? 'Pengaturan produk' : 'Harga cabang',
-              ),
-            if (profile.role.bisaAtur)
-              _itemAkun('tim', Icons.groups_outlined, 'Tim sales'),
-            if (profile.role == UserRole.branchManager &&
-                profile.cabangId != null)
-              _itemAkun('batas', Icons.schedule_outlined, 'Batas jawab pulang'),
-            if (profile.role == UserRole.owner || profile.role == UserRole.hr)
-              const PopupMenuDivider(),
-            if (profile.role == UserRole.owner || profile.role == UserRole.hr)
-              _itemAkun('riwayatakun', Icons.history, 'Riwayat akun'),
-            if (profile.role == UserRole.owner)
-              _itemAkun(
-                'alasan',
-                Icons.report_gmailerrorred_outlined,
-                'Alasan gagal kirim',
-              ),
-            if (profile.role == UserRole.owner ||
-                (profile.role == UserRole.hr && profile.cabangId == null))
-              _itemAkun('statuskerja', Icons.work_outline, 'Status kerja'),
-            if (profile.role.bisaKelolaUser)
-              _itemAkun('user', Icons.manage_accounts_outlined, 'Kelola user'),
             const PopupMenuDivider(),
             _itemAkun('keluar', Icons.logout, 'Keluar'),
           ],
@@ -304,14 +240,76 @@ class HomeShell extends ConsumerWidget {
     return Scaffold(
       appBar: appBar,
       body: body,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: pilih,
-        destinations: [
-          for (final m in menus)
-            NavigationDestination(icon: Icon(m.icon), label: m.label),
-        ],
-      ),
+      bottomNavigationBar: menus.length <= _maksTabBawah
+          ? NavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: pilih,
+              destinations: [
+                for (final m in menus)
+                  NavigationDestination(icon: Icon(m.icon), label: m.label),
+              ],
+            )
+          : _BarBawahLainnya(menus: menus, index: index, pilih: pilih),
+    );
+  }
+}
+
+/// Lebih dari lima tujuan tidak muat di bar bawah ponsel: empat pertama tampil, sisanya di
+/// lembar "Lainnya" supaya label tetap terbaca dan target sentuh tetap 44 px.
+const _maksTabBawah = 5;
+
+class _BarBawahLainnya extends StatelessWidget {
+  const _BarBawahLainnya({
+    required this.menus,
+    required this.index,
+    required this.pilih,
+  });
+  final List<_Menu> menus;
+  final int index;
+  final void Function(int) pilih;
+
+  @override
+  Widget build(BuildContext context) {
+    const langsung = _maksTabBawah - 1;
+    return NavigationBar(
+      selectedIndex: index < langsung ? index : langsung,
+      onDestinationSelected: (i) {
+        if (i < langsung) {
+          pilih(i);
+          return;
+        }
+        showModalBottomSheet<void>(
+          context: context,
+          builder: (sheet) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var m = langsung; m < menus.length; m++)
+                  ListTile(
+                    leading: Icon(menus[m].icon),
+                    title: Text(menus[m].label),
+                    selected: m == index,
+                    onTap: () {
+                      Navigator.pop(sheet);
+                      pilih(m);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+      destinations: [
+        for (var m = 0; m < langsung; m++)
+          NavigationDestination(
+            icon: Icon(menus[m].icon),
+            label: menus[m].label,
+          ),
+        NavigationDestination(
+          icon: Icon(index >= langsung ? menus[index].icon : Icons.more_horiz),
+          label: index >= langsung ? menus[index].label : 'Lainnya',
+        ),
+      ],
     );
   }
 }

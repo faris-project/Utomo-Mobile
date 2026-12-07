@@ -471,3 +471,11 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Seed demo (`DemoRepository(banyakCabang: true)`, dipakai app demo; tes lama tetap satu cabang): tiga kantor tambahan di provinsi berbeda: Cirebon (Jawa Barat), Malang (Jawa Timur), Sleman (DI Yogyakarta), masing-masing satu BM, dua sales, 24 customer, empat kecamatan, 10 pesanan terkirim dalam lima bulan, dengan skala omzet berbeda. Purbalingga diberi provinsi Jawa Tengah. `Cabang.provinsi` dan `WilayahStat.cabangId` ditambah (opsional; Supabase belum mengisinya).
 - Filter kantor (`cabangFilterProvider`, chip "Semua kantor" dan satu chip per kantor) di Beranda, Customer, Pesanan, dan Analisa Wilayah, hanya untuk Owner dan RM saat ada lebih dari satu kantor; kembali ke semua kantor saat sesi berganti. Judul Beranda mengikuti kantor terpilih. Beranda Owner dan RM juga mendapat "Perbandingan provinsi" di bawah "Perbandingan cabang".
 - Belum: tab Sales di Analisa tidak ikut filter (data sales tak membawa cabang); kartu pengajuan pulang Owner tidak ikut filter; filter belum berarti apa pun di mode Supabase sampai tabel cabang punya provinsi; HR dan peran cabang tetap melihat satu cabang. 222 tes lulus (4 baru), dicek di Chrome sebagai Owner (Beranda, Customer, Analisa, filter Malang).
+
+## 2026-12-07 — Tab Kelola, tab Kebijakan HR, menu profil hanya urusan pribadi
+- Menu profil (pojok kanan atas) kini hanya: Profil saya (info pribadi, ganti sandi), Cuti dan izin (kecuali HR, yang punya tabnya), Keluar. Belum ada pengaturan aplikasi, jadi tidak ditampilkan.
+- Tab baru "Kelola" untuk Owner, BM, Supervisor, dikelompokkan per konteks: Produk dan harga, Tim dan akun, Karyawan dan kehadiran, Logistik (alasan gagal kirim, batas jawab pulang, kebijakan angka). Isi mengikuti peran.
+- Tab baru "Kebijakan" untuk HR: Cuti dan kehadiran (jenis cuti dan jatah, jam masuk, hari libur), Karyawan (status kerja), Akun (riwayat). Tombol kebijakan di halaman Cuti dipindah ke sini.
+- Dialog `DialogKebijakan` (Owner) untuk mengubah `kurir_customer_hari`; butuh migrasi 042.
+- Bar bawah ponsel: lebih dari lima tujuan → empat tampil + "Lainnya".
+- Belum: surat peringatan (fitur belum ada; perlu tabel dan alur sendiri), tab Karyawan HR masih daftar + permintaan ubah data. 222 tes lulus; belum dicek di Chrome.

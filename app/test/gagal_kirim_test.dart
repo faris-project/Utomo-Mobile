@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart'
-    show FilledButton, Scrollable, Slider;
+    show FilledButton, NavigationRail, Scrollable, Slider;
 import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/data/lokasi_aman.dart';
 import 'package:utomo_mobile/main.dart';
@@ -118,9 +118,14 @@ void main() {
     );
   });
 
-  testWidgets('BM mengatur batas jawab pulang dari menu akun', (t) async {
+  testWidgets('BM mengatur batas jawab pulang dari tab Kelola', (t) async {
     await _masuk(t, 'Branch Manager (BM)', const Size(1200, 900));
-    await t.tap(find.byTooltip('Akun'));
+    await t.tap(
+      find.descendant(
+        of: find.byType(NavigationRail),
+        matching: find.text('Kelola'),
+      ),
+    );
     await t.pumpAndSettle();
     await t.tap(find.text('Batas jawab pulang'));
     await t.pumpAndSettle();

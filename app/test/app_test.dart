@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart'
         AppBar,
         Checkbox,
         Icons,
+        ListTile,
         NavigationBar,
         NavigationRail,
         FilledButton,
@@ -38,6 +39,19 @@ Future<void> _app(WidgetTester t, {Size size = const Size(1200, 900)}) async {
       child: const UtomoApp(),
     ),
   );
+  await t.pumpAndSettle();
+}
+
+/// Membuka satu entri di tab Kelola (layar lebar: rail).
+Future<void> _kelola(WidgetTester t, String entri) async {
+  await t.tap(
+    find.descendant(
+      of: find.byType(NavigationRail),
+      matching: find.text('Kelola'),
+    ),
+  );
+  await t.pumpAndSettle();
+  await t.tap(find.text(entri));
   await t.pumpAndSettle();
 }
 
@@ -308,7 +322,11 @@ void main() {
     await t.ensureVisible(find.text('Masuk sebagai Owner'));
     await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
-    for (final menu in ['Beranda', 'Customer', 'Pesanan', 'Analisa']) {
+    Future<void> cekJudul(String menu) async => expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text(menu)),
+      findsOneWidget,
+    );
+    for (final menu in ['Beranda', 'Customer', 'Pesanan']) {
       await t.tap(
         find.descendant(
           of: find.byType(NavigationBar),
@@ -316,10 +334,27 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(
-        find.descendant(of: find.byType(AppBar), matching: find.text(menu)),
-        findsOneWidget,
+      await cekJudul(menu);
+    }
+    // Owner punya enam tujuan: yang melewati empat pertama ada di lembar Lainnya.
+    for (final menu in ['Analisa', 'Kelola']) {
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.byIcon(Icons.more_horiz),
+        ),
       );
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(ListTile, menu));
+      await t.pumpAndSettle();
+      await cekJudul(menu);
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Beranda'),
+        ),
+      );
+      await t.pumpAndSettle();
     }
   });
 
@@ -510,10 +545,7 @@ void main() {
       await t.ensureVisible(find.text('Masuk sebagai Branch Manager (BM)'));
       await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('Akun'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Harga cabang'));
-      await t.pumpAndSettle();
+      await _kelola(t, 'Harga cabang');
       expect(find.text('Harga cabang'), findsOneWidget);
       expect(find.byTooltip('Tambah SKU'), findsNothing); // SKU hanya owner
       await t.tap(find.text('C-Truss'));
@@ -536,9 +568,15 @@ void main() {
       await t.ensureVisible(find.text('Masuk sebagai Supervisor'));
       await t.tap(find.text('Masuk sebagai Supervisor'));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('Akun'));
+      await t.tap(
+        find.descendant(
+          of: find.byType(NavigationRail),
+          matching: find.text('Kelola'),
+        ),
+      );
       await t.pumpAndSettle();
       expect(find.text('Pengaturan produk'), findsNothing);
+      expect(find.text('Harga cabang'), findsNothing);
     },
   );
 
@@ -547,10 +585,7 @@ void main() {
     await t.ensureVisible(find.text('Masuk sebagai Owner'));
     await t.tap(find.text('Masuk sebagai Owner'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Akun'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Pengaturan produk'));
-    await t.pumpAndSettle();
+    await _kelola(t, 'Pengaturan produk');
     expect(find.byTooltip('Tambah SKU'), findsOneWidget);
     expect(find.byTooltip('Kampanye'), findsNothing); // owner lintas cabang
   });
@@ -663,10 +698,7 @@ void main() {
     await t.ensureVisible(find.text('Masuk sebagai Branch Manager (BM)'));
     await t.tap(find.text('Masuk sebagai Branch Manager (BM)'));
     await t.pumpAndSettle();
-    await t.tap(find.byTooltip('Akun'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Tim sales'));
-    await t.pumpAndSettle();
+    await _kelola(t, 'Tim sales');
     expect(find.text('Agus Setiawan'), findsOneWidget);
   });
 
@@ -675,39 +707,61 @@ void main() {
     final kasus = <(String, List<String>, List<String>, List<String>)>[
       (
         'Owner',
-        ['Beranda', 'Customer', 'Pengiriman', 'Pesanan', 'Analisa'],
-        ['Pengaturan produk', 'Tim sales', 'Kelola user', 'Keluar'],
+        ['Beranda', 'Customer', 'Pengiriman', 'Pesanan', 'Analisa', 'Kelola'],
+        [
+          'Pengaturan produk',
+          'Tim sales',
+          'Kelola user',
+          'Riwayat akun',
+          'Rekap kehadiran',
+        ],
         ['Stok'],
       ),
       (
         'Branch Manager (BM)',
-        ['Beranda', 'Customer', 'Stok', 'Pengiriman', 'Pesanan', 'Analisa'],
-        ['Harga cabang', 'Tim sales', 'Kelola user', 'Keluar'],
+        [
+          'Beranda',
+          'Customer',
+          'Stok',
+          'Pengiriman',
+          'Pesanan',
+          'Analisa',
+          'Kelola',
+        ],
+        ['Harga cabang', 'Tim sales', 'Kelola user', 'Rekap kehadiran'],
         [],
       ),
       (
         'Supervisor',
-        ['Beranda', 'Customer', 'Stok', 'Pengiriman', 'Pesanan', 'Analisa'],
-        ['Kelola user', 'Keluar'],
+        [
+          'Beranda',
+          'Customer',
+          'Stok',
+          'Pengiriman',
+          'Pesanan',
+          'Analisa',
+          'Kelola',
+        ],
+        ['Kelola user', 'Rekap kehadiran'],
         [],
       ),
       (
         'Inventory',
         ['Beranda', 'Stok', 'Pengiriman', 'Pesanan'],
-        ['Keluar'],
-        ['Analisa', 'Customer'],
+        <String>[],
+        ['Analisa', 'Customer', 'Kelola'],
       ),
       (
         'Kurir',
         ['Beranda', 'Pengiriman', 'Pesanan'],
-        ['Keluar'],
-        ['Analisa', 'Stok', 'Customer'],
+        <String>[],
+        ['Analisa', 'Stok', 'Customer', 'Kelola'],
       ),
       (
         'Sales',
         ['Beranda', 'Customer', 'Pesanan'],
-        ['Keluar'],
-        ['Analisa', 'Stok', 'Pengiriman'],
+        <String>[],
+        ['Analisa', 'Stok', 'Pengiriman', 'Kelola'],
       ),
     ];
     for (final (peran, nav, akun, tanpa) in kasus) {
@@ -724,20 +778,45 @@ void main() {
         for (final m in tanpa) {
           expect(di(find.text(m)), findsNothing, reason: '$peran: menu $m');
         }
+        // Menu profil hanya untuk urusan pribadi, di semua peran.
         await t.tap(find.byTooltip('Akun'));
         await t.pumpAndSettle();
+        expect(find.text('Profil saya'), findsOneWidget);
+        expect(find.text('Keluar'), findsOneWidget);
         for (final m in [
           'Pengaturan produk',
           'Harga cabang',
           'Tim sales',
           'Kelola user',
-          'Keluar',
+          'Riwayat akun',
+          'Rekap kehadiran',
         ]) {
           expect(
             find.text(m),
-            akun.contains(m) ? findsOneWidget : findsNothing,
-            reason: '$peran: menu akun $m',
+            findsNothing,
+            reason: '$peran: $m bukan menu profil',
           );
+        }
+        await t.tapAt(const Offset(5, 5));
+        await t.pumpAndSettle();
+        // Yang bersifat mengelola ada di tab Kelola, sesuai peran.
+        if (akun.isNotEmpty) {
+          await t.tap(di(find.text('Kelola')));
+          await t.pumpAndSettle();
+          for (final m in [
+            'Pengaturan produk',
+            'Harga cabang',
+            'Tim sales',
+            'Kelola user',
+            'Riwayat akun',
+            'Rekap kehadiran',
+          ]) {
+            expect(
+              find.text(m),
+              akun.contains(m) ? findsOneWidget : findsNothing,
+              reason: '$peran: entri Kelola $m',
+            );
+          }
         }
       });
     }
@@ -928,10 +1007,7 @@ void main() {
       await t.ensureVisible(find.text('Masuk sebagai $peran'));
       await t.tap(find.text('Masuk sebagai $peran'));
       await t.pumpAndSettle();
-      await t.tap(find.byTooltip('Akun'));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Kelola user'));
-      await t.pumpAndSettle();
+      await _kelola(t, 'Kelola user');
     }
 
     testWidgets(
