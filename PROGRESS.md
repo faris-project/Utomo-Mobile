@@ -485,3 +485,5 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Migrasi 043: tabel referensi `jenis_peringatan` (SP1 sampai SP3, masa berlaku 180 hari sebagai kolom), tabel kejadian `surat_peringatan`, fungsi `terbitkan_peringatan`, `batalkan_peringatan` (Owner dan HR sesuai cakupan, tidak untuk diri sendiri), `atur_jenis_peringatan` (Owner dan HR pusat). Status berlaku dihitung dari tanggal dan masa berlaku. Uji G23 (18 skenario); rollback di produksi: 645 skenario, 0 gagal.
 - App: kartu "Surat peringatan" di detail karyawan (daftar, terbitkan, batalkan) untuk HR dan Owner; karyawan membaca suratnya sendiri lewat API (layar karyawan belum ada). Demo repository mengikuti. 223 tes lulus.
 - Belum: layar untuk mengubah jenis peringatan (fungsinya ada), tampilan surat di Profil saya.
+
+- Web demo di-deploy: versi 2ba5a5db (hash main.dart.js sama dengan build).
