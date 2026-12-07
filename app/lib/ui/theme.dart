@@ -43,7 +43,11 @@ ThemeData buildTheme() {
     error: warnaBuruk,
     outlineVariant: _garis,
   );
-  final base = ThemeData(colorScheme: skema, useMaterial3: true);
+  final base = ThemeData(
+    colorScheme: skema,
+    useMaterial3: true,
+    fontFamily: 'Inter',
+  );
   final t = base.textTheme;
   return base.copyWith(
     scaffoldBackgroundColor: latarHalaman,

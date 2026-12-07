@@ -447,3 +447,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Grafik omzet: bulan kosong sebelum pesanan pertama dibuang (sisa minimal enam bulan).
 - Login mode uji: delapan tombol jadi kartu peran berikon di latar putih; teks "Masuk sebagai ..." tetap. Menu akun: ikon per item dan pemisah sebelum admin dan Keluar.
 - Belum: font pilihan (butuh persetujuan berkas), batang progres dan baris nol di Retensi (nomor 6), tata letak lebar desktop, keadaan kosong, dan peran selain Owner belum dilihat di Chrome. 218 tes lulus, analyze bersih. Belum di-deploy.
+
+## 2026-12-07 — Font Inter dan deploy web 450d6c5d
+- Font Inter (Regular, SemiBold, Bold; sekitar 1,2 MB, lisensi OFL ikut di `app/assets/fonts/Inter-LICENSE.txt`) dipasang sebagai font seluruh app, diunduh dari rilis resmi rsms/inter v4.0 dengan persetujuan pemilik. Teks Inter lebih lebar dari Roboto; tes overflow lulus, dan Beranda Owner serta menu akun diperiksa di Chrome.
+- Web deploy `450d6c5d-9a77-4ff2-9993-7bffae6eaaaa` (sebelumnya `2fd9e4e9`); `main.dart.js` live sama dengan build, font terlayani (200). Push ke GitHub dengan commit penyegaran.
+- Belum dilihat di Chrome: HR, BM, Sales, Kurir, dialog baru, dan tampilan ponsel sungguhan dengan Inter.
