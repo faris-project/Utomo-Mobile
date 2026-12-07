@@ -1,6 +1,6 @@
 # Progress Proyek: Utomo Mobile
 
-Diperbarui: 2026-12-04 (setelah clone; ringkasan di atas disesuaikan dengan catatan update di bawah). Branch: `main`.
+Diperbarui: 2026-12-07 (entri terbaru di bagian bawah). Branch: `main`.
 
 Aplikasi **Sales Distribution Intelligence** untuk **Juragan Atap – Utomodeck** (distribusi atap:
 C-Truss, Spandex, Bondex, reng, screw). Tahap sekarang: uji coba di Purbalingga.
@@ -504,3 +504,10 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Customer: customer, aktif, prospek, potensi per bulan; avatar berwarna menurut status. Pesanan: jumlah, nilai, menunggu; avatar menurut status. Pengiriman: pengiriman, berjalan, terkirim/tujuan; kartu dengan ikon kurir. Detail pengiriman: header kurir dan tiap tujuan berupa kartu bernomor berwarna menurut status. Stok: produk, kurang, habis; kartu per produk. Karyawan: kartu dengan bilah kelengkapan berwarna. Cuti: saldo per jenis dengan bilah. Kelola dan Kebijakan: ubin dua kolom di layar lebar.
 - 226 tes lulus; satu tes kurir 320 px memakai tinggi layar 1800 karena kartu lebih tinggi. Dicek di Chrome: Owner (Customer, Pesanan, Pengiriman, Kelola), HR (Karyawan, detail, Kehadiran, Cuti, Kebijakan), BM (Beranda, Stok, Analisa, Kelola), Kurir (Beranda, Pesanan, Pengiriman, detail), Sales (Beranda, Customer, Pesanan). Belum dicek: Inventory, Supervisor, RM, Analisa tab Sales, detail pesanan dan detail customer. Belum di-deploy.
 - Web demo di-deploy: versi 09f7656a (hash main.dart.js sama dengan build).
+
+## 2026-12-07 — Ringkasan status akhir hari
+- Migrasi 037 sampai 044 sudah diterapkan ke produksi. Tidak ada migrasi yang tertunda.
+- Web demo terakhir di-deploy: versi 09f7656a, sama dengan `main` (commit 9e8ff3a). 226 tes lulus pada entri terakhir.
+- Belum dicek di Chrome: Inventory, Supervisor, RM, Analisa tab Sales, detail pesanan, detail customer. Libur nasional 2027 perlu dicocokkan HR dengan PDF resmi.
+- Belum ada layar karyawan untuk surat peringatan selain di Profil saya (hanya baca).
+- Belum di-commit: `CLAUDE.md` (root), `app/pubspec.lock`, `.claude/`, `docs/KEPUTUSAN.md`, `tools/tanya_telegram.py` (setup tim agen). `docs/KEPUTUSAN.md` belum berisi keputusan; rekap pra-deploy masih kosong.
