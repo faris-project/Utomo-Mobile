@@ -378,3 +378,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - `/tmp` mesin pengembangan ini tmpfs 724 MB dan penuh saat `flutter test` mengompilasi semua tes, sehingga tes macet atau gagal dimuat ("No space left on device"). Jalankan dengan `TMPDIR=$HOME/.cache/flutter-tmp flutter test`. Hasil terakhir: 214 tes lulus, analyze bersih.
 - Produksi punya perubahan yang pernah diterapkan tanpa commit (lihat entri HRIS tahap 2 di atas); sebelum menerapkan migrasi berikutnya, bandingkan dulu skema produksi dengan `supabase/migrations`.
 - File yang berubah di working tree dan bukan dari pekerjaan ini (jangan di-commit tanpa dicek): `app/.metadata`, `app/analysis_options.yaml`, `app/devtools_options.yaml`, `app/linux/`.
+
+## 2026-12-07 — Layar jam masuk cabang (tanpa migrasi)
+- Tombol "Jam masuk" di Rekap kehadiran, hanya untuk Owner dan HR pusat (sama dengan aturan `atur_jam_kerja` di produksi). Dialog mendaftar cabang aktif dengan jam masuk dan toleransi; ubah lewat pemilih jam dan isian 0 sampai 120 menit. Setelah simpan, rekap dimuat ulang.
+- Kode: `JamKerja` (`models/cuti.dart`), `jamKerja()` dan `aturJamKerja()` di repositori (Supabase membaca `cabang.jam_masuk`, `toleransi_menit`; demo menyimpan di memori), `jamKerjaProvider`.
+- Tes: analyze bersih, 215 tes Flutter lulus (satu tes baru untuk hak akses dan batas toleransi). Belum dicoba di Supabase produksi atau dinilai di browser; demo belum menghitung libur di rekap.

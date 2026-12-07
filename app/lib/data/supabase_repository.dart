@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
+
 import '../models/cuti.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
@@ -945,6 +947,39 @@ class SupabaseRepository implements Repository {
   Future<void> tambahLibur(DateTime tanggal, String nama) => _db.rpc(
     'atur_hari_libur',
     params: {'p_tanggal': _tgl(tanggal), 'p_nama': nama},
+  );
+
+  @override
+  Future<List<JamKerja>> jamKerja() async {
+    final rows = await _db
+        .from('cabang')
+        .select('id, nama, jam_masuk, toleransi_menit')
+        .eq('aktif', true)
+        .order('nama');
+    return (rows as List).map((r) {
+      final p = (r['jam_masuk'] as String).split(':');
+      return JamKerja(
+        r['id'] as String,
+        r['nama'] as String,
+        TimeOfDay(hour: int.parse(p[0]), minute: int.parse(p[1])),
+        r['toleransi_menit'] as int,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<void> aturJamKerja(
+    String cabangId,
+    TimeOfDay jam,
+    int toleransi,
+  ) => _db.rpc(
+    'atur_jam_kerja',
+    params: {
+      'p_cabang': cabangId,
+      'p_jam_masuk':
+          '${jam.hour.toString().padLeft(2, '0')}:${jam.minute.toString().padLeft(2, '0')}',
+      'p_toleransi': toleransi,
+    },
   );
 
   @override

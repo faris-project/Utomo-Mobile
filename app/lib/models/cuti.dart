@@ -1,3 +1,5 @@
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
+
 import 'models.dart';
 
 /// Jatah cuti tahunan; sama dengan angka di fungsi `sisa_cuti` di database.
@@ -157,6 +159,15 @@ class RekapHadir {
     terlambat,
     perluTinjau,
   ].map((e) => '"${e.toString().replaceAll('"', '""')}"').join(',');
+}
+
+/// Jam masuk dan toleransi keterlambatan satu cabang.
+class JamKerja {
+  const JamKerja(this.cabangId, this.cabang, this.jamMasuk, this.toleransi);
+  final String cabangId;
+  final String cabang;
+  final TimeOfDay jamMasuk;
+  final int toleransi;
 }
 
 class LiburNasional {

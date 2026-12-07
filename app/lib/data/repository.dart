@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
+
 import '../models/cuti.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
@@ -265,4 +267,6 @@ abstract class Repository {
   Future<List<LiburNasional>> liburNasional();
   Future<void> tambahLibur(DateTime tanggal, String nama);
   Future<void> hapusLibur(DateTime tanggal);
+  Future<List<JamKerja>> jamKerja();
+  Future<void> aturJamKerja(String cabangId, TimeOfDay jam, int toleransi);
 }

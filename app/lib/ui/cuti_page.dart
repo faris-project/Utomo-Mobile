@@ -480,16 +480,27 @@ class _RekapKehadiranPageState extends ConsumerState<RekapKehadiranPage> {
               ),
             ],
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              icon: const Icon(Icons.event_busy_outlined),
-              label: const Text('Hari libur'),
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => const _DialogLibur(),
+          Wrap(
+            alignment: WrapAlignment.end,
+            children: [
+              if (_bisaAturKantor(ref.watch(sessionProvider).value))
+                TextButton.icon(
+                  icon: const Icon(Icons.schedule_outlined),
+                  label: const Text('Jam masuk'),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const _DialogJamKerja(),
+                  ),
+                ),
+              TextButton.icon(
+                icon: const Icon(Icons.event_busy_outlined),
+                label: const Text('Hari libur'),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const _DialogLibur(),
+                ),
               ),
-            ),
+            ],
           ),
           rekap.when(
             loading: () => const Padding(
@@ -646,6 +657,154 @@ class _KartuRekap extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+bool _bisaAturKantor(Profile? me) =>
+    me != null &&
+    (me.role == UserRole.owner ||
+        (me.role == UserRole.hr && me.cabangId == null));
+
+/// Jam masuk dan toleransi tiap cabang; dasar hitung terlambat di rekap.
+class _DialogJamKerja extends ConsumerWidget {
+  const _DialogJamKerja();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(jamKerjaProvider);
+    Future<void> ubah(JamKerja j) async {
+      final pesan = ScaffoldMessenger.of(context);
+      final hasil = await showDialog<(TimeOfDay, int)>(
+        context: context,
+        builder: (_) => _DialogUbahJam(j),
+      );
+      if (hasil == null) return;
+      try {
+        await ref
+            .read(repositoryProvider)
+            .aturJamKerja(j.cabangId, hasil.$1, hasil.$2);
+        ref
+          ..invalidate(jamKerjaProvider)
+          ..invalidate(rekapKehadiranProvider);
+      } catch (e) {
+        pesan.showSnackBar(
+          SnackBar(
+            content: Text(
+              'Gagal: ${e.toString().replaceFirst('Exception: ', '')}',
+            ),
+          ),
+        );
+      }
+    }
+
+    return AlertDialog(
+      title: const Text('Jam masuk cabang'),
+      content: SizedBox(
+        width: 420,
+        child: data.when(
+          loading: () => const SizedBox(
+            height: 80,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => Text('Gagal memuat: $e'),
+          data: (rows) => ListView(
+            shrinkWrap: true,
+            children: [
+              Text(
+                'Terlambat bila absen masuk lewat jam masuk ditambah toleransi.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              for (final j in rows)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(j.cabang),
+                  subtitle: Text(
+                    '${_jam(j.jamMasuk)}, toleransi ${j.toleransi} menit',
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Ubah jam ${j.cabang}',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => ubah(j),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tutup'),
+        ),
+      ],
+    );
+  }
+}
+
+String _jam(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+class _DialogUbahJam extends StatefulWidget {
+  const _DialogUbahJam(this.j);
+  final JamKerja j;
+  @override
+  State<_DialogUbahJam> createState() => _DialogUbahJamState();
+}
+
+class _DialogUbahJamState extends State<_DialogUbahJam> {
+  late TimeOfDay _jamMasuk = widget.j.jamMasuk;
+  late final _tol = TextEditingController(text: '${widget.j.toleransi}');
+  @override
+  void dispose() {
+    _tol.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tol = int.tryParse(_tol.text.trim());
+    return AlertDialog(
+      title: Text(widget.j.cabang),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OutlinedButton.icon(
+            icon: const Icon(Icons.schedule_outlined),
+            label: Text('Jam masuk ${_jam(_jamMasuk)}'),
+            onPressed: () async {
+              final t = await showTimePicker(
+                context: context,
+                initialTime: _jamMasuk,
+              );
+              if (t != null) setState(() => _jamMasuk = t);
+            },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _tol,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Toleransi (menit, 0 sampai 120)',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: tol == null || tol < 0 || tol > 120
+              ? null
+              : () => Navigator.pop(context, (_jamMasuk, tol)),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

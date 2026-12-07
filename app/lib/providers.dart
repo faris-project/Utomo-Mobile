@@ -314,6 +314,11 @@ final rekapKehadiranProvider =
       return ref.read(repositoryProvider).rekapKehadiran(bulan);
     });
 
+final jamKerjaProvider = FutureProvider<List<JamKerja>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).jamKerja();
+});
+
 final liburNasionalProvider = FutureProvider<List<LiburNasional>>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).liburNasional();

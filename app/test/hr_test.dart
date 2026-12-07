@@ -3,7 +3,7 @@ import 'dart:ui' show Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
-import 'package:material_ui/material_ui.dart' show Scrollable, TextField;
+import 'package:material_ui/material_ui.dart' show Scrollable, TextField, TimeOfDay;
 import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/main.dart';
 import 'package:utomo_mobile/models/cuti.dart';
@@ -322,6 +322,23 @@ void mainCuti() {
     expect(() => repo.hapusLibur(DateTime(2026, 12, 31)), throwsException);
     expect(
       () => repo.tambahLibur(DateTime(2026, 8, 17), 'Ganda'),
+      throwsException,
+    );
+  });
+
+  test('jam masuk cabang: hanya Owner atau HR pusat yang mengubah', () async {
+    final repo = DemoRepository(contoh: true);
+    await repo.login('sales@demo', 'x');
+    expect(
+      () => repo.aturJamKerja('c', const TimeOfDay(hour: 9, minute: 0), 10),
+      throwsException,
+    );
+    await repo.login('hr@demo', 'x');
+    await repo.aturJamKerja('c', const TimeOfDay(hour: 9, minute: 0), 10);
+    final j = (await repo.jamKerja()).first;
+    expect((j.jamMasuk.hour, j.toleransi), (9, 10));
+    expect(
+      () => repo.aturJamKerja('c', const TimeOfDay(hour: 9, minute: 0), 500),
       throwsException,
     );
   });

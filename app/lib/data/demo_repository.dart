@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:latlong2/latlong.dart';
 
+import 'package:material_ui/material_ui.dart' show TimeOfDay;
+
 import '../models/cuti.dart';
 import '../models/karyawan.dart';
 import '../models/models.dart';
@@ -2457,6 +2459,24 @@ class DemoRepository implements Repository {
       throw Exception('Tanggal itu sudah ada di kalender libur');
     }
     _libur[k] = nama.trim();
+  }
+
+  TimeOfDay _jamMasuk = const TimeOfDay(hour: 8, minute: 0);
+  int _toleransi = 15;
+
+  @override
+  Future<List<JamKerja>> jamKerja() async => [
+    JamKerja(cabangId, 'Purbalingga', _jamMasuk, _toleransi),
+  ];
+
+  @override
+  Future<void> aturJamKerja(String cb, TimeOfDay jam, int toleransi) async {
+    _wajibLibur();
+    if (toleransi < 0 || toleransi > 120) {
+      throw Exception('Isi jam masuk dan toleransi 0 sampai 120 menit');
+    }
+    _jamMasuk = jam;
+    _toleransi = toleransi;
   }
 
   @override
