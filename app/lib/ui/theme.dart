@@ -15,15 +15,24 @@ const warnaNetral = Color(0xFF616161);
 /// Batang perbandingan: abu sedang, supaya merah tetap khusus untuk aksi dan hal buruk.
 const warnaBatang = Color(0xFF8A9096);
 
-const _garis = Color(0xFFDADDE0);
-const _isian = Color(0xFFF1F3F4);
+const _garis = Color(0xFFE3E6EA);
+const _isian = Color(0xFFF1F3F5);
 
-const _radius = 8.0;
+/// Latar halaman abu sangat muda supaya kartu putih terangkat tanpa bayangan; merek tipis
+/// dipakai untuk penanda aktif (tab, chip), satu-satunya aksen di luar tombol utama.
+const latarHalaman = Color(0xFFF6F7F9);
+const merekMuda = Color(0xFFFDECEE);
+
+/// Kartu angka utama: gelap hangat, supaya satu angka terpenting terbaca lebih dulu.
+const permukaanGelap = Color(0xFF17181C);
+
+const _radius = 12.0;
 final _bentuk = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(_radius),
 );
 
-/// Skala teks: judul halaman 20, judul bagian 16, isi 14, keterangan 12.
+/// Skala teks: judul halaman 22, judul bagian 16, isi 14, keterangan 12. Radius 12 untuk
+/// kontrol, 16 untuk kartu, 20 untuk dialog dan lembar bawah.
 ThemeData buildTheme() {
   final skema = ColorScheme.fromSeed(seedColor: merek).copyWith(
     primary: merek,
@@ -37,7 +46,7 @@ ThemeData buildTheme() {
   final base = ThemeData(colorScheme: skema, useMaterial3: true);
   final t = base.textTheme;
   return base.copyWith(
-    scaffoldBackgroundColor: Colors.white,
+    scaffoldBackgroundColor: latarHalaman,
     visualDensity: VisualDensity.adaptivePlatformDensity,
     textTheme: t.copyWith(
       headlineSmall: t.headlineSmall?.copyWith(
@@ -45,8 +54,9 @@ ThemeData buildTheme() {
         fontWeight: FontWeight.w600,
       ),
       titleLarge: t.titleLarge?.copyWith(
-        fontSize: 20,
-        fontWeight: FontWeight.w600,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
       ),
       titleMedium: t.titleMedium?.copyWith(
         fontSize: 16,
@@ -67,28 +77,29 @@ ThemeData buildTheme() {
       labelSmall: t.labelSmall?.copyWith(fontSize: 12, color: warnaNetral),
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: Colors.white,
+      backgroundColor: latarHalaman,
       foregroundColor: skema.onSurface,
       elevation: 0,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
       centerTitle: false,
       titleTextStyle: t.titleLarge?.copyWith(
-        fontSize: 18,
-        fontWeight: FontWeight.w600,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
         color: skema.onSurface,
       ),
-      shape: const Border(bottom: BorderSide(color: _garis)),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
-      height: 64,
-      indicatorColor: _isian,
+      height: 68,
+      indicatorColor: merekMuda,
+      indicatorShape: const StadiumBorder(),
       iconTheme: WidgetStateProperty.resolveWith(
         (s) => IconThemeData(
-          color: s.contains(WidgetState.selected) ? teksUtama : warnaNetral,
+          color: s.contains(WidgetState.selected) ? merek : warnaNetral,
         ),
       ),
       labelTextStyle: WidgetStateProperty.resolveWith(
@@ -103,8 +114,8 @@ ThemeData buildTheme() {
     ),
     navigationRailTheme: const NavigationRailThemeData(
       backgroundColor: Colors.white,
-      indicatorColor: _isian,
-      selectedIconTheme: IconThemeData(color: teksUtama),
+      indicatorColor: merekMuda,
+      selectedIconTheme: IconThemeData(color: merek),
       unselectedIconTheme: IconThemeData(color: warnaNetral),
       selectedLabelTextStyle: TextStyle(
         fontSize: 12,
@@ -116,7 +127,7 @@ ThemeData buildTheme() {
     tabBarTheme: const TabBarThemeData(
       labelColor: teksUtama,
       unselectedLabelColor: warnaNetral,
-      indicatorColor: teksUtama,
+      indicatorColor: merek,
       dividerColor: _garis,
     ),
     cardTheme: CardThemeData(
@@ -125,7 +136,7 @@ ThemeData buildTheme() {
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(_radius),
+        borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: _garis),
       ),
     ),
@@ -158,7 +169,7 @@ ThemeData buildTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(64, 44),
+        minimumSize: const Size(64, 48),
         shape: _bentuk,
       ),
     ),
@@ -183,7 +194,7 @@ ThemeData buildTheme() {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Colors.white,
-      selectedColor: merek.withValues(alpha: 0.12),
+      selectedColor: merekMuda,
       side: const BorderSide(color: _garis),
       shape: _bentuk,
       labelStyle: t.bodyMedium,
@@ -192,14 +203,14 @@ ThemeData buildTheme() {
     dialogTheme: DialogThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(

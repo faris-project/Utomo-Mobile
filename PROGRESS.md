@@ -440,3 +440,10 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - 041 diterapkan (persetujuan pemilik) dan terverifikasi: `sandi_sementara` dan `log_akun` ada, trigger `profiles_log_akun` aktif, `authenticated` tak bisa membaca `sandi_sementara`, `anon` tak bisa membaca `log_akun` maupun memanggil `harus_ganti_sandi`; penanda dan log masih kosong (belum ada akun baru sejak itu).
 - Web deploy `2fd9e4e9-f998-4561-a12d-0f2d29f57011` (sebelumnya `a969c5c3`), asal commit `9715b11`; `main.dart.js` live identik dengan build (SHA-256 sama) dan memuat Riwayat akun, Ganti sandi awal, Alasan gagal kirim, Jenis cuti baru. Mode demo (data tiruan): alur Supabase untuk ganti sandi dan jejak akun belum terlihat dari web.
 - Belum dicoba dengan Supabase sungguhan: ganti sandi, dialog wajib ganti sandi untuk akun baru, riwayat akun, login username lewat `email_login`. Build app Android atau iOS dengan versi ini belum dibuat.
+
+## 2026-12-07 — Penyegaran tampilan (arah B: bersih tapi berkarakter), audit 003 nomor 1, 2, 3, 4, 8
+- Tema: latar halaman abu sangat muda dengan kartu putih berradius 16, kontrol radius 12, dialog dan lembar bawah radius 20, judul 22 tebal dengan jarak huruf rapat, tombol tinggi 48. Merah merek jadi aksen penanda aktif: pil nav dan rail merah muda dengan ikon merah, garis tab merah.
+- Identitas: tanda logo U di app bar. Kartu omzet di Beranda manajemen jadi kartu gelap dengan angka putih 34 dan garis tren putih (parameter `utama` pada `KartuAngka`).
+- Grafik omzet: bulan kosong sebelum pesanan pertama dibuang (sisa minimal enam bulan).
+- Login mode uji: delapan tombol jadi kartu peran berikon di latar putih; teks "Masuk sebagai ..." tetap. Menu akun: ikon per item dan pemisah sebelum admin dan Keluar.
+- Belum: font pilihan (butuh persetujuan berkas), batang progres dan baris nol di Retensi (nomor 6), tata letak lebar desktop, keadaan kosong, dan peran selain Owner belum dilihat di Chrome. 218 tes lulus, analyze bersih. Belum di-deploy.

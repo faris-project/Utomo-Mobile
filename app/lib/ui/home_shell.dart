@@ -19,6 +19,7 @@ import 'penugasan_tim.dart';
 import 'pesanan_list.dart';
 import 'referensi.dart';
 import 'stok_page.dart';
+import 'theme.dart';
 
 /// Menu yang sedang aktif, dikenali dari labelnya supaya halaman lain bisa pindah menu tanpa tahu urutan.
 class NavMenu extends Notifier<String> {
@@ -126,7 +127,15 @@ class HomeShell extends ConsumerWidget {
     final lebar = MediaQuery.sizeOf(context).width >= 600;
 
     final appBar = AppBar(
-      title: Text(menus[index].label),
+      title: Row(
+        children: [
+          Image.asset('assets/logo/logo_tanda.png', height: 28),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(menus[index].label, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ),
       actions: [
         PopupMenuButton<String>(
           tooltip: 'Akun',
@@ -222,55 +231,45 @@ class HomeShell extends ConsumerWidget {
                 ),
               ),
             ),
-            const PopupMenuItem(value: 'profil', child: Text('Profil saya')),
+            _itemAkun('profil', Icons.person_outline, 'Profil saya'),
             if (profile.role != UserRole.hr)
-              const PopupMenuItem(value: 'cuti', child: Text('Cuti dan izin')),
+              _itemAkun(
+                'cuti',
+                Icons.event_available_outlined,
+                'Cuti dan izin',
+              ),
             if (bisaPutusCuti(profile.role))
-              const PopupMenuItem(
-                value: 'rekap',
-                child: Text('Rekap kehadiran'),
-              ),
+              _itemAkun('rekap', Icons.fact_check_outlined, 'Rekap kehadiran'),
             if (profile.role == UserRole.owner)
-              const PopupMenuItem(
-                value: 'karyawan',
-                child: Text('Data karyawan'),
+              _itemAkun('karyawan', Icons.badge_outlined, 'Data karyawan'),
+            if (profile.role.bisaAtur)
+              _itemAkun(
+                'produk',
+                Icons.sell_outlined,
+                profile.role.bisaAturSku ? 'Pengaturan produk' : 'Harga cabang',
               ),
             if (profile.role.bisaAtur)
-              PopupMenuItem(
-                value: 'produk',
-                child: Text(
-                  profile.role.bisaAturSku
-                      ? 'Pengaturan produk'
-                      : 'Harga cabang',
-                ),
-              ),
-            if (profile.role.bisaAtur)
-              const PopupMenuItem(value: 'tim', child: Text('Tim sales')),
+              _itemAkun('tim', Icons.groups_outlined, 'Tim sales'),
             if (profile.role == UserRole.branchManager &&
                 profile.cabangId != null)
-              const PopupMenuItem(
-                value: 'batas',
-                child: Text('Batas jawab pulang'),
-              ),
+              _itemAkun('batas', Icons.schedule_outlined, 'Batas jawab pulang'),
             if (profile.role == UserRole.owner || profile.role == UserRole.hr)
-              const PopupMenuItem(
-                value: 'riwayatakun',
-                child: Text('Riwayat akun'),
-              ),
+              const PopupMenuDivider(),
+            if (profile.role == UserRole.owner || profile.role == UserRole.hr)
+              _itemAkun('riwayatakun', Icons.history, 'Riwayat akun'),
             if (profile.role == UserRole.owner)
-              const PopupMenuItem(
-                value: 'alasan',
-                child: Text('Alasan gagal kirim'),
+              _itemAkun(
+                'alasan',
+                Icons.report_gmailerrorred_outlined,
+                'Alasan gagal kirim',
               ),
             if (profile.role == UserRole.owner ||
                 (profile.role == UserRole.hr && profile.cabangId == null))
-              const PopupMenuItem(
-                value: 'statuskerja',
-                child: Text('Status kerja'),
-              ),
+              _itemAkun('statuskerja', Icons.work_outline, 'Status kerja'),
             if (profile.role.bisaKelolaUser)
-              const PopupMenuItem(value: 'user', child: Text('Kelola user')),
-            const PopupMenuItem(value: 'keluar', child: Text('Keluar')),
+              _itemAkun('user', Icons.manage_accounts_outlined, 'Kelola user'),
+            const PopupMenuDivider(),
+            _itemAkun('keluar', Icons.logout, 'Keluar'),
           ],
         ),
       ],
@@ -315,3 +314,15 @@ class HomeShell extends ConsumerWidget {
     );
   }
 }
+
+PopupMenuItem<String> _itemAkun(String nilai, IconData ikon, String teks) =>
+    PopupMenuItem(
+      value: nilai,
+      child: Row(
+        children: [
+          Icon(ikon, size: 20, color: warnaNetral),
+          const SizedBox(width: 12),
+          Flexible(child: Text(teks, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );

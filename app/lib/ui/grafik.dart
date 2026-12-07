@@ -70,9 +70,13 @@ class KartuAngka extends StatelessWidget {
     this.perubahan,
     this.garis,
     this.onTap,
+    this.utama = false,
   });
   final String label;
   final String nilai;
+
+  /// Angka terpenting layar: kartu gelap dengan angka putih besar.
+  final bool utama;
   final String? keterangan;
 
   /// Persen perubahan; null berarti tidak ada pembanding dan chip tidak ditampilkan.
@@ -84,8 +88,18 @@ class KartuAngka extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final naik = (perubahan ?? 0) >= 0;
-    final warna = naik ? warnaBaik : warnaBuruk;
+    final warna = utama
+        ? (naik ? const Color(0xFF7FD48A) : const Color(0xFFFF9B9B))
+        : (naik ? warnaBaik : warnaBuruk);
+    final teksNilai = utama ? Colors.white : null;
+    final teksKecil = t.bodySmall?.copyWith(
+      color: utama ? const Color(0xFFB9BEC6) : null,
+    );
     return Card(
+      color: utama ? permukaanGelap : null,
+      shape: utama
+          ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
+          : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -94,8 +108,8 @@ class KartuAngka extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: t.bodySmall),
-              const SizedBox(height: 4),
+              Text(label, style: teksKecil),
+              SizedBox(height: utama ? 8 : 4),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -106,8 +120,10 @@ class KartuAngka extends StatelessWidget {
                       child: Text(
                         nilai,
                         style: t.headlineSmall?.copyWith(
-                          fontSize: 26,
+                          fontSize: utama ? 34 : 28,
                           fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                          color: teksNilai,
                         ),
                       ),
                     ),
@@ -119,7 +135,9 @@ class KartuAngka extends StatelessWidget {
                         width: 72,
                         height: 28,
                         child: ExcludeSemantics(
-                          child: CustomPaint(painter: _GarisKecil(garis!)),
+                          child: CustomPaint(
+                            painter: _GarisKecil(garis!, terang: utama),
+                          ),
                         ),
                       ),
                     ),
@@ -138,7 +156,7 @@ class KartuAngka extends StatelessWidget {
                     Flexible(
                       child: Text(
                         '${persen(perubahan!.abs())} dari periode sama bulan lalu',
-                        style: t.bodySmall?.copyWith(color: warna),
+                        style: teksKecil?.copyWith(color: warna),
                       ),
                     ),
                   ],
@@ -146,7 +164,7 @@ class KartuAngka extends StatelessWidget {
               ],
               if (keterangan != null) ...[
                 const SizedBox(height: 4),
-                Text(keterangan!, style: t.bodySmall),
+                Text(keterangan!, style: teksKecil),
               ],
             ],
           ),
@@ -157,8 +175,9 @@ class KartuAngka extends StatelessWidget {
 }
 
 class _GarisKecil extends CustomPainter {
-  _GarisKecil(this.nilai);
+  _GarisKecil(this.nilai, {this.terang = false});
   final List<double> nilai;
+  final bool terang;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -176,7 +195,7 @@ class _GarisKecil extends CustomPainter {
       ..drawPath(
         jalur,
         Paint()
-          ..color = warnaGrafikTerang
+          ..color = terang ? Colors.white : warnaGrafikTerang
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
           ..strokeJoin = StrokeJoin.round,
@@ -185,12 +204,12 @@ class _GarisKecil extends CustomPainter {
       ..drawCircle(
         titik(nilai.length - 1),
         2.5,
-        Paint()..color = warnaGrafikPilih,
+        Paint()..color = terang ? merek : warnaGrafikPilih,
       );
   }
 
   @override
-  bool shouldRepaint(_GarisKecil o) => o.nilai != nilai;
+  bool shouldRepaint(_GarisKecil o) => o.nilai != nilai || o.terang != terang;
 }
 
 /// Batang omzet per bulan. Sentuh atau arahkan kursor ke satu bulan untuk melihat nilainya
@@ -254,7 +273,10 @@ class _GrafikTrenState extends State<GrafikTren> {
               children: [
                 Text(
                   rupiah(sekarang.omzet),
-                  style: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                  style: t.titleLarge?.copyWith(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../config.dart';
 import '../models/models.dart';
 import '../providers.dart';
+import 'theme.dart';
 
 /// Kata kunci email demo yang dikenali DemoRepository.login untuk tiap peran.
 const _akunDemo = {
@@ -47,7 +48,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final loading = sesi.isLoading;
     final error = sesi.hasError ? _pesan(sesi.error!) : null;
 
+    // Putih, bukan latar halaman: berkas logo berlatar putih.
     return Scaffold(
+      backgroundColor: Colors.white,
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -61,7 +64,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 children: [
                   Image.asset(
                     'assets/logo/logo_lengkap.png',
-                    height: 150,
+                    height: 120,
                     semanticLabel: AppConfig.namaPerusahaan,
                     filterQuality: FilterQuality.medium,
                   ),
@@ -123,13 +126,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 12),
                     for (final r in UserRole.values) ...[
-                      OutlinedButton(
-                        onPressed: loading
-                            ? null
-                            : () => ref
-                                  .read(sessionProvider.notifier)
-                                  .login('${_akunDemo[r]}@demo', 'demo'),
-                        child: Text('Masuk sebagai ${r.label}'),
+                      _KartuPeran(
+                        peran: r,
+                        aktif: !loading,
+                        onTap: () => ref
+                            .read(sessionProvider.notifier)
+                            .login('${_akunDemo[r]}@demo', 'demo'),
                       ),
                       const SizedBox(height: 8),
                     ],
@@ -150,4 +152,59 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
     return s.replaceFirst('Exception: ', '');
   }
+}
+
+const _ikonPeran = {
+  UserRole.owner: Icons.workspace_premium_outlined,
+  UserRole.regionalManager: Icons.public_outlined,
+  UserRole.hr: Icons.badge_outlined,
+  UserRole.branchManager: Icons.apartment_outlined,
+  UserRole.supervisor: Icons.visibility_outlined,
+  UserRole.inventory: Icons.inventory_2_outlined,
+  UserRole.miles: Icons.local_shipping_outlined,
+  UserRole.sales: Icons.storefront_outlined,
+};
+
+/// Satu peran uji: ikon di lingkaran merek muda, nama peran, panah. Seluruh kartu bisa diketuk.
+class _KartuPeran extends StatelessWidget {
+  const _KartuPeran({
+    required this.peran,
+    required this.aktif,
+    required this.onTap,
+  });
+  final UserRole peran;
+  final bool aktif;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: aktif ? onTap : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: const BoxDecoration(
+                color: merekMuda,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(_ikonPeran[peran], color: merek, size: 20),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Masuk sebagai ${peran.label}',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: warnaNetral),
+          ],
+        ),
+      ),
+    ),
+  );
 }

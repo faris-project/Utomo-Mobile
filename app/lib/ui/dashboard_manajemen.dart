@@ -183,6 +183,8 @@ class KpiRingkasan extends ConsumerWidget {
           ? 'belum ada pembanding bulan lalu · ${r.terkirimBulanIni} pesanan terkirim'
           : '${r.terkirimBulanIni} pesanan terkirim',
       garis: [for (final o in r.tren) o.omzet],
+      utama: true,
+
       onTap: () => ref.read(navMenuProvider.notifier).go('Pesanan'),
     );
     final masuk = KartuAngka(
@@ -243,11 +245,21 @@ class KartuTren extends StatelessWidget {
   final List<OmzetBulan> tren;
 
   @override
-  Widget build(BuildContext context) => KartuGrafik(
-    judul: 'Omzet terkirim per bulan',
-    keterangan: '$bulanTren bulan terakhir. Sentuh atau arahkan ke satu bulan.',
-    child: GrafikTren(tren: tren),
-  );
+  Widget build(BuildContext context) {
+    // Bulan kosong sebelum pesanan pertama dibuang (sisakan enam bulan) supaya batang
+    // yang ada tidak tenggelam di antara nol.
+    final awal = tren.indexWhere((o) => o.omzet > 0);
+    final mulai = awal < 0
+        ? 0
+        : awal.clamp(0, tren.length - 6 < 0 ? 0 : tren.length - 6);
+    final tampil = tren.sublist(mulai);
+    return KartuGrafik(
+      judul: 'Omzet terkirim per bulan',
+      keterangan:
+          '${tampil.length} bulan terakhir. Sentuh atau arahkan ke satu bulan.',
+      child: GrafikTren(tren: tampil),
+    );
+  }
 }
 
 class KartuAlur extends ConsumerWidget {
