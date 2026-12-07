@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/cuti.dart' show LiburNasional;
 import '../models/karyawan.dart';
 import '../models/models.dart';
 import '../providers.dart';
+import 'cuti_page.dart' show DialogLibur;
 import 'dashboard_manajemen.dart' show DuaKolom;
 import 'grafik.dart';
 import 'home_shell.dart' show navMenuProvider;
@@ -361,6 +363,47 @@ class KartuPermintaanHr extends ConsumerWidget {
   }
 }
 
+/// Tahun yang kalender liburnya masih kosong dan perlu diisi: tahun depan mulai November,
+/// kalau tidak tahun ini. Null bila sudah terisi.
+int? tahunLiburKosong(List<LiburNasional> libur, DateTime sekarang) {
+  final tahun = sekarang.month >= 11 ? sekarang.year + 1 : sekarang.year;
+  return libur.any((l) => l.tanggal.year == tahun) ? null : tahun;
+}
+
+/// Pengingat untuk HR pusat dan Owner: libur nasional diisi manual tiap tahun.
+class KartuKalenderLibur extends ConsumerWidget {
+  const KartuKalenderLibur({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = ref.watch(sessionProvider).value;
+    if (me == null ||
+        !(me.role == UserRole.owner ||
+            (me.role == UserRole.hr && me.cabangId == null))) {
+      return const SizedBox.shrink();
+    }
+    final libur = ref.watch(liburNasionalProvider).value;
+    final tahun = libur == null
+        ? null
+        : tahunLiburKosong(libur, DateTime.now());
+    if (tahun == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: KartuGrafik(
+        judul: 'Kalender libur $tahun masih kosong',
+        onTap: () => showDialog<void>(
+          context: context,
+          builder: (_) => const DialogLibur(),
+        ),
+        child: Text(
+          'Tanpa libur nasional, tanggal merah dihitung hari kerja dan bisa muncul sebagai alpa. Ketuk untuk mengisi.',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      ),
+    );
+  }
+}
+
 /// Satu karyawan: semua data HR, data diri, dan aksi HR.
 class DetailKaryawan extends ConsumerWidget {
   const DetailKaryawan({super.key, required this.id});
@@ -588,6 +631,7 @@ class BerandaHr extends ConsumerWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
+          const KartuKalenderLibur(),
           KartuPermintaanHr(buka: () => go('Karyawan')),
           karyawan.when(
             loading: () => const Padding(
