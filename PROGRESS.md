@@ -417,3 +417,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Uji G20 (13 skenario) ditambah; seluruh uji bersama 040 di produksi dalam rollback: 582 skenario, 0 gagal. App: `login()` memakai `email_login`; 217 tes Flutter lulus, analyze bersih.
 - Dampak saat 040 diterapkan: app Supabase yang sudah terpasang dengan versi lama kehilangan login username sampai diperbarui (login email tetap jalan). Web live memakai data demo, tidak terpengaruh. Batas: pembatasan per username, bukan per IP.
 - Dashboard: Exposed schemas hanya `public` (dikonfirmasi pemilik).
+
+## 2026-12-07 — Migrasi 040 diterapkan ke produksi (login username aman)
+- 040 diterapkan (persetujuan pemilik) dan terverifikasi: `email_dari_username` sudah hilang, `email_login` ada (SECURITY DEFINER, bisa dipanggil anon), `percobaan_login` ber-RLS dan tak bisa dibaca anon maupun authenticated, tabel kosong.
+- Belum dicoba end-to-end ke produksi dengan akun sungguhan (diuji lewat rollback: 582 skenario, 0 gagal). App Supabase terpasang versi lama kehilangan login username sampai diperbarui; login email tetap jalan. Web live (demo) tidak terpengaruh.
+- Belum diperiksa: pengaturan Auth di dashboard (sign up, panjang minimum sandi, lupa sandi, konfirmasi email), sandi awal akun baru di Kelola user, MFA. Berkas `akun-trial.txt` dan `secreat` ada di `.gitignore` dan tidak pernah ter-commit.
