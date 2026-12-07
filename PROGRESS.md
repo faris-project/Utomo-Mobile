@@ -452,3 +452,9 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Font Inter (Regular, SemiBold, Bold; sekitar 1,2 MB, lisensi OFL ikut di `app/assets/fonts/Inter-LICENSE.txt`) dipasang sebagai font seluruh app, diunduh dari rilis resmi rsms/inter v4.0 dengan persetujuan pemilik. Teks Inter lebih lebar dari Roboto; tes overflow lulus, dan Beranda Owner serta menu akun diperiksa di Chrome.
 - Web deploy `450d6c5d-9a77-4ff2-9993-7bffae6eaaaa` (sebelumnya `2fd9e4e9`); `main.dart.js` live sama dengan build, font terlayani (200). Push ke GitHub dengan commit penyegaran.
 - Belum dilihat di Chrome: HR, BM, Sales, Kurir, dialog baru, dan tampilan ponsel sungguhan dengan Inter.
+
+## 2026-12-07 — Sisa audit 003: daftar berkartu, batang tenang, keadaan kosong berikon (belum di-deploy)
+- Nomor 7: daftar Customer dan Pesanan jadi kartu putih berradius 16 di layar lebar (`KartuDaftar`); di ponsel tetap memenuhi lebar di atas latar putih, karena baris Customer tidak muat di 360 px bila diberi inset. Catatan: pembungkus `ColoredBox` merusak efek tinta ListTile, jadi dipakai `Material`.
+- Nomor 6: `DiagramAlur` (Alur pesanan, Retensi customer) memakai lintasan abu muda di belakang batang; tahap bernilai nol hanya satu baris teks redup tanpa batang.
+- Nomor 10: `StatusKosong` memakai ikon dalam lingkaran merek muda. Nomor 11: pita "Data uji coba" jadi kotak kuning lembut. Awalan [DUMMY] pada data demo dibiarkan.
+- Belum: nomor 9 dan 12 (ikon nav diganti, tidak diubah karena ikon Material outline sudah cukup konsisten), chip filter Pesanan tetap bisa digulir. 218 tes lulus, analyze bersih; dicek di Chrome (Beranda, Customer, Pesanan). Belum di-deploy dan belum di-push.

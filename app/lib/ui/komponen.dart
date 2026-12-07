@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
+import 'theme.dart';
 
 /// Titik berwarna + teks netral. Warna hanya di titik supaya teks selalu terbaca.
 class LabelStatus extends StatelessWidget {
@@ -34,6 +35,21 @@ class LabelStatus extends StatelessWidget {
   }
 }
 
+/// Daftar panjang: di layar lebar jadi kartu putih berradius 16 di atas latar halaman; di
+/// ponsel memenuhi lebar (baris butuh seluruh lebar 360 px) di atas latar putih.
+class KartuDaftar extends StatelessWidget {
+  const KartuDaftar({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery.sizeOf(context).width < 600
+      ? Material(color: Colors.white, child: child)
+      : Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          child: Card(clipBehavior: Clip.antiAlias, child: child),
+        );
+}
+
 /// Membatasi lebar isi di layar lebar; di ponsel tidak berpengaruh.
 class KolomTengah extends StatelessWidget {
   const KolomTengah({super.key, required this.child, this.lebarMaks = 720});
@@ -58,7 +74,9 @@ class StatusKosong extends StatelessWidget {
     required this.pesan,
     this.aksi,
     this.onAksi,
+    this.ikon = Icons.inbox_outlined,
   });
+  final IconData ikon;
   final String judul;
   final String pesan;
   final String? aksi;
@@ -73,6 +91,16 @@ class StatusKosong extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: const BoxDecoration(
+                color: merekMuda,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(ikon, color: merek, size: 26),
+            ),
+            const SizedBox(height: 14),
             Text(judul, style: t.titleMedium, textAlign: TextAlign.center),
             const SizedBox(height: 6),
             Text(
@@ -205,9 +233,25 @@ class CatatanDataUji extends StatelessWidget {
   Widget build(BuildContext context) => AppConfig.dataUji
       ? Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            'Data uji coba: angka masih memuat data dummy.',
-            style: Theme.of(context).textTheme.bodySmall,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF4DB),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                child: Text(
+                  'Data uji coba: angka masih memuat data dummy.',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: warnaPerhatian),
+                ),
+              ),
+            ),
           ),
         )
       : const SizedBox.shrink();

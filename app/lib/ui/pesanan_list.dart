@@ -112,12 +112,14 @@ class _PesananListState extends ConsumerState<PesananList> {
                 if (tampil.isNotEmpty) {
                   return RefreshIndicator(
                     onRefresh: () => ref.refresh(pesananProvider.future),
-                    child: ListView.separated(
-                      itemCount: tampil.length,
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (_, i) => _BarisPesanan(
-                        pesanan: tampil[i],
-                        tampilkanSales: !sales,
+                    child: KartuDaftar(
+                      child: ListView.separated(
+                        itemCount: tampil.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (_, i) => _BarisPesanan(
+                          pesanan: tampil[i],
+                          tampilkanSales: !sales,
+                        ),
                       ),
                     ),
                   );

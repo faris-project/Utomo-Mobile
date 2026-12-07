@@ -489,8 +489,13 @@ class _DiagramAlurState extends State<DiagramAlur> {
             child: InkWell(
               onTap: widget.tahap[i].onTap,
               child: Container(
-                color: _sorot == i ? const Color(0xFFF1F3F4) : null,
-                constraints: const BoxConstraints(minHeight: 52),
+                decoration: BoxDecoration(
+                  color: _sorot == i ? const Color(0xFFF1F3F4) : null,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                constraints: BoxConstraints(
+                  minHeight: widget.tahap[i].jumlah == 0 ? 36 : 52,
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -500,31 +505,48 @@ class _DiagramAlurState extends State<DiagramAlur> {
                         Expanded(
                           child: Text(
                             widget.tahap[i].label,
-                            style: t.bodyMedium,
+                            style: widget.tahap[i].jumlah == 0
+                                ? t.bodyMedium?.copyWith(color: warnaNetral)
+                                : t.bodyMedium,
                           ),
                         ),
-                        Text('${widget.tahap[i].jumlah}', style: t.titleSmall),
+                        Text(
+                          '${widget.tahap[i].jumlah}',
+                          style: widget.tahap[i].jumlah == 0
+                              ? t.bodyMedium?.copyWith(color: warnaNetral)
+                              : t.titleSmall,
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 6),
-                    LayoutBuilder(
-                      builder: (context, c) {
-                        final j = widget.tahap[i].jumlah;
-                        final lebar = maks == 0 || j == 0
-                            ? 3.0
-                            : (c.maxWidth * j / maks).clamp(3.0, c.maxWidth);
-                        return Container(
-                          height: 8,
-                          width: lebar,
-                          decoration: BoxDecoration(
-                            color:
-                                widget.tahap[i].warna ??
-                                _ramp[i.clamp(0, _ramp.length - 1)],
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        );
-                      },
-                    ),
+                    if (widget.tahap[i].jumlah > 0) ...[
+                      const SizedBox(height: 6),
+                      LayoutBuilder(
+                        builder: (context, c) {
+                          final j = widget.tahap[i].jumlah;
+                          final lebar = maks == 0 || j == 0
+                              ? 3.0
+                              : (c.maxWidth * j / maks).clamp(3.0, c.maxWidth);
+                          return Container(
+                            height: 8,
+                            width: c.maxWidth,
+                            alignment: Alignment.centerLeft,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEEF0F3),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Container(
+                              width: lebar,
+                              decoration: BoxDecoration(
+                                color:
+                                    widget.tahap[i].warna ??
+                                    _ramp[i.clamp(0, _ramp.length - 1)],
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                     if (widget.tahap[i].catatan != null) ...[
                       const SizedBox(height: 4),
                       Text(widget.tahap[i].catatan!, style: t.bodySmall),

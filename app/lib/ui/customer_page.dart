@@ -82,12 +82,14 @@ class CustomerPage extends ConsumerWidget {
                 ),
                 data: (list) {
                   if (list.isNotEmpty) {
-                    return ListView.separated(
-                      itemCount: list.length,
-                      separatorBuilder: (_, _) => const Divider(),
-                      itemBuilder: (_, i) => _BarisCustomer(
-                        customer: list[i],
-                        tombolPesan: tombolPesan,
+                    return KartuDaftar(
+                      child: ListView.separated(
+                        itemCount: list.length,
+                        separatorBuilder: (_, _) => const Divider(),
+                        itemBuilder: (_, i) => _BarisCustomer(
+                          customer: list[i],
+                          tombolPesan: tombolPesan,
+                        ),
                       ),
                     );
                   }
