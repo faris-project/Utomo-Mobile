@@ -243,6 +243,8 @@ class _DaftarPermintaanHrState extends ConsumerState<DaftarPermintaanHr> {
     final t = Theme.of(context).textTheme;
     final me = ref.watch(sessionProvider).value;
     final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final status =
+        ref.watch(statusKerjaProvider).value ?? const <StatusKerja>[];
     var rows = widget.semua
         .where(
           (r) =>
@@ -298,8 +300,8 @@ class _DaftarPermintaanHrState extends ConsumerState<DaftarPermintaanHr> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${(r.lama ?? '').isEmpty ? 'kosong' : tampilHr(r.kolom, r.lama, cabang)}'
-                    '  ->  ${tampilHr(r.kolom, r.baru, cabang)}',
+                    '${(r.lama ?? '').isEmpty ? 'kosong' : tampilHr(r.kolom, r.lama, cabang, status: status)}'
+                    '  ->  ${tampilHr(r.kolom, r.baru, cabang, status: status)}',
                     style: t.bodyMedium,
                   ),
                   Text(
@@ -372,12 +374,15 @@ class DetailKaryawan extends ConsumerWidget {
   ) async {
     final ada = (k.nilaiHr(kol) ?? '').isNotEmpty;
     final ajukan = ada || kol.diProfiles;
+    final status = await ref.read(statusKerjaProvider.future);
+    if (!context.mounted) return;
     final hasil = await dialogNilaiHr(
       context,
       kol,
       ajukan: ajukan,
       sekarang: k.nilaiHr(kol),
       cabang: cabang,
+      status: status,
     );
     if (hasil == null || !context.mounted) return;
     final repo = ref.read(repositoryProvider);
@@ -401,6 +406,8 @@ class DetailKaryawan extends ConsumerWidget {
         ?.where((x) => x.id == id)
         .firstOrNull;
     final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final status =
+        ref.watch(statusKerjaProvider).value ?? const <StatusKerja>[];
     final minta = ref.watch(permintaanUbahHrProvider).value ?? const [];
     final jadiHr = me?.role == UserRole.hr;
     final bisaIsi = me != null && me.role.bisaLihatKaryawan;
@@ -456,7 +463,12 @@ class DetailKaryawan extends ConsumerWidget {
                             ))
                               BarisDataHr(
                                 kolom: kol,
-                                nilai: tampilHr(kol, k.nilaiHr(kol), cabang),
+                                nilai: tampilHr(
+                                  kol,
+                                  k.nilaiHr(kol),
+                                  cabang,
+                                  status: status,
+                                ),
                                 menunggu: minta
                                     .where(
                                       (r) =>

@@ -1466,6 +1466,34 @@ do $$ declare s9 text := pg_temp.u(9);
   perform pg_temp.cek('G17', 'jenis nonaktif hilang dari saldo', '4', pg_temp.nilai(s9, 'select count(*)::text from saldo_cuti()'));
 end $$;
 
+-- ================================================================== G18 alasan gagal kirim dan status kerja sebagai tabel referensi
+do $$ begin
+  perform pg_temp.cek('G18', 'kurir membaca alasan gagal', '5', pg_temp.nilai(pg_temp.u(4), 'select count(*)::text from alasan_gagal'));
+  perform pg_temp.cek('G18', 'kendala internal tak dihitung', 'false', pg_temp.nilai(pg_temp.u(4), 'select dihitung::text from alasan_gagal where kode = ''kendala_internal'''));
+  perform pg_temp.cek('G18', 'HR membaca status kerja', '5', pg_temp.nilai(pg_temp.u(14), 'select count(*)::text from daftar_status_kerja'));
+  perform pg_temp.cek('G18', 'kurir tak mengatur alasan', 'ERR%Owner%', pg_temp.nilai(pg_temp.u(4), 'select atur_alasan_gagal(''jalan_banjir'', ''Jalan banjir'', false)::text'));
+  perform pg_temp.cek('G18', 'BM tak mengatur alasan', 'ERR%Owner%', pg_temp.nilai(pg_temp.u(7), 'select atur_alasan_gagal(''jalan_banjir'', ''Jalan banjir'', false)::text'));
+  perform pg_temp.cek('G18', 'HR tak mengatur alasan gagal kirim', 'ERR%Owner%', pg_temp.nilai(pg_temp.u(14), 'select atur_alasan_gagal(''jalan_banjir'', ''Jalan banjir'', false)::text'));
+  perform pg_temp.cek('G18', 'kode alasan salah ditolak', 'ERR%Kode%', pg_temp.nilai(pg_temp.u(0), 'select atur_alasan_gagal(''Ada Spasi'', ''X'', true)::text'));
+  perform pg_temp.cek('G18', 'Owner menambah alasan', 'OK%', pg_temp.nilai(pg_temp.u(0), 'select atur_alasan_gagal(''jalan_banjir'', ''Jalan banjir'', false)::text'));
+  perform pg_temp.cek('G18', 'alasan baru terbaca kurir', '6', pg_temp.nilai(pg_temp.u(4), 'select count(*)::text from alasan_gagal where aktif'));
+  perform pg_temp.cek('G18', 'riwayat tetap utuh: alasan lama masih ada', '5', (select count(*)::text from alasan_gagal where kode <> 'jalan_banjir'));
+  perform pg_temp.cek('G18', 'percobaan_kirim terikat ke alasan_gagal', '1', (select count(*)::text from pg_constraint where conname = 'percobaan_kirim_alasan_fkey'));
+
+  perform pg_temp.cek('G18', 'sales tak mengatur status kerja', 'ERR%status kerja%', pg_temp.nilai(pg_temp.u(2), 'select atur_status_kerja(''honorer'', ''Honorer'')::text'));
+  perform pg_temp.cek('G18', 'HR cabang tak mengatur status kerja', 'ERR%status kerja%', pg_temp.nilai(pg_temp.u(16), 'select atur_status_kerja(''honorer'', ''Honorer'')::text'));
+  perform pg_temp.cek('G18', 'status kerja belum ada ditolak', 'ERR%Status kerja%',
+    pg_temp.nilai(pg_temp.u(14), format('select isi_data_hr(%L, %L::jsonb)', pg_temp.u(9), '{"status_kerja":"honorer"}')));
+  perform pg_temp.cek('G18', 'HR pusat menambah status kerja', 'OK%', pg_temp.nilai(pg_temp.u(14), 'select atur_status_kerja(''honorer'', ''Honorer'')::text'));
+  perform pg_temp.cek('G18', 'status kerja baru dipakai', 'OK%',
+    pg_temp.nilai(pg_temp.u(14), format('select isi_data_hr(%L, %L::jsonb)', pg_temp.u(9), '{"status_kerja":"honorer"}')));
+  perform pg_temp.cek('G18', 'status kerja tersimpan', 'honorer', (select status_kerja from karyawan_hr where profile_id = pg_temp.u(9)::uuid));
+  perform pg_temp.nilai(pg_temp.u(0), 'select atur_status_kerja(''honorer'', ''Honorer'', false)::text');
+  perform pg_temp.cek('G18', 'status kerja nonaktif tak bisa dipilih lagi', 'ERR%Status kerja%',
+    pg_temp.nilai(pg_temp.u(14), format('select isi_data_hr(%L, %L::jsonb)', pg_temp.u(10), '{"status_kerja":"honorer"}')));
+  perform pg_temp.cek('G18', 'data lama dengan status nonaktif tetap terbaca', 'honorer', (select status_kerja from karyawan_hr where profile_id = pg_temp.u(9)::uuid));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop

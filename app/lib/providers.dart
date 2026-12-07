@@ -302,6 +302,16 @@ final saldoCutiProvider = FutureProvider<List<SaldoCuti>>((ref) {
   return ref.read(repositoryProvider).saldoCuti();
 });
 
+final alasanGagalProvider = FutureProvider<List<AlasanGagal>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).alasanGagal();
+});
+
+final statusKerjaProvider = FutureProvider<List<StatusKerja>>((ref) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).statusKerja();
+});
+
 final jenisCutiProvider = FutureProvider<List<JenisCuti>>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).jenisCuti();

@@ -770,7 +770,7 @@ void main() {
       );
       final gagal = g.stops.last.id;
       final foto = Uint8List.fromList(const [1, 2, 3]);
-      Future<int> coba([AlasanGagal a = AlasanGagal.tokoTutup]) =>
+      Future<int> coba([String a = 'toko_tutup']) =>
           repo.catatPercobaan(gagal, a, foto, lat: -7.4, lng: 109.3);
       expect(
         () => repo.ajukanPulang(gagal),
@@ -780,7 +780,7 @@ void main() {
       expect(
         () => repo.catatPercobaan(
           gagal,
-          AlasanGagal.tokoTutup,
+          'toko_tutup',
           Uint8List(0),
           lat: 0,
           lng: 0,
@@ -789,11 +789,7 @@ void main() {
         reason: 'tanpa foto',
       );
       expect(await coba(), 1);
-      expect(
-        await coba(AlasanGagal.kendalaInternal),
-        1,
-        reason: 'tidak dihitung',
-      );
+      expect(await coba('kendala_internal'), 1, reason: 'tidak dihitung');
       expect(await coba(), 2);
       expect(await coba(), 3);
       expect(coba, throwsException, reason: 'percobaan ke-4 ditolak');

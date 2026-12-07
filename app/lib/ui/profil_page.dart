@@ -61,9 +61,17 @@ Future<bool> jalankanHr(
 }
 
 /// Teks tampilan satu data HR (tanggal dan pilihan diterjemahkan).
-String tampilHr(KolomHr k, String? nilai, List<Cabang> cabang) {
+String tampilHr(
+  KolomHr k,
+  String? nilai,
+  List<Cabang> cabang, {
+  List<StatusKerja> status = const [],
+}) {
   if (nilai == null || nilai.isEmpty) return '';
   if (k.tipe == TipeIsi.tanggal) return tanggalIndo(nilai);
+  if (k == KolomHr.statusKerja) {
+    return status.where((s) => s.kode == nilai).firstOrNull?.nama ?? nilai;
+  }
   return k.tampil(
     nilai,
     namaCabang: (id) => cabang.where((c) => c.id == id).firstOrNull?.nama ?? id,
@@ -77,6 +85,7 @@ Future<({String nilai, String alasan})?> dialogNilaiHr(
   required bool ajukan,
   String? sekarang,
   List<Cabang> cabang = const [],
+  List<StatusKerja> status = const [],
 }) => showDialog<({String nilai, String alasan})>(
   context: context,
   builder: (_) => _DialogNilaiHr(
@@ -84,6 +93,7 @@ Future<({String nilai, String alasan})?> dialogNilaiHr(
     ajukan: ajukan,
     sekarang: sekarang,
     cabang: cabang,
+    status: status,
   ),
 );
 
@@ -92,12 +102,14 @@ class _DialogNilaiHr extends StatefulWidget {
     required this.kolom,
     required this.ajukan,
     required this.cabang,
+    required this.status,
     this.sekarang,
   });
   final KolomHr kolom;
   final bool ajukan;
   final String? sekarang;
   final List<Cabang> cabang;
+  final List<StatusKerja> status;
 
   @override
   State<_DialogNilaiHr> createState() => _DialogNilaiHrState();
@@ -150,6 +162,11 @@ class _DialogNilaiHrState extends State<_DialogNilaiHr> {
     final k = widget.kolom;
     final opsi = k.tipe == TipeIsi.cabang
         ? [for (final c in widget.cabang) (c.id, c.nama)]
+        : k == KolomHr.statusKerja
+        ? [
+            for (final s in widget.status)
+              if (s.aktif) (s.kode, s.nama),
+          ]
         : k.opsi;
     return AlertDialog(
       title: Text(
@@ -350,12 +367,15 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
 
   Future<void> _ajukan(KolomHr kolom, List<Cabang> cabang) async {
     final k = widget.k;
+    final status = await ref.read(statusKerjaProvider.future);
+    if (!mounted) return;
     final hasil = await dialogNilaiHr(
       context,
       kolom,
       ajukan: true,
       sekarang: k.nilaiHr(kolom),
       cabang: cabang,
+      status: status,
     );
     if (hasil == null || !mounted) return;
     await jalankanHr(
@@ -373,6 +393,8 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
     final k = widget.k;
     final t = Theme.of(context).textTheme;
     final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final status =
+        ref.watch(statusKerjaProvider).value ?? const <StatusKerja>[];
     final semua = ref.watch(permintaanUbahHrProvider).value ?? const [];
     final milikku = [
       for (final r in semua)
@@ -411,7 +433,12 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
                   ))
                     BarisDataHr(
                       kolom: kol,
-                      nilai: tampilHr(kol, k.nilaiHr(kol), cabang),
+                      nilai: tampilHr(
+                        kol,
+                        k.nilaiHr(kol),
+                        cabang,
+                        status: status,
+                      ),
                       menunggu: menunggu(kol),
                       aksi: (k.nilaiHr(kol) ?? '').isEmpty
                           ? 'Ajukan isi'

@@ -1153,30 +1153,51 @@ class ReturItem {
 /// Hasil pemeriksaan inventory untuk satu barang retur.
 typedef HasilRetur = ({double baik, double rusak});
 
-/// Alasan satu percobaan kirim gagal. Kendala internal (kendaraan, cuaca) bukan salah
-/// customer, jadi tidak dihitung terhadap batas 3 percobaan.
-enum AlasanGagal {
-  tokoTutup('toko_tutup', 'Toko tutup'),
-  penerimaTidakAda('penerima_tidak_ada', 'Penerima tidak ada'),
-  alamatSalah('alamat_salah', 'Alamat salah atau tidak ketemu'),
-  customerMenolak('customer_menolak', 'Customer menolak barang'),
-  kendalaInternal('kendala_internal', 'Kendala kendaraan atau cuaca');
-
-  const AlasanGagal(this.kode, this.label);
+/// Satu baris tabel `alasan_gagal`. Alasan yang tidak dihitung (mis. kendala kendaraan atau
+/// cuaca, bukan salah customer) tidak memakai jatah percobaan.
+class AlasanGagal {
+  const AlasanGagal({
+    required this.kode,
+    required this.nama,
+    required this.dihitung,
+    this.aktif = true,
+  });
   final String kode;
-  final String label;
+  final String nama;
+  final bool dihitung;
+  final bool aktif;
 
-  bool get dihitung => this != kendalaInternal;
+  String get label => nama;
 
-  static AlasanGagal parse(String v) => AlasanGagal.values.firstWhere(
-    (e) => e.kode == v,
-    orElse: () => tokoTutup,
+  factory AlasanGagal.fromJson(Map<String, dynamic> j) => AlasanGagal(
+    kode: j['kode'] as String,
+    nama: j['nama'] as String,
+    dihitung: j['dihitung'] as bool,
+    aktif: j['aktif'] as bool,
   );
 }
 
 /// Batas percobaan per tujuan, ditambah satu tiap sales menolak pengajuan pulang.
 const batasPercobaan = 3;
 const maksTolakPulang = 2;
+
+/// Satu baris tabel `daftar_status_kerja`.
+class StatusKerja {
+  const StatusKerja({
+    required this.kode,
+    required this.nama,
+    this.aktif = true,
+  });
+  final String kode;
+  final String nama;
+  final bool aktif;
+
+  factory StatusKerja.fromJson(Map<String, dynamic> j) => StatusKerja(
+    kode: j['kode'] as String,
+    nama: j['nama'] as String,
+    aktif: j['aktif'] as bool,
+  );
+}
 
 class PercobaanKirim {
   const PercobaanKirim({
@@ -1202,7 +1223,15 @@ class PercobaanKirim {
     id: j['id'] as String,
     stopId: j['stop_id'] as String,
     nomor: (j['nomor'] as num).toInt(),
-    alasan: AlasanGagal.parse(j['alasan'] as String),
+    // `dihitung` dan nama dibaca dari catatan saat kejadian, jadi riwayat tak berubah
+    // bila kebijakan alasan diubah kemudian.
+    alasan: AlasanGagal(
+      kode: j['alasan'] as String,
+      nama:
+          (j['alasan_gagal'] as Map?)?['nama'] as String? ??
+          j['alasan'] as String,
+      dihitung: j['dihitung'] as bool? ?? true,
+    ),
     waktu: DateTime.parse(j['waktu'] as String).toLocal(),
     fotoPath: j['foto_path'] as String,
     jarakM: (j['jarak_m'] as num?)?.toDouble(),

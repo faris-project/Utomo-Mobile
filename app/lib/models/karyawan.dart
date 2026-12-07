@@ -32,14 +32,8 @@ enum KolomHr {
     'status_kerja',
     'Status kerja',
     'Kepegawaian',
+    // Pilihan dibaca dari tabel `daftar_status_kerja` (statusKerjaProvider), bukan ditulis di sini.
     tipe: TipeIsi.pilihan,
-    pilihan: [
-      ('tetap', 'Tetap'),
-      ('kontrak', 'Kontrak'),
-      ('percobaan', 'Percobaan'),
-      ('magang', 'Magang'),
-      ('berhenti', 'Berhenti'),
-    ],
   ),
   jabatan(
     'jabatan',

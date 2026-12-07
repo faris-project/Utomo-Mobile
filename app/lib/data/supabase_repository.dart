@@ -579,7 +579,9 @@ class SupabaseRepository implements Repository {
   Future<List<PercobaanKirim>> percobaan(String stopId) async {
     final rows = await _db
         .from('percobaan_kirim')
-        .select('id, stop_id, nomor, alasan, waktu, foto_path, jarak_m')
+        .select(
+          'id, stop_id, nomor, alasan, dihitung, waktu, foto_path, jarak_m, alasan_gagal(nama)',
+        )
         .eq('stop_id', stopId)
         .order('nomor');
     return rows.map<PercobaanKirim>(PercobaanKirim.fromJson).toList();
@@ -588,7 +590,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<int> catatPercobaan(
     String stopId,
-    AlasanGagal alasan,
+    String alasan,
     Uint8List foto, {
     required double lat,
     required double lng,
@@ -611,7 +613,7 @@ class SupabaseRepository implements Repository {
       'catat_percobaan',
       params: {
         'p_stop': stopId,
-        'p_alasan': alasan.kode,
+        'p_alasan': alasan,
         'p_foto': path,
         'p_lat': lat,
         'p_lng': lng,
@@ -874,6 +876,40 @@ class SupabaseRepository implements Repository {
   Future<void> aturAkunAktif(String profileId, bool aktif) => _db.rpc(
     'atur_akun_aktif',
     params: {'p_profile': profileId, 'p_aktif': aktif},
+  );
+
+  @override
+  Future<List<AlasanGagal>> alasanGagal() async {
+    final rows = await _db.from('alasan_gagal').select().order('urutan');
+    return rows.map<AlasanGagal>(AlasanGagal.fromJson).toList();
+  }
+
+  @override
+  Future<void> aturAlasanGagal(
+    String kode,
+    String nama,
+    bool dihitung,
+    bool aktif,
+  ) => _db.rpc(
+    'atur_alasan_gagal',
+    params: {
+      'p_kode': kode,
+      'p_nama': nama,
+      'p_dihitung': dihitung,
+      'p_aktif': aktif,
+    },
+  );
+
+  @override
+  Future<List<StatusKerja>> statusKerja() async {
+    final rows = await _db.from('daftar_status_kerja').select().order('urutan');
+    return rows.map<StatusKerja>(StatusKerja.fromJson).toList();
+  }
+
+  @override
+  Future<void> aturStatusKerja(String kode, String nama, bool aktif) => _db.rpc(
+    'atur_status_kerja',
+    params: {'p_kode': kode, 'p_nama': nama, 'p_aktif': aktif},
   );
 
   @override

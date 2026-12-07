@@ -144,7 +144,7 @@ abstract class Repository {
   /// percobaan yang dihitung sampai sekarang.
   Future<int> catatPercobaan(
     String stopId,
-    AlasanGagal alasan,
+    String alasan,
     Uint8List foto, {
     required double lat,
     required double lng,
@@ -246,6 +246,23 @@ abstract class Repository {
 
   /// HR menonaktifkan atau mengaktifkan akun karyawan.
   Future<void> aturAkunAktif(String profileId, bool aktif);
+
+  /// Alasan gagal kirim (termasuk yang nonaktif; filter `aktif` di UI).
+  Future<List<AlasanGagal>> alasanGagal();
+
+  /// Owner: tambah atau ubah alasan gagal kirim.
+  Future<void> aturAlasanGagal(
+    String kode,
+    String nama,
+    bool dihitung,
+    bool aktif,
+  );
+
+  /// Status kerja karyawan (termasuk yang nonaktif; filter `aktif` di UI).
+  Future<List<StatusKerja>> statusKerja();
+
+  /// Owner atau HR pusat: tambah atau ubah status kerja.
+  Future<void> aturStatusKerja(String kode, String nama, bool aktif);
 
   /// Semua jenis cuti (termasuk yang nonaktif; filter `aktif` di UI).
   Future<List<JenisCuti>> jenisCuti();

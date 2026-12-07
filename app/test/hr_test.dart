@@ -382,4 +382,52 @@ void mainCuti() {
       9 - hariKerja(besok, lusa),
     );
   });
+
+  test(
+    'alasan gagal kirim dan status kerja: tabel referensi dan hak mengatur',
+    () async {
+      final repo = DemoRepository(contoh: true);
+      await repo.login('sales@demo', 'x');
+      expect(
+        (await repo.alasanGagal()).where((a) => !a.dihitung).map((a) => a.kode),
+        ['kendala_internal'],
+      );
+      expect(
+        () => repo.aturAlasanGagal('jalan_banjir', 'Jalan banjir', false, true),
+        throwsException,
+      );
+      expect(
+        () => repo.aturStatusKerja('honorer', 'Honorer', true),
+        throwsException,
+      );
+
+      await repo.login('hr@demo', 'x');
+      expect(
+        () => repo.aturAlasanGagal('jalan_banjir', 'Jalan banjir', false, true),
+        throwsException,
+        reason: 'alasan gagal kirim hanya Owner',
+      );
+      await repo.aturStatusKerja('honorer', 'Honorer', true);
+      expect(
+        (await repo.statusKerja()).any((s) => s.kode == 'honorer'),
+        isTrue,
+      );
+      await repo.aturStatusKerja('honorer', 'Honorer', false);
+      expect(
+        (await repo.statusKerja()).firstWhere((s) => s.kode == 'honorer').aktif,
+        isFalse,
+      );
+
+      await repo.login('owner@demo', 'x');
+      await repo.aturAlasanGagal('jalan_banjir', 'Jalan banjir', false, true);
+      expect(
+        (await repo.alasanGagal()).any((a) => a.kode == 'jalan_banjir'),
+        isTrue,
+      );
+      expect(
+        () => repo.aturAlasanGagal('Ada Spasi', 'X', true, true),
+        throwsException,
+      );
+    },
+  );
 }

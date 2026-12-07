@@ -180,7 +180,7 @@ class AksiTujuanKurir extends ConsumerWidget {
           .read(repositoryProvider)
           .catatPercobaan(
             s.id,
-            hasil.alasan,
+            hasil.alasan.kode,
             hasil.foto,
             lat: lokasi.posisi.latitude,
             lng: lokasi.posisi.longitude,
@@ -195,15 +195,15 @@ class _HasilPercobaan {
   final Uint8List foto;
 }
 
-class _LembarPercobaan extends StatefulWidget {
+class _LembarPercobaan extends ConsumerStatefulWidget {
   const _LembarPercobaan({required this.customer});
   final String customer;
 
   @override
-  State<_LembarPercobaan> createState() => _LembarPercobaanState();
+  ConsumerState<_LembarPercobaan> createState() => _LembarPercobaanState();
 }
 
-class _LembarPercobaanState extends State<_LembarPercobaan> {
+class _LembarPercobaanState extends ConsumerState<_LembarPercobaan> {
   AlasanGagal? _alasan;
   Uint8List? _foto;
   String? _galat;
@@ -246,7 +246,10 @@ class _LembarPercobaanState extends State<_LembarPercobaan> {
               onChanged: (v) => setState(() => _alasan = v),
               child: Column(
                 children: [
-                  for (final a in AlasanGagal.values)
+                  for (final a
+                      in (ref.watch(alasanGagalProvider).value ??
+                              const <AlasanGagal>[])
+                          .where((a) => a.aktif))
                     RadioListTile<AlasanGagal>(
                       value: a,
                       title: Text(a.label),

@@ -154,7 +154,7 @@ class DemoRepository implements Repository {
     for (var n = 0; n < batasPercobaan; n++) {
       await catatPercobaan(
         gagal,
-        AlasanGagal.tokoTutup,
+        'toko_tutup',
         Uint8List.fromList(const [1]),
         lat: -7.388,
         lng: 109.364,
@@ -1285,6 +1285,83 @@ class DemoRepository implements Repository {
     );
   }
 
+  final _alasanGagal = <AlasanGagal>[
+    const AlasanGagal(kode: 'toko_tutup', nama: 'Toko tutup', dihitung: true),
+    const AlasanGagal(
+      kode: 'penerima_tidak_ada',
+      nama: 'Penerima tidak ada',
+      dihitung: true,
+    ),
+    const AlasanGagal(
+      kode: 'alamat_salah',
+      nama: 'Alamat salah atau tidak ketemu',
+      dihitung: true,
+    ),
+    const AlasanGagal(
+      kode: 'customer_menolak',
+      nama: 'Customer menolak barang',
+      dihitung: true,
+    ),
+    const AlasanGagal(
+      kode: 'kendala_internal',
+      nama: 'Kendala kendaraan atau cuaca',
+      dihitung: false,
+    ),
+  ];
+  final _statusKerja = <StatusKerja>[
+    const StatusKerja(kode: 'tetap', nama: 'Tetap'),
+    const StatusKerja(kode: 'kontrak', nama: 'Kontrak'),
+    const StatusKerja(kode: 'percobaan', nama: 'Percobaan'),
+    const StatusKerja(kode: 'magang', nama: 'Magang'),
+    const StatusKerja(kode: 'berhenti', nama: 'Berhenti'),
+  ];
+
+  @override
+  Future<List<AlasanGagal>> alasanGagal() async => List.of(_alasanGagal);
+
+  @override
+  Future<void> aturAlasanGagal(
+    String kode,
+    String nama,
+    bool dihitung,
+    bool aktif,
+  ) async {
+    if (_session!.role != UserRole.owner) {
+      throw Exception('Hanya Owner yang mengatur alasan gagal kirim');
+    }
+    if (!RegExp(r'^[a-z_]{2,30}$').hasMatch(kode)) {
+      throw Exception('Kode alasan 2 sampai 30 huruf kecil');
+    }
+    if (nama.trim().isEmpty) throw Exception('Isi nama alasan');
+    final a = AlasanGagal(
+      kode: kode,
+      nama: nama.trim(),
+      dihitung: dihitung,
+      aktif: aktif,
+    );
+    final i = _alasanGagal.indexWhere((e) => e.kode == kode);
+    i >= 0 ? _alasanGagal[i] = a : _alasanGagal.add(a);
+  }
+
+  @override
+  Future<List<StatusKerja>> statusKerja() async => List.of(_statusKerja);
+
+  @override
+  Future<void> aturStatusKerja(String kode, String nama, bool aktif) async {
+    final me = _session!;
+    if (me.role != UserRole.owner &&
+        !(me.role == UserRole.hr && me.cabangId == null)) {
+      throw Exception('Hanya Owner atau HR pusat yang mengatur status kerja');
+    }
+    if (!RegExp(r'^[a-z_]{2,30}$').hasMatch(kode)) {
+      throw Exception('Kode status 2 sampai 30 huruf kecil');
+    }
+    if (nama.trim().isEmpty) throw Exception('Isi nama status kerja');
+    final s = StatusKerja(kode: kode, nama: nama.trim(), aktif: aktif);
+    final i = _statusKerja.indexWhere((e) => e.kode == kode);
+    i >= 0 ? _statusKerja[i] = s : _statusKerja.add(s);
+  }
+
   final _percobaan = <PercobaanKirim>[];
   final _pulang = <PermintaanPulang>[];
 
@@ -1304,7 +1381,7 @@ class DemoRepository implements Repository {
   @override
   Future<int> catatPercobaan(
     String stopId,
-    AlasanGagal alasan,
+    String kodeAlasan,
     Uint8List foto, {
     required double lat,
     required double lng,
@@ -1313,6 +1390,10 @@ class DemoRepository implements Repository {
     if (_pulangMenunggu(stopId)) {
       throw Exception('Pengajuan pulang menunggu keputusan sales');
     }
+    final alasan = _alasanGagal
+        .where((a) => a.kode == kodeAlasan && a.aktif)
+        .firstOrNull;
+    if (alasan == null) throw Exception('Pilih alasan dari daftar');
     if (foto.isEmpty) throw Exception('Foto bukti wajib');
     if (alasan.dihitung && _dihitung(stopId) >= _diizinkan(stopId)) {
       throw Exception('Batas percobaan tercapai; ajukan pulang ke sales');
@@ -2029,7 +2110,11 @@ class DemoRepository implements Repository {
     if (k == KolomHr.nikKtp && !RegExp(r'^[0-9]{16}$').hasMatch(v)) {
       throw Exception('NIK KTP harus 16 digit');
     }
-    if (k.tipe == TipeIsi.pilihan && !k.opsi.any((o) => o.$1 == v)) {
+    if (k == KolomHr.statusKerja) {
+      if (!_statusKerja.any((s) => s.kode == v && s.aktif)) {
+        throw Exception('${k.label} tidak dikenal');
+      }
+    } else if (k.tipe == TipeIsi.pilihan && !k.opsi.any((o) => o.$1 == v)) {
       throw Exception('${k.label} tidak dikenal');
     }
     return v;

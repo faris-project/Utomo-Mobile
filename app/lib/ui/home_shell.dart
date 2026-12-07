@@ -16,6 +16,7 @@ import 'pengaturan_produk.dart';
 import 'pengiriman_page.dart';
 import 'penugasan_tim.dart';
 import 'pesanan_list.dart';
+import 'referensi.dart';
 import 'stok_page.dart';
 
 /// Menu yang sedang aktif, dikenali dari labelnya supaya halaman lain bisa pindah menu tanpa tahu urutan.
@@ -162,6 +163,16 @@ class HomeShell extends ConsumerWidget {
               Navigator.of(context).push<void>(
                 MaterialPageRoute(builder: (_) => const KelolaUser()),
               );
+            } else if (v == 'alasan') {
+              showDialog<void>(
+                context: context,
+                builder: (_) => const DialogAlasanGagal(),
+              );
+            } else if (v == 'statuskerja') {
+              showDialog<void>(
+                context: context,
+                builder: (_) => const DialogStatusKerja(),
+              );
             } else if (v == 'keluar') {
               ref.read(navMenuProvider.notifier).go('Beranda');
               ref.read(sessionProvider.notifier).logout();
@@ -224,6 +235,17 @@ class HomeShell extends ConsumerWidget {
               const PopupMenuItem(
                 value: 'batas',
                 child: Text('Batas jawab pulang'),
+              ),
+            if (profile.role == UserRole.owner)
+              const PopupMenuItem(
+                value: 'alasan',
+                child: Text('Alasan gagal kirim'),
+              ),
+            if (profile.role == UserRole.owner ||
+                (profile.role == UserRole.hr && profile.cabangId == null))
+              const PopupMenuItem(
+                value: 'statuskerja',
+                child: Text('Status kerja'),
               ),
             if (profile.role.bisaKelolaUser)
               const PopupMenuItem(value: 'user', child: Text('Kelola user')),
