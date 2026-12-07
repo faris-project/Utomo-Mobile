@@ -20,6 +20,7 @@ class AnalisaPage extends StatelessWidget {
     initialIndex: tabAwal,
     child: const Column(
       children: [
+        Align(alignment: Alignment.centerLeft, child: FilterCabang()),
         TabBar(
           tabs: [
             Tab(text: 'Wilayah'),

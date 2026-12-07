@@ -227,9 +227,12 @@ class Pengguna {
 }
 
 class Cabang {
-  const Cabang({required this.id, required this.nama});
+  const Cabang({required this.id, required this.nama, this.provinsi});
   final String id;
   final String nama;
+
+  /// Provinsi kantor, untuk mengelompokkan perbandingan per area. Kosong bila belum diisi.
+  final String? provinsi;
 }
 
 class Customer {
@@ -493,8 +496,11 @@ class WilayahStat {
     required this.kontribusiPersen,
     required this.status,
     required this.skorPrioritas,
+    this.cabangId,
   });
 
+  /// Kantor tempat kecamatan ini dilayani; kosong bila tidak diketahui (tidak ikut disaring).
+  final String? cabangId;
   final String kecamatanId;
   final String kecamatan;
   final int jumlahCustomer;

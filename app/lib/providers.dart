@@ -13,7 +13,7 @@ import 'models/models.dart';
 final repositoryProvider = Provider<Repository>(
   (ref) => AppConfig.useSupabase
       ? SupabaseRepository(Supabase.instance.client)
-      : DemoRepository(contoh: true),
+      : DemoRepository(contoh: true, banyakCabang: true),
 );
 
 /// Sesi login. null = belum login.
@@ -39,11 +39,34 @@ final sessionProvider = AsyncNotifierProvider<SessionNotifier, Profile?>(
   SessionNotifier.new,
 );
 
+/// Kantor yang sedang dipilih Owner atau RM untuk menyaring Beranda, Customer, Pesanan, dan
+/// Analisa. null = semua kantor. Kembali ke semua kantor saat sesi berganti.
+class CabangFilterNotifier extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(sessionProvider);
+    return null;
+  }
+
+  void pilih(String? id) => state = id;
+}
+
+final cabangFilterProvider = NotifierProvider<CabangFilterNotifier, String?>(
+  CabangFilterNotifier.new,
+);
+
 final customersProvider = FutureProvider<List<Customer>>((ref) async {
   final profile = ref.watch(sessionProvider).value;
-  return ref
+  final cabang = ref.watch(cabangFilterProvider);
+  final semua = await ref
       .read(repositoryProvider)
       .customers(milikSaya: profile?.role == UserRole.sales);
+  return cabang == null
+      ? semua
+      : [
+          for (final c in semua)
+            if (c.cabangId == cabang) c,
+        ];
 });
 
 final produkProvider = FutureProvider<List<Produk>>((ref) async {
@@ -143,12 +166,30 @@ final tampilanCustomerProvider =
 
 final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {
   ref.watch(sessionProvider);
-  return ref.read(repositoryProvider).pesanan();
+  final cabang = ref.watch(cabangFilterProvider);
+  final semua = await ref.read(repositoryProvider).pesanan();
+  if (cabang == null) return semua;
+  // Cabang pesanan diketahui dari customernya (sama dengan perbandingan cabang di Beranda).
+  final milik = {
+    for (final c in await ref.read(repositoryProvider).customers())
+      if (c.cabangId == cabang) c.id,
+  };
+  return [
+    for (final p in semua)
+      if (milik.contains(p.customerId)) p,
+  ];
 });
 
 final analisaProvider = FutureProvider<List<WilayahStat>>((ref) async {
   ref.watch(sessionProvider);
-  return ref.read(repositoryProvider).analisaWilayah();
+  final cabang = ref.watch(cabangFilterProvider);
+  final semua = await ref.read(repositoryProvider).analisaWilayah();
+  return cabang == null
+      ? semua
+      : [
+          for (final w in semua)
+            if (w.cabangId == null || w.cabangId == cabang) w,
+        ];
 });
 
 final salesStatProvider = FutureProvider<List<SalesStat>>((ref) async {

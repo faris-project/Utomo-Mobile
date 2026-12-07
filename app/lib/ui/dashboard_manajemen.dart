@@ -45,6 +45,7 @@ class DashboardManajemen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const CatatanDataUji(),
+          const Align(alignment: Alignment.centerLeft, child: FilterCabang()),
           if (_role == UserRole.owner) const KartuPermintaanPulang(),
           if (_role == UserRole.owner)
             KartuPermintaanHr(
@@ -83,6 +84,7 @@ class DashboardManajemen extends ConsumerWidget {
                   if (_role == UserRole.branchManager)
                     _PerSupervisor(pesanan: list),
                   if (lintasCabang) _PerCabang(pesanan: list),
+                  if (lintasCabang) _PerProvinsi(pesanan: list),
                   if (_role == UserRole.branchManager ||
                       _role == UserRole.owner)
                     _AlurGudang(r: r, role: _role),
@@ -123,18 +125,27 @@ class _Cakupan extends ConsumerWidget {
     final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
     final tim = ref.watch(strukturTimProvider).value ?? const <AnggotaTim>[];
     final sales = tim.where((a) => a.role == UserRole.sales).length;
-    final teks = switch (profile.role) {
-      UserRole.supervisor => 'Tim Anda${sales == 0 ? '' : ' · $sales sales'}',
-      UserRole.branchManager =>
-        'Cabang ${cabang.where((c) => c.id == profile.cabangId).map((c) => c.nama).firstOrNull ?? ''}'
-                '${sales == 0 ? '' : ' · $sales sales'}'
-            .trim(),
-      UserRole.regionalManager =>
-        cabang.isEmpty
-            ? 'Cabang yang Anda kelola'
-            : '${cabang.length} cabang yang Anda kelola',
-      _ => cabang.isEmpty ? 'Semua cabang' : 'Semua cabang (${cabang.length})',
-    };
+    final dipilih = ref.watch(cabangFilterProvider);
+    final cabangDipilih = cabang.where((c) => c.id == dipilih).firstOrNull;
+    final teks = cabangDipilih != null
+        ? 'Cabang ${cabangDipilih.nama}'
+              '${cabangDipilih.provinsi == null ? '' : ' · ${cabangDipilih.provinsi}'}'
+        : switch (profile.role) {
+            UserRole.supervisor =>
+              'Tim Anda${sales == 0 ? '' : ' · $sales sales'}',
+            UserRole.branchManager =>
+              'Cabang ${cabang.where((c) => c.id == profile.cabangId).map((c) => c.nama).firstOrNull ?? ''}'
+                      '${sales == 0 ? '' : ' · $sales sales'}'
+                  .trim(),
+            UserRole.regionalManager =>
+              cabang.isEmpty
+                  ? 'Cabang yang Anda kelola'
+                  : '${cabang.length} cabang yang Anda kelola',
+            _ =>
+              cabang.isEmpty
+                  ? 'Semua cabang'
+                  : 'Semua cabang (${cabang.length})',
+          };
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Text(teks, style: t.titleMedium),
@@ -524,6 +535,34 @@ class _Banding extends StatelessWidget {
                   onTap: onTap,
                 ),
             ]),
+    );
+  }
+}
+
+/// RM dan Owner: omzet per provinsi, hanya bila kantor tersebar di lebih dari satu provinsi.
+class _PerProvinsi extends ConsumerWidget {
+  const _PerProvinsi({required this.pesanan});
+  final List<Pesanan> pesanan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final customers = ref.watch(customersProvider).value ?? const <Customer>[];
+    final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final provinsi = {for (final c in cabang) c.id: c.provinsi};
+    if (provinsi.values.whereType<String>().toSet().length < 2) {
+      return const SizedBox.shrink();
+    }
+    final cabangCustomer = {for (final c in customers) c.id: c.cabangId};
+    final unit = kelompokkan(
+      pesanan,
+      (p) => provinsi[cabangCustomer[p.customerId]],
+      lainnya: 'Provinsi belum diisi',
+    );
+    return _Banding(
+      judul: 'Perbandingan provinsi',
+      kosong: 'Belum ada data provinsi.',
+      unit: unit,
+      onTap: () => ref.read(navMenuProvider.notifier).go('Pesanan'),
     );
   }
 }

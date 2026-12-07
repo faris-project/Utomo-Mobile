@@ -15,10 +15,15 @@ import 'repository.dart';
 /// kasar (bukan batas resmi), customer dan omzet dibuat acak dengan seed tetap.
 class DemoRepository implements Repository {
   /// [contoh] mengisi pesanan dan pengiriman di berbagai tahap (lihat [isiContoh]).
-  DemoRepository({bool contoh = false}) {
+  DemoRepository({bool contoh = false, this.banyakCabang = false}) {
     _generate();
+    if (banyakCabang) _generateCabangLain();
     if (contoh) unawaited(isiContoh());
   }
+
+  /// Menambah tiga kantor di kabupaten dan provinsi lain, dengan data sedikit saja, supaya
+  /// tampilan Owner dan RM terlihat penuh (filter, perbandingan cabang dan provinsi).
+  final bool banyakCabang;
 
   /// Data contoh alur pesanan lewat API repository yang sama dengan aplikasi, supaya
   /// tiap kondisi bisa dilihat di demo: draft, menunggu BM/RM/Owner, ditolak (tingkat 1
@@ -164,6 +169,30 @@ class DemoRepository implements Repository {
   }
 
   static const cabangId = 'pbg';
+
+  // id, nama kabupaten/kota, provinsi
+  static const _cabangLain = <(String, String, String)>[
+    ('cbn', 'Cirebon', 'Jawa Barat'),
+    ('mlg', 'Malang', 'Jawa Timur'),
+    ('smn', 'Sleman', 'DI Yogyakarta'),
+  ];
+
+  // cabang, kecamatan, lat, lng
+  static const _kecamatanLain = <(String, String, double, double)>[
+    ('cbn', 'Harjamukti', -6.760, 108.540),
+    ('cbn', 'Kesambi', -6.730, 108.550),
+    ('cbn', 'Lemahwungkuk', -6.715, 108.570),
+    ('cbn', 'Kejaksan', -6.705, 108.555),
+    ('mlg', 'Klojen', -7.980, 112.630),
+    ('mlg', 'Lowokwaru', -7.940, 112.620),
+    ('mlg', 'Blimbing', -7.950, 112.650),
+    ('mlg', 'Sukun', -8.000, 112.610),
+    ('smn', 'Depok', -7.760, 110.400),
+    ('smn', 'Mlati', -7.740, 110.350),
+    ('smn', 'Gamping', -7.800, 110.320),
+    ('smn', 'Kalasan', -7.770, 110.470),
+  ];
+
   static const _jarakValidM = 100.0;
 
   // nama, lat, lng, bobot sebaran customer
@@ -298,6 +327,128 @@ class DemoRepository implements Repository {
       ));
     }
     _isiAbsensiDemo(now);
+  }
+
+  /// Tiga kantor tambahan: BM dan dua sales per kantor, 24 customer, dan 10 pesanan terkirim
+  /// yang tersebar dalam lima bulan, dengan skala omzet berbeda per kantor.
+  void _generateCabangLain() {
+    final skala = {'cbn': 1.0, 'mlg': 1.5, 'smn': 0.7};
+    final rnd = Random(7);
+    const kategori = [
+      Kategori.tokoBangunan,
+      Kategori.kontraktor,
+      Kategori.aplikator,
+      Kategori.subdistributor,
+    ];
+    const status = [
+      CustomerStatus.aktif,
+      CustomerStatus.aktif,
+      CustomerStatus.aktif,
+      CustomerStatus.pasif,
+      CustomerStatus.prospek,
+    ];
+    final sekarang = DateTime.now();
+    for (final (id, kab, _) in _cabangLain) {
+      final kec = _kecamatanLain.where((k) => k.$1 == id).toList();
+      final sales = ['$id-s1', '$id-s2'];
+      _pengguna.addAll([
+        Pengguna(
+          id: '$id-bm',
+          nama: 'BM $kab',
+          role: UserRole.branchManager,
+          cabangId: id,
+          cabangNama: kab,
+          aktif: true,
+        ),
+        for (final (i, s) in sales.indexed)
+          Pengguna(
+            id: s,
+            nama: 'Sales $kab ${i + 1}',
+            role: UserRole.sales,
+            cabangId: id,
+            cabangNama: kab,
+            aktif: true,
+          ),
+      ]);
+      for (final k in kec) {
+        _potensi[k.$2] = 18 + rnd.nextInt(30);
+      }
+      final milik = <Customer>[];
+      for (var g = 1; g <= 24; g++) {
+        final k = kec[g % kec.length];
+        final kat = kategori[g % kategori.length];
+        final st = status[g % status.length];
+        final potensi = (6 + g % 14) * 1000000.0 * skala[id]!;
+        final c = Customer(
+          id: '$id-c$g',
+          cabangId: id,
+          nama: '[DUMMY] ${kat.label} $kab $g',
+          pemilik: 'Pemilik $kab $g',
+          whatsapp: '08${(2000000000 + g * 7919).toString().padLeft(10, '0')}',
+          alamat: 'Kec. ${k.$2}, $kab',
+          kecamatan: k.$2,
+          kategori: kat,
+          status: st,
+          produk: [_produk[g % _produk.length]],
+          potensiOmzet: potensi,
+          salesId: sales[g % 2],
+          lokasi: LatLng(
+            k.$3 + (rnd.nextDouble() - 0.5) * 0.03,
+            k.$4 + (rnd.nextDouble() - 0.5) * 0.03,
+          ),
+        );
+        milik.add(c);
+        _customers.add(c);
+        if (st == CustomerStatus.aktif) {
+          _omzetBulanan[c.id] = [
+            for (var m = 0; m < 6; m++)
+              (potensi * (0.3 + rnd.nextDouble() * 0.9) / 1000).round() *
+                  1000.0,
+          ];
+        }
+        if (g % 3 != 0) {
+          _kunjungan.add((
+            customerId: c.id,
+            salesId: c.salesId!,
+            waktu: sekarang.subtract(
+              Duration(days: rnd.nextInt(28), hours: rnd.nextInt(8)),
+            ),
+            valid: rnd.nextDouble() > 0.15,
+            jarak: null,
+            tanda: const [],
+          ));
+        }
+      }
+      final aktif = milik
+          .where((c) => c.status == CustomerStatus.aktif)
+          .toList();
+      for (var n = 0; n < 10; n++) {
+        final c = aktif[n % aktif.length];
+        final hariLalu = 3 + n * 15 + rnd.nextInt(6);
+        final tanggal = sekarang.subtract(Duration(days: hariLalu));
+        final total = ((4 + rnd.nextInt(14)) * 1000000 * skala[id]!)
+            .roundToDouble();
+        _pesanan.add(
+          Pesanan(
+            id: 'ps-$id-$n',
+            kode:
+                'PS-${id.toUpperCase()}-${(n + 1).toString().padLeft(3, '0')}',
+            customerId: c.id,
+            customerNama: c.nama,
+            salesId: c.salesId!,
+            salesNama: c.salesId!.endsWith('1')
+                ? 'Sales $kab 1'
+                : 'Sales $kab 2',
+            tanggal: tanggal,
+            status: PesananStatus.disetujui,
+            tahapSetuju: 3,
+            total: total,
+            siapAt: tanggal.add(const Duration(days: 1)),
+            terkirimAt: tanggal.add(const Duration(days: 3)),
+          ),
+        );
+      }
+    }
   }
 
   // Riwayat absensi tiruan 5 hari terakhir; sebagian ditandai agar tampilan tinjauan terlihat.
@@ -643,7 +794,13 @@ class DemoRepository implements Repository {
     final totalOmzet = omzetKec.values.fold<double>(0, (a, b) => a + b);
 
     final hasil = <WilayahStat>[];
-    for (final k in _kecamatan) {
+    final semuaKecamatan = [
+      for (final k in _kecamatan) (k.$1, cabangId),
+      if (banyakCabang)
+        for (final k in _kecamatanLain) (k.$2, k.$1),
+    ];
+    for (final (kecNama, kecCabang) in semuaKecamatan) {
+      final k = (kecNama,);
       final cust = list.where((c) => c.kecamatan == k.$1);
       final aktif = cust.where((c) => c.status == CustomerStatus.aktif).length;
       // Potensi tiruan tidak boleh lebih kecil dari customer aktif (penetrasi > 100% menyesatkan).
@@ -652,6 +809,7 @@ class DemoRepository implements Repository {
       final omzet = omzetKec[k.$1] ?? 0;
       hasil.add(
         WilayahStat(
+          cabangId: kecCabang,
           kecamatanId: k.$1,
           kecamatan: k.$1,
           jumlahCustomer: cust.length,
@@ -983,9 +1141,18 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<Cabang>> cabangAktif() async => const [
-    Cabang(id: cabangId, nama: 'Purbalingga'),
-  ];
+  Future<List<Cabang>> cabangAktif() async {
+    final semua = [
+      const Cabang(id: cabangId, nama: 'Purbalingga', provinsi: 'Jawa Tengah'),
+      if (banyakCabang)
+        for (final c in _cabangLain)
+          Cabang(id: c.$1, nama: c.$2, provinsi: c.$3),
+    ];
+    final milikku = _session?.cabangId;
+    return milikku == null
+        ? semua
+        : semua.where((c) => c.id == milikku).toList();
+  }
 
   @override
   Future<void> simpanPengguna(Pengguna p) async {
@@ -2730,6 +2897,8 @@ class DemoRepository implements Repository {
   @override
   Future<List<JamKerja>> jamKerja() async => [
     JamKerja(cabangId, 'Purbalingga', _jamMasuk, _toleransi),
+    if (banyakCabang)
+      for (final c in _cabangLain) JamKerja(c.$1, c.$2, _jamMasuk, _toleransi),
   ];
 
   @override

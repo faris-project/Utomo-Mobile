@@ -44,6 +44,7 @@ class CustomerPage extends ConsumerWidget {
     return KolomTengah(
       child: Column(
         children: [
+          const Align(alignment: Alignment.centerLeft, child: FilterCabang()),
           if (bisaRetensi)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),

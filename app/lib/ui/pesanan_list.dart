@@ -46,6 +46,7 @@ class _PesananListState extends ConsumerState<PesananList> {
     return KolomTengah(
       child: Column(
         children: [
+          const Align(alignment: Alignment.centerLeft, child: FilterCabang()),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
             child: Row(

@@ -1,6 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../config.dart';
+import '../models/models.dart';
+import '../providers.dart';
 import 'theme.dart';
 
 /// Titik berwarna + teks netral. Warna hanya di titik supaya teks selalu terbaca.
@@ -315,4 +318,51 @@ class _DialogTeksState extends State<DialogTeks> {
       ),
     ],
   );
+}
+
+/// Pilih kantor untuk Owner dan RM: menyaring Beranda, Customer, Pesanan, dan Analisa. Tidak
+/// tampil bila hanya ada satu kantor atau untuk peran yang terikat satu cabang.
+class FilterCabang extends ConsumerWidget {
+  const FilterCabang({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(sessionProvider).value?.role;
+    if (role != UserRole.owner && role != UserRole.regionalManager) {
+      return const SizedBox.shrink();
+    }
+    final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    if (cabang.length < 2) return const SizedBox.shrink();
+    final pilih = ref.watch(cabangFilterProvider);
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: const Text('Semua kantor'),
+              selected: pilih == null,
+              onSelected: (_) =>
+                  ref.read(cabangFilterProvider.notifier).pilih(null),
+            ),
+          ),
+          for (final c in cabang)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Tooltip(
+                message: c.provinsi ?? c.nama,
+                child: ChoiceChip(
+                  label: Text(c.nama),
+                  selected: pilih == c.id,
+                  onSelected: (_) =>
+                      ref.read(cabangFilterProvider.notifier).pilih(c.id),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
