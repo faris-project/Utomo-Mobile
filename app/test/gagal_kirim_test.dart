@@ -47,7 +47,7 @@ void main() {
     testWidgets(
       'Kurir: tujuan dengan pengajuan pulang menunggu sales, ${lebar.toInt()} px',
       (t) async {
-        await _masuk(t, 'Kurir', Size(lebar, 900));
+        await _masuk(t, 'Kurir', Size(lebar, 1800));
         await t.tap(find.text('Pengiriman').last);
         await t.pumpAndSettle();
         await t.tap(find.textContaining('3 tujuan'));

@@ -137,8 +137,29 @@ class _PengirimanPageState extends ConsumerState<PengirimanPage> {
                         judul: 'Tidak ada pengiriman di status ini',
                         pesan: 'Pilih status lain di atas.',
                       ),
+                    if (tampil.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: StripAngka([
+                          Angka('Pengiriman', '${tampil.length}'),
+                          Angka(
+                            'Berjalan',
+                            '${tampil.where((g) => g.status == PengirimanStatus.berangkat).length}',
+                            warna: warnaPerhatian,
+                          ),
+                          Angka(
+                            'Terkirim',
+                            '${tampil.fold<int>(0, (a, g) => a + g.stops.where((s) => s.status == StopStatus.terkirim).length)}'
+                                '/${tampil.fold<int>(0, (a, g) => a + g.stops.length)}',
+                            warna: warnaBaik,
+                          ),
+                        ]),
+                      ),
                     for (final g in tampil)
-                      _BarisPengiriman(g: g, kurir: kurir),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                        child: _BarisPengiriman(g: g, kurir: kurir),
+                      ),
                     if (kurir) _CustomerBaruDiantar(rows: rows),
                   ],
                 );
@@ -277,70 +298,93 @@ class _BarisPengiriman extends StatelessWidget {
     final kirim = g.stops.where((s) => s.status == StopStatus.terkirim).length;
     final gagal = g.stops.where((s) => s.status == StopStatus.gagal).length;
     final sisa = n - kirim - gagal;
-    return InkWell(
-      onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: (_) => PengirimanDetail(id: g.id)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text('$n tujuan', style: t.titleSmall)),
-                LabelStatus(g.status.label, _warna(g.status)),
-                const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
-              ],
-            ),
-            const SizedBox(height: 6),
-            if (n > 0)
-              Semantics(
-                label: '$kirim terkirim, $gagal gagal, $sisa belum selesai',
-                child: ExcludeSemantics(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: SizedBox(
-                      height: 8,
-                      child: Row(
-                        children: [
-                          if (kirim > 0)
-                            Expanded(
-                              flex: kirim,
-                              child: Container(color: warnaGrafikPilih),
-                            ),
-                          if (gagal > 0) ...[
-                            if (kirim > 0) const SizedBox(width: 2),
-                            Expanded(
-                              flex: gagal,
-                              child: Container(color: warnaBuruk),
-                            ),
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => PengirimanDetail(id: g.id)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  AvatarInisial(
+                    nama: g.kurirNama,
+                    warna: _warna(g.status),
+                    ikon: Icons.local_shipping_outlined,
+                    ukuran: 36,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      kurir ? '$n tujuan' : '${g.kurirNama} · $n tujuan',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.titleSmall,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 140),
+                    child: LabelStatus(g.status.label, _warna(g.status)),
+                  ),
+                  const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
+                ],
+              ),
+              const SizedBox(height: 6),
+              if (n > 0)
+                Semantics(
+                  label: '$kirim terkirim, $gagal gagal, $sisa belum selesai',
+                  child: ExcludeSemantics(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: SizedBox(
+                        height: 8,
+                        child: Row(
+                          children: [
+                            if (kirim > 0)
+                              Expanded(
+                                flex: kirim,
+                                child: Container(color: warnaGrafikPilih),
+                              ),
+                            if (gagal > 0) ...[
+                              if (kirim > 0) const SizedBox(width: 2),
+                              Expanded(
+                                flex: gagal,
+                                child: Container(color: warnaBuruk),
+                              ),
+                            ],
+                            if (sisa > 0) ...[
+                              if (kirim + gagal > 0) const SizedBox(width: 2),
+                              Expanded(
+                                flex: sisa,
+                                child: Container(
+                                  color: const Color(0xFFE6E8EA),
+                                ),
+                              ),
+                            ],
                           ],
-                          if (sisa > 0) ...[
-                            if (kirim + gagal > 0) const SizedBox(width: 2),
-                            Expanded(
-                              flex: sisa,
-                              child: Container(color: const Color(0xFFE6E8EA)),
-                            ),
-                          ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
+              const SizedBox(height: 6),
+              Text(
+                [
+                  tanggalPendek(g.dibuat),
+                  '$kirim terkirim',
+                  if (gagal > 0) '$gagal gagal',
+                  if (sisa > 0) '$sisa belum selesai',
+                ].join(' · '),
+                style: t.bodySmall,
               ),
-            const SizedBox(height: 6),
-            Text(
-              [
-                if (!kurir) g.kurirNama,
-                tanggalPendek(g.dibuat),
-                '$kirim terkirim',
-                if (gagal > 0) '$gagal gagal',
-                if (sisa > 0) '$sisa belum selesai',
-              ].join(' · '),
-              style: t.bodySmall,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -914,36 +958,49 @@ class PengirimanDetail extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Kurir: ${g.kurirNama}', style: t.titleSmall),
-                        const SizedBox(height: 4),
-                        LabelStatus(g.status.label, _warna(g.status)),
-                        if (g.catatan != null) ...[
-                          const SizedBox(height: 4),
-                          Text(g.catatan!, style: t.bodySmall),
-                        ],
-                      ],
-                    ),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      AvatarInisial(
+                        nama: g.kurirNama,
+                        warna: _warna(g.status),
+                        ikon: Icons.local_shipping_outlined,
+                        ukuran: 44,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Kurir: ${g.kurirNama}', style: t.titleSmall),
+                            const SizedBox(height: 4),
+                            LabelStatus(g.status.label, _warna(g.status)),
+                            if (g.catatan != null) ...[
+                              const SizedBox(height: 4),
+                              Text(g.catatan!, style: t.bodySmall),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (bisaBerangkat)
+                        FilledButton(
+                          onPressed: g.stops.every((s) => s.diambil)
+                              ? () => _aksi(
+                                  context,
+                                  ref,
+                                  () => ref
+                                      .read(repositoryProvider)
+                                      .berangkatPengiriman(g.id),
+                                )
+                              : null,
+                          child: const Text('Berangkat'),
+                        ),
+                    ],
                   ),
-                  if (bisaBerangkat)
-                    FilledButton(
-                      onPressed: g.stops.every((s) => s.diambil)
-                          ? () => _aksi(
-                              context,
-                              ref,
-                              () => ref
-                                  .read(repositoryProvider)
-                                  .berangkatPengiriman(g.id),
-                            )
-                          : null,
-                      child: const Text('Berangkat'),
-                    ),
-                ],
+                ),
               ),
             ),
             if (g.status != PengirimanStatus.selesai &&
@@ -1007,76 +1064,100 @@ class PengirimanDetail extends ConsumerWidget {
                   ],
                 ),
               ),
-            const Divider(),
             for (final s in g.stops) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                child: Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${s.urutan}. ${s.customerNama}',
-                            style: t.titleSmall,
+                        Row(
+                          children: [
+                            Container(
+                              width: 28,
+                              height: 28,
+                              alignment: Alignment.center,
+                              margin: const EdgeInsets.only(right: 10),
+                              decoration: BoxDecoration(
+                                color: _warnaStop(s.status)
+                                    .withValues(alpha: 0.14),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                '${s.urutan}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: _warnaStop(s.status),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(s.customerNama, style: t.titleSmall),
+                            ),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 140),
+                              child: LabelStatus(
+                                g.status == PengirimanStatus.disiapkan
+                                    ? (s.diambil
+                                          ? 'Sudah dimuat'
+                                          : 'Belum dimuat')
+                                    : s.status.label,
+                                g.status == PengirimanStatus.disiapkan
+                                    ? (s.diambil ? warnaBaik : warnaPerhatian)
+                                    : _warnaStop(s.status),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (s.kode != null || s.alamat != null)
+                          Text(
+                            [
+                              if (s.kode != null) s.kode!,
+                              if (s.alamat != null) s.alamat!,
+                            ].join(' · '),
+                            style: t.bodySmall,
                           ),
+                        const SizedBox(height: 4),
+                        Text(
+                          s.items
+                              .map(
+                                (i) =>
+                                    '${i.produkNama} ${i.qty.round()} ${i.satuan}',
+                              )
+                              .join(', '),
+                          style: t.bodyMedium,
                         ),
-                        LabelStatus(
-                          g.status == PengirimanStatus.disiapkan
-                              ? (s.diambil ? 'Sudah dimuat' : 'Belum dimuat')
-                              : s.status.label,
-                          g.status == PengirimanStatus.disiapkan
-                              ? (s.diambil ? warnaBaik : warnaPerhatian)
-                              : _warnaStop(s.status),
-                        ),
+                        Text(rupiahPenuh(s.total), style: t.bodySmall),
+                        if (milikKurir)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: TombolWhatsappTujuan(stop: s),
+                            ),
+                          ),
+                        if (s.status == StopStatus.gagal && s.catatan != null)
+                          Text('Alasan: ${s.catatan}', style: t.bodySmall),
+                        if (s.status == StopStatus.gagal)
+                          RiwayatPercobaan(stopId: s.id),
+                        if (milikKurir &&
+                            g.status == PengirimanStatus.berangkat &&
+                            s.status == StopStatus.menunggu)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: AksiTujuanKurir(
+                              stop: s,
+                              onNavigasi: () => _navigasi(context, s),
+                            ),
+                          ),
                       ],
                     ),
-                    if (s.kode != null || s.alamat != null)
-                      Text(
-                        [
-                          if (s.kode != null) s.kode!,
-                          if (s.alamat != null) s.alamat!,
-                        ].join(' · '),
-                        style: t.bodySmall,
-                      ),
-                    const SizedBox(height: 4),
-                    Text(
-                      s.items
-                          .map(
-                            (i) =>
-                                '${i.produkNama} ${i.qty.round()} ${i.satuan}',
-                          )
-                          .join(', '),
-                      style: t.bodyMedium,
-                    ),
-                    Text(rupiahPenuh(s.total), style: t.bodySmall),
-                    if (milikKurir)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: TombolWhatsappTujuan(stop: s),
-                        ),
-                      ),
-                    if (s.status == StopStatus.gagal && s.catatan != null)
-                      Text('Alasan: ${s.catatan}', style: t.bodySmall),
-                    if (s.status == StopStatus.gagal)
-                      RiwayatPercobaan(stopId: s.id),
-                    if (milikKurir &&
-                        g.status == PengirimanStatus.berangkat &&
-                        s.status == StopStatus.menunggu)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: AksiTujuanKurir(
-                          stop: s,
-                          onNavigasi: () => _navigasi(context, s),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
               ),
-              const Divider(height: 1),
             ],
           ],
         ),

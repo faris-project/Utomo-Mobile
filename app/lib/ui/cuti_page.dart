@@ -140,27 +140,53 @@ class _CutiPageState extends ConsumerState<CutiPage> {
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Sisa cuti tahun ini', style: t.bodySmall),
-                    if (saldo == null)
-                      Text('-', style: t.titleLarge)
-                    else
-                      for (final s in saldo)
-                        Text(
-                          '${s.nama}: ${s.sisa} dari ${s.jatah} hari',
-                          style: s.kode == 'cuti'
-                              ? t.titleMedium
-                              : t.bodyMedium,
-                        ),
-                  ],
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Sisa cuti tahun ini', style: t.titleSmall),
+                  ),
+                  FilledButton(onPressed: _form, child: const Text('Ajukan')),
+                ],
               ),
-              FilledButton(onPressed: _form, child: const Text('Ajukan')),
+              if (saldo == null)
+                Text('-', style: t.titleLarge)
+              else
+                for (final s in saldo)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                s.nama,
+                                style: s.kode == 'cuti'
+                                    ? t.titleSmall
+                                    : t.bodyMedium,
+                              ),
+                            ),
+                            Text(
+                              '${s.sisa} / ${s.jatah} hari',
+                              style: t.bodyMedium,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: s.jatah == 0 ? 0 : s.sisa / s.jatah,
+                          minHeight: 6,
+                          borderRadius: BorderRadius.circular(3),
+                          color: warnaBaik,
+                          backgroundColor: const Color(0xFFE6E8EA),
+                        ),
+                      ],
+                    ),
+                  ),
             ],
           ),
         ),

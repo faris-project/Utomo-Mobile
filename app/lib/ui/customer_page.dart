@@ -83,14 +83,32 @@ class CustomerPage extends ConsumerWidget {
                 ),
                 data: (list) {
                   if (list.isNotEmpty) {
-                    return KartuDaftar(
-                      child: ListView.separated(
-                        itemCount: list.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (_, i) => _BarisCustomer(
-                          customer: list[i],
-                          tombolPesan: tombolPesan,
+                    int n(CustomerStatus s) =>
+                        list.where((c) => c.status == s).length;
+                    return DaftarKartu(
+                      header: StripAngka([
+                        Angka('Customer', '${list.length}'),
+                        Angka(
+                          'Aktif',
+                          '${n(CustomerStatus.aktif)}',
+                          warna: warnaBaik,
                         ),
+                        Angka(
+                          'Prospek',
+                          '${n(CustomerStatus.prospek)}',
+                          warna: warnaPerhatian,
+                        ),
+                        Angka(
+                          'Potensi/bln',
+                          rupiah(
+                            list.fold<num>(0, (a, c) => a + c.potensiOmzet),
+                          ),
+                        ),
+                      ]),
+                      itemCount: list.length,
+                      itemBuilder: (_, i) => _BarisCustomer(
+                        customer: list[i],
+                        tombolPesan: tombolPesan,
                       ),
                     );
                   }
@@ -129,19 +147,10 @@ class _BarisCustomer extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = customer;
     final t = Theme.of(context).textTheme;
-    return ListTile(
-      title: Text(
-        c.nama,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: t.titleSmall,
-      ),
-      subtitle: Text(
-        '${c.kategori.label} · ${c.kecamatan ?? 'Kecamatan belum diisi'}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: t.bodySmall,
-      ),
+    return KartuBaris(
+      leading: AvatarInisial(nama: c.nama, warna: warnaStatus(c.status)),
+      judul: c.nama,
+      sub: '${c.kategori.label} · ${c.kecamatan ?? 'Kecamatan belum diisi'}',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -150,7 +159,8 @@ class _BarisCustomer extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               LabelStatus(c.status.label, warnaStatus(c.status)),
-              Text('Potensi ${rupiah(c.potensiOmzet)}/bln', style: t.bodySmall),
+              const SizedBox(height: 2),
+              Text('${rupiah(c.potensiOmzet)}/bln', style: t.bodySmall),
             ],
           ),
           if (tombolPesan)

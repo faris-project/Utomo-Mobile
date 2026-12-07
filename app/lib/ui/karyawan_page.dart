@@ -155,47 +155,52 @@ class _KaryawanPageState extends ConsumerState<KaryawanPage> {
           pesan: 'Ubah kata pencarian atau pilih kelompok lain.',
         ),
       for (final k in tampil)
-        InkWell(
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => DetailKaryawan(id: k.id)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                FotoKaryawan(k: k, ukuran: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(k.nama, style: t.titleSmall),
-                      Text(
-                        [
-                          k.role.label,
-                          if (k.cabangNama != null) k.cabangNama!,
-                          if (k.hr['nomor_id'] != null) k.hr['nomor_id']!,
-                          if (!k.aktif) 'Nonaktif',
-                        ].join(' · '),
-                        style: t.bodySmall,
-                      ),
-                      const SizedBox(height: 4),
-                      LinearProgressIndicator(
-                        value: k.hrTerisi / k.hrTotal,
-                        minHeight: 3,
-                        color: warnaBatang,
-                        backgroundColor: const Color(0xFFE6E8EA),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Data HR ${k.hrTerisi} dari ${k.hrTotal} · data diri ${k.diriTerisi} dari ${k.diriTotal}',
-                        style: t.bodySmall,
-                      ),
-                    ],
+        Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => DetailKaryawan(id: k.id)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  FotoKaryawan(k: k, ukuran: 40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(k.nama, style: t.titleSmall),
+                        Text(
+                          [
+                            k.role.label,
+                            if (k.cabangNama != null) k.cabangNama!,
+                            if (k.hr['nomor_id'] != null) k.hr['nomor_id']!,
+                            if (!k.aktif) 'Nonaktif',
+                          ].join(' · '),
+                          style: t.bodySmall,
+                        ),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: k.hrTerisi / k.hrTotal,
+                          minHeight: 6,
+                          borderRadius: BorderRadius.circular(3),
+                          color: k.hrLengkap ? warnaBaik : warnaPerhatian,
+                          backgroundColor: const Color(0xFFE6E8EA),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Data HR ${k.hrTerisi} dari ${k.hrTotal} · data diri ${k.diriTerisi} dari ${k.diriTotal}',
+                          style: t.bodySmall,
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
-              ],
+                  const Icon(Icons.chevron_right, size: 18, color: warnaNetral),
+                ],
+              ),
             ),
           ),
         ),

@@ -231,7 +231,7 @@ class _DaftarGrup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = Theme.of(context).textTheme;
     return KolomTengah(
-      lebarMaks: 800,
+      lebarMaks: 900,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -240,30 +240,60 @@ class _DaftarGrup extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
               child: Text(g.judul, style: t.titleMedium),
             ),
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                children: [
-                  for (final (i, e) in g.entri.indexed) ...[
-                    if (i > 0) const Divider(),
-                    ListTile(
-                      leading: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: const BoxDecoration(
-                          color: merekMuda,
-                          shape: BoxShape.circle,
+            LayoutBuilder(
+              builder: (context, c) {
+                final lebar = c.maxWidth >= 560;
+                final tile = lebar ? (c.maxWidth - 12) / 2 : c.maxWidth;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final e in g.entri)
+                      SizedBox(
+                        width: tile,
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => e.buka(context, ref),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: merekMuda,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(e.ikon, color: merek),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(e.judul, style: t.titleSmall),
+                                        const SizedBox(height: 2),
+                                        Text(e.keterangan, style: t.bodySmall),
+                                      ],
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    color: warnaNetral,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
-                        child: Icon(e.ikon, color: merek, size: 20),
                       ),
-                      title: Text(e.judul, style: t.titleSmall),
-                      subtitle: Text(e.keterangan),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => e.buka(context, ref),
-                    ),
                   ],
-                ],
-              ),
+                );
+              },
             ),
             const SizedBox(height: 8),
           ],

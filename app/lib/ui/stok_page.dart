@@ -227,38 +227,75 @@ class _StokPageState extends ConsumerState<StokPage> {
                   judul: 'Tidak ada produk yang cocok',
                   pesan: 'Ubah kata pencarian atau pilih kondisi lain.',
                 ),
-              for (final s in tampil)
-                InkWell(
-                  onTap: () => _rincian(context, s),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+              if (rows.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: StripAngka([
+                    Angka('Produk', '${rows.length}'),
+                    Angka(
+                      'Kurang',
+                      '${rows.where(_KondisiStok.kurang.cocok).length}',
+                      warna: warnaPerhatian,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
+                    Angka(
+                      'Habis',
+                      '${rows.where(_KondisiStok.habis.cocok).length}',
+                      warna: warnaBuruk,
+                    ),
+                  ]),
+                ),
+              for (final s in tampil)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _rincian(context, s),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text(s.produk.nama, style: t.titleSmall),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    s.produk.nama,
+                                    style: t.titleSmall,
+                                  ),
+                                ),
+                                Text(
+                                  '${_angka(s.tersedia)} ${s.produk.satuan}',
+                                  style: t.titleSmall,
+                                ),
+                              ],
                             ),
-                            Text(
-                              '${_angka(s.tersedia)} ${s.produk.satuan}',
-                              style: t.titleSmall,
+                            const SizedBox(height: 6),
+                            BatangProporsi(nilai: s.saldo, maks: maks),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${s.produk.kode} · stok ${_angka(s.saldo)} · dipesan ${_angka(s.dipesan)}',
+                                    style: t.bodySmall,
+                                  ),
+                                ),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 140,
+                                  ),
+                                  child: LabelStatus(
+                                    _labelKondisi(s),
+                                    _warnaKondisi(s),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
-                        BatangProporsi(nilai: s.saldo, maks: maks),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${s.produk.kode} · stok ${_angka(s.saldo)} · dipesan ${_angka(s.dipesan)}',
-                          style: t.bodySmall,
-                        ),
-                        const SizedBox(height: 4),
-                        LabelStatus(_labelKondisi(s), _warnaKondisi(s)),
-                      ],
+                      ),
                     ),
                   ),
                 ),

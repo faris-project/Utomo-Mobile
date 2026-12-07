@@ -273,7 +273,7 @@ void mainCuti() {
     await t.pumpAndSettle();
     await t.tap(find.text('Cuti dan izin'));
     await t.pumpAndSettle();
-    expect(find.textContaining('dari 12 hari'), findsOneWidget);
+    expect(find.textContaining('12 / 12 hari'), findsOneWidget);
     await t.tap(find.text('Ajukan'));
     await t.pumpAndSettle();
     await t.tap(find.text('Ajukan').last);

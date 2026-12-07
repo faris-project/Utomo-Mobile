@@ -366,3 +366,200 @@ class FilterCabang extends ConsumerWidget {
     );
   }
 }
+
+/// Lingkaran inisial berwarna: penanda cepat siapa atau apa baris ini.
+class AvatarInisial extends StatelessWidget {
+  const AvatarInisial({
+    super.key,
+    required this.nama,
+    required this.warna,
+    this.ikon,
+    this.ukuran = 40,
+  });
+  final String nama;
+  final Color warna;
+  final IconData? ikon;
+  final double ukuran;
+
+  String get _inisial {
+    final kata = nama
+        .replaceAll(RegExp(r'\[[^\]]*\]'), '')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((k) => k.isNotEmpty)
+        .toList();
+    if (kata.isEmpty) return '?';
+    final dua = kata.length > 1 ? kata[0][0] + kata[1][0] : kata[0][0];
+    return dua.toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: ukuran,
+    height: ukuran,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: warna.withValues(alpha: 0.12),
+      shape: BoxShape.circle,
+    ),
+    child: ikon != null
+        ? Icon(ikon, size: ukuran * 0.5, color: warna)
+        : Text(
+            _inisial,
+            style: TextStyle(
+              color: warna,
+              fontWeight: FontWeight.w700,
+              fontSize: ukuran * 0.36,
+            ),
+          ),
+  );
+}
+
+/// Satu baris daftar sebagai kartu sendiri: ruang bernapas antar baris dan tidak ada kartu
+/// putih kosong yang memanjang di bawah isi.
+class KartuBaris extends StatelessWidget {
+  const KartuBaris({
+    super.key,
+    required this.leading,
+    required this.judul,
+    required this.sub,
+    this.trailing,
+    this.onTap,
+  });
+  final Widget leading;
+  final String judul;
+  final String sub;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      judul,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Daftar kartu per baris, dengan ringkasan opsional di atas.
+class DaftarKartu extends StatelessWidget {
+  const DaftarKartu({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.header,
+    this.footer,
+  });
+  final int itemCount;
+  final Widget Function(BuildContext, int) itemBuilder;
+  final Widget? header;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final awal = header == null ? 0 : 1;
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: itemCount + awal + (footer == null ? 0 : 1),
+      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      itemBuilder: (c, i) {
+        if (header != null && i == 0) return header!;
+        if (i - awal >= itemCount) return footer!;
+        return itemBuilder(c, i - awal);
+      },
+    );
+  }
+}
+
+class Angka {
+  const Angka(this.label, this.nilai, {this.warna});
+  final String label;
+  final String nilai;
+  final Color? warna;
+}
+
+/// Tiga atau empat angka kunci dari daftar yang sedang tampil.
+class StripAngka extends StatelessWidget {
+  const StripAngka(this.angka, {super.key});
+  final List<Angka> angka;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        for (final (i, a) in angka.indexed) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: Card(
+              margin: EdgeInsets.zero,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      a.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall,
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        a.nilai,
+                        style: t.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: a.warna,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

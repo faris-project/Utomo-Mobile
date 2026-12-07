@@ -113,14 +113,23 @@ class _PesananListState extends ConsumerState<PesananList> {
                 if (tampil.isNotEmpty) {
                   return RefreshIndicator(
                     onRefresh: () => ref.refresh(pesananProvider.future),
-                    child: KartuDaftar(
-                      child: ListView.separated(
-                        itemCount: tampil.length,
-                        separatorBuilder: (_, _) => const Divider(),
-                        itemBuilder: (_, i) => _BarisPesanan(
-                          pesanan: tampil[i],
-                          tampilkanSales: !sales,
+                    child: DaftarKartu(
+                      header: StripAngka([
+                        Angka('Pesanan', '${tampil.length}'),
+                        Angka(
+                          'Nilai',
+                          rupiah(tampil.fold<num>(0, (a, o) => a + o.total)),
                         ),
+                        Angka(
+                          'Menunggu',
+                          '${tampil.where((o) => o.status == PesananStatus.diajukan).length}',
+                          warna: warnaPerhatian,
+                        ),
+                      ]),
+                      itemCount: tampil.length,
+                      itemBuilder: (_, i) => _BarisPesanan(
+                        pesanan: tampil[i],
+                        tampilkanSales: !sales,
                       ),
                     ),
                   );
@@ -187,13 +196,13 @@ class _BarisPesanan extends StatelessWidget {
     final sales = tampilkanSales && p.salesNama != null
         ? ' · ${p.salesNama}'
         : '';
-    return ListTile(
-      title: Text(p.customerNama, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(
-        '${tanggalPendek(p.tanggal)} · ${p.items.length} produk$sales',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+    return KartuBaris(
+      leading: AvatarInisial(
+        nama: p.customerNama,
+        warna: warnaPesanan(p.status),
       ),
+      judul: p.customerNama,
+      sub: '${tanggalPendek(p.tanggal)} · ${p.items.length} produk$sales',
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -202,6 +211,7 @@ class _BarisPesanan extends StatelessWidget {
             rupiahPenuh(p.total),
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
+          const SizedBox(height: 2),
           LabelStatus(p.labelStatus, warnaPesanan(p.status)),
         ],
       ),
