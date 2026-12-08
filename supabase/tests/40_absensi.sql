@@ -52,4 +52,19 @@ do $$ declare ok boolean; n int; tn text[]; c uuid := (select id from cabang whe
   select keluar_tanda into tn from absensi where user_id = '00000000-0000-0000-0000-000000000011';
   assert 'lompatan_lokasi' = any (tn), 'lompatan lokasi harus ditandai: ' || tn::text;
   reset role;
+
+  -- K-005 A-012: inventory dan kurir boleh clock in; BM cabang melihatnya; owner tetap tidak
+  insert into auth.users (id) values ('00000000-0000-0000-0000-000000000023'), ('00000000-0000-0000-0000-000000000024');
+  insert into profiles (id, nama, role, cabang_id) values
+    ('00000000-0000-0000-0000-000000000023', 'Gudang 1', 'inventory', c),
+    ('00000000-0000-0000-0000-000000000024', 'Kurir 1', 'miles', c);
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000023');
+  perform clock_in(-7.388, 109.364, 10, now(), false);
+  reset role;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000024');
+  perform clock_in(-7.388, 109.364, 10, now(), false);
+  reset role;
+  perform pg_temp.as_user('00000000-0000-0000-0000-000000000022');
+  select count(*) into n from absensi; assert n = 4, 'BM melihat inventory dan kurir cabangnya: ' || n;
+  reset role;
 end $$;

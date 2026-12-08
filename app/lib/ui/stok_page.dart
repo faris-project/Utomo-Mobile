@@ -156,6 +156,7 @@ class _StokPageState extends ConsumerState<StokPage> {
           child: ListView(
             padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
+              const FilterCabang(),
               if (kelola)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -183,10 +184,13 @@ class _StokPageState extends ConsumerState<StokPage> {
                   ),
                 ),
               if (rows.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(32),
+                Padding(
+                  padding: const EdgeInsets.all(32),
                   child: Text(
-                    'Belum ada produk aktif.',
+                    profile?.cabangId == null &&
+                            ref.watch(cabangFilterProvider) == null
+                        ? 'Pilih satu kantor untuk melihat stoknya.'
+                        : 'Belum ada produk aktif.',
                     textAlign: TextAlign.center,
                   ),
                 )

@@ -77,7 +77,9 @@ final produkSemuaProvider = FutureProvider<List<Produk>>((ref) async {
 });
 
 final stokProvider = FutureProvider<List<StokItem>>((ref) async {
-  final cabang = ref.watch(sessionProvider).value?.cabangId;
+  final cabang =
+      ref.watch(sessionProvider).value?.cabangId ??
+      ref.watch(cabangFilterProvider);
   if (cabang == null) return const [];
   return ref.read(repositoryProvider).stok(cabang);
 });

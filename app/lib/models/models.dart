@@ -43,8 +43,9 @@ enum UserRole {
   bool get bisaKelolaStok =>
       this == branchManager || this == supervisor || this == inventory;
 
-  /// Melihat menu Stok (peran yang terikat satu cabang kecuali sales dan miles).
-  bool get lihatStok => bisaKelolaStok;
+  /// Melihat menu Stok. Owner dan RM baca-saja per kantor pilihan (K-005 A-025).
+  bool get lihatStok =>
+      bisaKelolaStok || this == owner || this == regionalManager;
 
   /// Punya tab Customer. Inventory dan Kurir tidak: kurir hanya melihat customer yang ia
   /// antar (bagian di Pengiriman), inventory bekerja dari pesanan.
@@ -58,7 +59,11 @@ enum UserRole {
 
   /// Memakai absensi harian (clock in/out).
   bool get bisaAbsen =>
-      this == sales || this == supervisor || this == branchManager;
+      this == sales ||
+      this == supervisor ||
+      this == branchManager ||
+      this == inventory ||
+      this == miles;
 
   /// Melihat riwayat absensi dan kunjungan tim di bawahnya.
   bool get lihatTim => this == supervisor || this == branchManager;
