@@ -60,6 +60,7 @@ Migrasi 001-011 sudah diterapkan ke Supabase uji coba.
 | `flutter analyze` | Bersih |
 | `flutter test` | 34 tes lulus (dijalankan ulang 2026-12-04 setelah clone), termasuk alur sales buat pesanan lalu admin menyetujui |
 | SQL pesanan (`supabase/tests/20_pesanan.sql`) | Lulus di Supabase uji coba, dalam transaksi yang di-rollback |
+| 2026-12-08 K-013 + migrasi 050 | Batal pemilik hanya tahap 0 (048); draft kosong tak bisa diajukan dan insert pesanan harus draft (050). Rollback gabungan 045..050 + seluruh tes + G30/G31: 778 skenario, hanya G17 gagal; tak ada data tersisa. `flutter test` 248 lulus |
 | Uji `simpan_pesanan` (buat, ubah, item kosong, sales lain) | Lulus di Supabase uji coba, di-rollback; data uji tidak tersisa |
 | Login nyata ke Supabase dengan username | Berhasil (dicoba pemilik proyek) |
 
@@ -511,3 +512,27 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Belum dicek di Chrome: Inventory, Supervisor, RM, Analisa tab Sales, detail pesanan, detail customer. Libur nasional 2027 perlu dicocokkan HR dengan PDF resmi.
 - Belum ada layar karyawan untuk surat peringatan selain di Profil saya (hanya baca).
 - Belum di-commit: `CLAUDE.md` (root), `app/pubspec.lock`, `.claude/`, `docs/KEPUTUSAN.md`, `tools/tanya_telegram.py` (setup tim agen). `docs/KEPUTUSAN.md` belum berisi keputusan; rekap pra-deploy masih kosong.
+
+## 2026-12-07 — Audit efisiensi: bagian tanpa migrasi (B-001 sampai B-011)
+- B-001: `README.md` dan `.claude/agents/qa-reviewer.md` memakai `flutter build web --release` (CanvasKit dari CDN), selaras dengan cara deploy.
+- B-002: `app/web/index.html` (preconnect gstatic, indikator "Memuat..." berlogo) dan `app/web/flutter_bootstrap.js` baru (indikator dibuang setelah engine siap).
+- B-003: `Pesanan.cabangId` (kolom `cabang_id` ditambah ke `_kolomPesanan`); `pesananProvider` menyaring langsung, tanpa mengunduh customer.
+- B-004: `Repository.customers(cabangId:)` menyaring di server (`eq('cabang_id')`); `customersProvider` meneruskan filter kantor.
+- B-005: `Repository.analisaWilayah(cabangId:)` mengirim `p_cabang` dari filter kantor (bukan hanya dari profil); `analisaProvider` meneruskannya.
+- B-008: `absensiHariIni` memakai `.eq('tanggal', SupabaseRepository.tanggalWib())`; tes baru di `test/logic_test.dart`.
+- B-009: pencarian customer ditunda 250 ms (`filter_bar.dart`). B-010: `cacheWidth` pada thumbnail bukti (`gagal_kirim.dart`).
+- Dilewati: B-006 (menyentuh `profil_page.dart` dan `karyawan_page.dart`, berkas UI besar); B-007 (memang tidak diubah menurut audit); B-011 (audit: ukur dulu, dan `inFilter` mengubah cakupan data Owner).
+- Hasil: `flutter analyze` bersih, 227 tes lulus, `flutter build web --release` sukses (bootstrap kustom ikut terbawa). Belum diuji: indikator muat di Chrome dengan throttling, filter kantor terhadap Supabase nyata (hanya demo), B-003/B-004/B-005 hanya terbukti lewat `multi_cabang_test` (demo). Belum di-deploy.
+
+## 2026-12-08 — Migrasi 045 dan 046 (audit B-012, B-014): diuji rollback, BELUM diterapkan
+- Skema produksi dibandingkan dulu: `cek_transisi_pesanan` dan policy `profiles_*_write` di produksi sama dengan repo (BM mengelola supervisor, inventory, miles, sales); 0 pesanan, jadi tidak ada data lama yang selisih.
+- 045 `pesanan_total_cabang_terkunci` (B-012): trigger `cek_transisi_pesanan` selalu mengisi `total` dari jumlah item dan `cabang_id` dari customer; tulis langsung oleh sales tidak berefek. 046 `profil_tanpa_hapus_bm_supervisor` (B-014): policy `for all` BM dan supervisor dipecah jadi insert dan update (ekspresi sama); hapus profil hanya Owner. Jumlah profil yang terlihat per user produksi sama sebelum dan sesudah (4 user, 0 beda).
+- Tes: grup G24 (7 skenario, pesanan) dan G25 (13 skenario, profil) di `supabase/tests/60_skenario_operasional.sql`. Dijalankan di produksi dalam transaksi rollback bersama 045+046: 666 skenario, 4 gagal, semuanya G17 (cuti menikah) dan sudah gagal juga tanpa 045/046 (tes bergantung tanggal hari kerja); tidak ada sisa data. Tes lokal 10 sampai 40 tidak dijalankan (tidak ada psql).
+- B-013 (spatial_ref_sys) TIDAK dibuat migrasi: di produksi tabelnya milik `supabase_admin` dan grant tulis ke authenticated/anon dari `supabase_admin`; role `postgres` yang menjalankan migrasi bukan anggotanya, jadi REVOKE tidak berefek (terbukti di rollback). B-016 tidak dikerjakan: menyentuh aturan akses semua peran, data produksi kecil (400 customer, 0 pesanan) sehingga tak ada yang bisa diukur, dan pembungkusan fungsi tak bisa dibuktikan ekuivalen tanpa tes per peran; rekomendasi audit (ukur dulu) tetap berlaku.
+- `tool/gabung_migrasi.sh` dan `supabase/semua_migrasi.sql` tidak ada di repo ini, jadi tidak dijalankan.
+
+## 2026-12-08 — Paket 047 sampai 050, fase C dan D (belum diterapkan ke produksi)
+- Migrasi baru, hanya diuji dalam satu transaksi ROLLBACK di produksi (045 sampai 050 + seluruh tes + G30/G31): 778 skenario, 4 gagal, semuanya G17 (cuti menikah, bergantung tanggal; dikenal). Tidak ada sisa data. 047 Inventory membaca pesanan gudang dan customer terkait saja; 048 pesanan diajukan terkunci dan `batalkan_pesanan` oleh pemilik hanya saat menunggu BM (K-013); 049 kolom `cabang.provinsi` (1 dari 1 cabang terisi otomatis); 050 trigger `cek_pesanan_ajukan` (insert harus draft, draft kosong tak bisa diajukan; celah dibuktikan G30).
+- App: Batalkan dengan alasan, Provinsi kantor (Owner), DialogKebijakan dari keterangan dan min/max, peringatan SP berurutan, tab Sales dan kartu pengajuan pulang ikut filter kantor, data demo (Retensi, grafik BM, HR 5 karyawan + 1 SP, label cakupan, reset pencarian, ref.watch dialog cuti), perbaikan `siapKirimProvider` (tidak menghitung yang terkirim), form pesanan menangani produk nonaktif.
+- qa-reviewer: LULUS. analyze 0 isu, 248 tes lulus, build web release sukses. Tes SQL lokal (`run_local.sh`) tidak dijalankan karena tidak ada Postgres lokal.
+- Belum: G22 memakai `count < 14` (melemah, sebaiknya angka pasti); tes widget peringatan SP; pengecekan Chrome Inventory, Supervisor, RM, detail pesanan dan customer; RLS `profiles` untuk Owner/RM pada kueri cabang sales perlu dicek.

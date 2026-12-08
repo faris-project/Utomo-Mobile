@@ -30,7 +30,7 @@ flutter run -d chrome \
   --dart-define=SUPABASE_URL=https://<project>.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=<anon/publishable key>   # mode nyata
 flutter test && flutter analyze
-flutter build web --release --no-web-resources-cdn         # CanvasKit dibundel lokal
+flutter build web --release                                # CanvasKit dari CDN gstatic; deploy menyalin build tanpa folder canvaskit
 ```
 Catatan: `flutter_map` dipin `<8.3` karena `flutter_map_marker_cluster` 8.2.2 belum
 kompatibel dengan versi di atasnya. Tile OpenStreetMap publik hanya untuk uji coba;

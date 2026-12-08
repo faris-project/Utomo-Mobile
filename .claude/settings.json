@@ -1,0 +1,137 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(supabase functions deploy *)",
+      "Bash(wrangler deploy *)",
+      "Bash(wrangler pages deploy *)",
+      "Read(./.env*)",
+      "Read(~/.config/utomo-telegram.env)",
+      "Read(//home/faris/Projects/App/RT Mobile Data/**)",
+      "Read(//home/faris/Projects/**/env.json)",
+      "Read(//home/faris/Projects/**/env.staging.json)",
+      "Read(//home/faris/Projects/**/.dev.vars)",
+      "Read(//home/faris/Projects/**/*.jks)",
+      "Read(//home/faris/Projects/**/*.pem)",
+      "Edit(//home/faris/Projects/App/Dompet Rumah/**)",
+      "Edit(//home/faris/Projects/App/Dompet Rumah Public/**)",
+      "Edit(//home/faris/Projects/App/FProject Company/**)",
+      "Edit(//home/faris/Projects/App/RT Mobile/**)",
+      "Edit(//home/faris/Projects/App/RT Mobile Data/**)",
+      "Edit(//home/faris/Projects/Obsidian/**)",
+      "Edit(//home/faris/Projects/supabase/**)",
+      "Edit(//home/faris/Projects/.claude/**)",
+      "Edit(//home/faris/Projects/CLAUDE.md)",
+      "Edit(//home/faris/Projects/skills-lock.json)",
+      "Write(//home/faris/Projects/App/Dompet Rumah/**)",
+      "Write(//home/faris/Projects/App/Dompet Rumah Public/**)",
+      "Write(//home/faris/Projects/App/FProject Company/**)",
+      "Write(//home/faris/Projects/App/RT Mobile/**)",
+      "Write(//home/faris/Projects/App/RT Mobile Data/**)",
+      "Write(//home/faris/Projects/Obsidian/**)",
+      "Write(//home/faris/Projects/supabase/**)",
+      "Write(//home/faris/Projects/.claude/**)",
+      "Write(//home/faris/Projects/CLAUDE.md)",
+      "Write(//home/faris/Projects/skills-lock.json)"
+    ],
+    "additionalDirectories": [
+      "/home/faris/Projects/App/Utomo Mobile"
+    ],
+    "defaultMode": "dontAsk",
+    "allow": [
+      "Bash(flutter *)",
+      "Bash(dart *)",
+      "Bash(python3 *)",
+      "Bash(bash tool/*)",
+      "Bash(bash supabase/tests/*)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git fetch*)",
+      "Bash(git add *)",
+      "Bash(git commit *)",
+      "Bash(git push origin main)",
+      "Bash(git branch*)",
+      "Bash(git show*)",
+      "Bash(supabase db diff*)",
+      "Bash(supabase migration list*)",
+      "Bash(supabase db push *)",
+      "Bash(supabase migration up *)",
+      "Bash(ls*)",
+      "Bash(cat *)",
+      "Bash(grep *)",
+      "Bash(rg *)",
+      "Bash(find *)",
+      "Bash(sed -n*)",
+      "Bash(head *)",
+      "Bash(tail *)",
+      "Bash(wc *)",
+      "Bash(sort *)",
+      "Bash(mkdir *)",
+      "Bash(cp *)",
+      "Bash(psql *)",
+      "Bash(curl http://localhost*)",
+      "Bash(curl -s http://localhost*)",
+      "mcp__claude-in-chrome__*",
+      "WebSearch",
+      "WebFetch",
+      "Read(//home/faris/Projects/**)",
+      "Edit(//home/faris/Projects/App/Utomo Mobile/app/**)",
+      "Write(//home/faris/Projects/App/Utomo Mobile/app/**)",
+      "Edit(//home/faris/Projects/App/Utomo Mobile/supabase/**)",
+      "Write(//home/faris/Projects/App/Utomo Mobile/supabase/**)",
+      "Edit(//home/faris/Projects/App/Utomo Mobile/docs/**)",
+      "Write(//home/faris/Projects/App/Utomo Mobile/docs/**)",
+      "Edit(//home/faris/Projects/App/Utomo Mobile/tools/**)",
+      "Write(//home/faris/Projects/App/Utomo Mobile/tools/**)",
+      "Edit(//home/faris/Projects/App/Utomo Mobile/PROGRESS.md)",
+      "Write(//home/faris/Projects/App/Utomo Mobile/PROGRESS.md)",
+      "Bash(mv *)",
+      "Bash(touch *)",
+      "Bash(echo *)",
+      "Bash(rm /tmp/claude-1000/*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -c \"import json,subprocess,sys; p=(json.load(sys.stdin).get('tool_input') or {}).get('file_path','') or ''; p.endswith('.dart') and subprocess.run(['dart','format',p],capture_output=True)\"; exit 0"
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/catat_agen.py\""
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/catat_agen.py\""
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/catat_agen.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

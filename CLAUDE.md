@@ -17,3 +17,14 @@ Berlaku untuk setiap migrasi, fungsi SQL, dan model app yang baru atau diubah.
 - Selesai satu pembaruan: perbarui `PROGRESS.md` dengan entri bertanggal.
 - Sebelum menerapkan migrasi ke produksi, bandingkan skema produksi dengan `supabase/migrations` (produksi pernah menerima perubahan tanpa commit).
 - Tes Flutter: `TMPDIR=$HOME/.cache/flutter-tmp flutter test` (`/tmp` tmpfs kecil).
+
+## Tim agen (`.claude/agents/`)
+- `pm` mengoordinasi dan memutuskan; `market-researcher` meriset pasar; `flutter-architect` merancang; `flutter-dev` menulis kode dan debugging; `scenario-tester` mensimulasikan pengguna; `qa-reviewer` meninjau terakhir.
+- Agen hanya aktif bila pemilik memanggilnya (menyebut namanya atau memintanya eksplisit). Sesi utama tidak mendelegasikan ke agen sendiri. Agen yang dipanggil boleh memanggil agen lain di timnya sesuai alur (mis. `pm` ke `qa-reviewer`).
+- Alur: riset (bila fitur baru) → architect (bila menyentuh skema atau struktur) → dev → scenario-tester → qa-reviewer → perbarui `PROGRESS.md`.
+- Keputusan: `pm` mewakili pemilik dan memutuskan sendiri semua hal pengembangan dan pengujian lokal yang ada dalam konteks proyek dan tidak mengganggu proyek lain. Keputusan sensitif (RLS, hak akses, alur bisnis, dependensi besar) tetap diputuskan `pm` tetapi ditandai untuk ditinjau. Semuanya dicatat di `docs/KEPUTUSAN.md`.
+- Yang selalu menunggu persetujuan pemilik: deploy, penerapan migrasi ke produksi, commit, push, data atau layanan produksi, rahasia. Pengajuan deploy wajib dilampiri laporan perubahan dan hasil testing. Pertanyaan dikumpulkan dan diajukan sekali dalam rekap bernomor di akhir satu set pekerjaan, bukan satu per satu.
+- Telegram (`tools/tanya_telegram.py`) ditunda; rekap disampaikan lewat laporan akhir `pm`. Token Telegram tetap di `~/.config/utomo-telegram.env`, bukan di repo. Jangan kirim rahasia atau data pelanggan lewat Telegram.
+- Agen boleh membaca proyek lain di `/home/faris/Projects` sebagai acuan, hanya baca. Mengedit proyek lain ditolak di `.claude/settings.json`. Berkas rahasia dan `RT Mobile Data` tidak boleh dibuka.
+- Hook di `.claude/settings.json` menjalankan `dart format` otomatis tiap berkas `.dart` diubah.
+- `PROGRESS.md` besar: baca bagian terbaru saja.
