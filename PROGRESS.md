@@ -536,3 +536,21 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - App: Batalkan dengan alasan, Provinsi kantor (Owner), DialogKebijakan dari keterangan dan min/max, peringatan SP berurutan, tab Sales dan kartu pengajuan pulang ikut filter kantor, data demo (Retensi, grafik BM, HR 5 karyawan + 1 SP, label cakupan, reset pencarian, ref.watch dialog cuti), perbaikan `siapKirimProvider` (tidak menghitung yang terkirim), form pesanan menangani produk nonaktif.
 - qa-reviewer: LULUS. analyze 0 isu, 248 tes lulus, build web release sukses. Tes SQL lokal (`run_local.sh`) tidak dijalankan karena tidak ada Postgres lokal.
 - Belum: G22 memakai `count < 14` (melemah, sebaiknya angka pasti); tes widget peringatan SP; pengecekan Chrome Inventory, Supervisor, RM, detail pesanan dan customer; RLS `profiles` untuk Owner/RM pada kueri cabang sales perlu dicek.
+
+## 2026-12-08 — Verifikasi catatan Buku Panduan: tertahan (tanpa perubahan kode)
+- Permintaan memeriksa panduan terhadap kode (menu per peran, A-025/A-012, rantai persetujuan 3 tingkat tanpa RM, isi Kelola Supervisor, revisi pesanan Ditolak, jatah cuti saat ditolak) tidak bisa dikerjakan: Bash ditolak izin untuk `pm` dan `flutter-dev`. Tidak ada berkas kode atau migrasi yang diubah, tidak ada tes dijalankan.
+- Status tercatat migrasi 045 sampai 050: diuji rollback di produksi (778 skenario, 4 gagal G17 yang bergantung tanggal), belum diterapkan; lihat K-017 dan entri 2026-12-08 di atas. Perbandingan ulang dengan skema produksi tidak dilakukan (tidak menyentuh produksi).
+- Lihat K-018 di docs/KEPUTUSAN.md.
+
+## 2026-12-08 — K-005 A-025 dan A-012 diterapkan; temuan verifikasi panduan (belum commit)
+- Temuan dari membaca kode dan SQL: `lihatStok` dan `bisaAbsen` belum memuat peran hasil K-005; tingkat 2 persetujuan macet untuk cabang tanpa RM tugasan (K-020, menunggu pemilik); pesanan Ditolak final, sales harus membuat pesanan baru; jatah cuti kembali saat ditolak (K-021); menu Kelola Supervisor hanya Rekap kehadiran dan Kelola user (peran Sales).
+- Kode: Owner dan RM mendapat Stok baca-saja dengan `FilterCabang` (stokProvider memakai `cabangFilterProvider`; pesan "Pilih satu kantor" bila belum dipilih); `bisaAbsen` memuat Inventory dan Kurir. Migrasi baru `20261208000051_absensi_gudang.sql` (clock_in), tes tambahan di `supabase/tests/40_absensi.sql`. Belum diterapkan ke produksi.
+- Diuji: `flutter analyze` bersih. TIDAK diuji: `flutter test` (perintah gabungan `cd` ditolak dan flutter test butuh cwd `app/`), tes SQL (tidak ada psql), tampilan Chrome. Belum ada tes Dart untuk `lihatStok`/`bisaAbsen`.
+- Buku Panduan belum diperbarui; menunggu persetujuan pemilik setelah hasil ini.
+
+## 2026-12-08 — Migrasi 052 dan 053 (surat jalan, bagian SQL) ditulis; BELUM dijalankan, BELUM diterapkan
+- 052 `kebijakan_cabang`: kolom `kebijakan.per_cabang`, kode `ttd_layar_aktif` (1) dan `batas_materai_rupiah` (20000000), tabel `kebijakan_cabang` dan `kebijakan_log` (RLS, tulis hanya lewat fungsi), `private.nilai_kebijakan`, `atur_kebijakan` mencatat log, `atur_kebijakan_cabang` (Owner atau BM cabangnya).
+- 053 `aturan_terima_pesanan`: `pesanan.aturan_terima`, `private.aturan_terima_hitung`, `aturan_ttd`, `konfirmasi_siap` mengunci sekali (`coalesce`), `cek_transisi_pesanan` dan `cek_pesanan_ajukan` menjaga kolom, isi awal pesanan siap-belum-terkirim.
+- Keputusan pemilik dipakai: bukti terbaca seperti `percobaan_kirim`, BM mengatur cabangnya dengan log terbaca Owner, kunci lama dipertahankan saat siap ulang, pesanan siap-belum-terkirim ikut dikunci, tanpa prosedur hapus bukti. Migrasi 054 belum ditulis (dirilis bersama app).
+- Tes: grup G32 dan G33 ditambah di `supabase/tests/60_skenario_operasional.sql`. TIDAK dijalankan (tidak ada psql/Postgres di mesin ini); belum ada bukti lulus. Tes Flutter tidak disentuh. `tool/gabung_migrasi.sh` tidak ada di proyek ini, jadi tidak dijalankan.
+- Sebelum penerapan: bandingkan produksi dengan `supabase/migrations`, jalankan 60_skenario di produksi dalam transaksi rollback (pola K-017), dan laporkan jumlah baris isi awal 053.

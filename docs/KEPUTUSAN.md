@@ -154,3 +154,28 @@ Format tiap entri:
 - Jumlah keputusan: 17 (K-001 sampai K-017).
 - Paling layak ditinjau: K-012 (Inventory baca customer terbatas), K-013/K-015 (batal hanya tahap 0, item terkunci setelah diajukan), K-016 (trigger 050), K-014 (provinsi terisi otomatis).
 - Menunggu: persetujuan penerapan migrasi 045 sampai 050 ke produksi dan deploy web; lihat rekap di laporan akhir.
+
+### K-018 · 2026-12-08 · Verifikasi catatan keakuratan Buku Panduan tertahan izin Bash
+- Jenis: OTOMATIS (pencatatan hambatan; tidak ada perubahan kode)
+- Konteks: Catatan 1, 2, 3, 4, 6 butuh pencarian kode, flutter run di Chrome, dan flutter test. Bash ditolak untuk `pm` dan `flutter-dev` (mode "don't ask"); Read saja tidak bisa mencari atau mendaftar folder. Tidak dicari jalan memutar.
+- Pilihan: tidak menebak isi kode; nomor 1, 2, 3, 4, 6 dibiarkan terbuka. Nomor 5 dijawab dari dokumen: 045 sampai 050 diuji rollback di produksi (K-017, PROGRESS 2026-12-08), belum diterapkan.
+- Status: diselesaikan sebagian oleh K-019 sampai K-021 (Bash pulih untuk perintah sederhana)
+
+### K-019 · 2026-12-08 · K-005 A-025 dan A-012 diterapkan di kode (belum teruji, migrasi belum diterapkan)
+- Jenis: OTOMATIS (menjalankan K-005 yang sudah diputuskan; menyentuh hak akses, jadi SENSITIF untuk ditinjau)
+- Konteks: pemeriksaan kode menunjukkan `lihatStok` tidak memuat Owner dan RM, dan `bisaAbsen` serta `clock_in` tidak memuat Inventory dan Kurir (`miles`).
+- Pilihan: Owner dan RM dapat Stok baca-saja per kantor lewat `cabangFilterProvider` (RLS `stok_select` memakai `cabang_visible`, tanpa perubahan). Migrasi 051 menambah `inventory` dan `miles` ke `clock_in`; RLS baca absensi tidak diubah. Tes SQL ditambah di `40_absensi.sql`.
+- Status: berlaku; migrasi 051 belum diterapkan ke produksi (menunggu persetujuan pemilik). `flutter analyze` bersih; `flutter test` dan tes SQL belum jalan (lihat PROGRESS).
+
+### K-020 · 2026-12-08 · Cabang tanpa RM tugasan: pesanan macet di tingkat 2 (KRUSIAL, menunggu pemilik)
+- Jenis: KRUSIAL (mengubah alur persetujuan)
+- Konteks: `setujui_pesanan` tingkat 2 hanya menerima RM yang ada di `rm_cabang` untuk cabang pesanan (migrasi 025). Owner tidak bisa menggantikan, jadi cabang tanpa RM tugasan tidak bisa melewati tingkat 2.
+- Opsi: A) Owner boleh menyetujui tingkat 2 bila cabang tidak punya RM tugasan; B) tingkat 2 dilewati otomatis; C) wajibkan setiap cabang punya RM sebelum menerima pesanan (tanpa perubahan kode).
+- Pilihan: belum diputuskan. Rekomendasi A (jejak persetujuan tetap tiga baris). UI juga perlu tahu cabang punya RM atau tidak (`giliranSetuju`).
+- Status: menunggu jawaban
+
+### K-021 · 2026-12-08 · Pesanan Ditolak bersifat final; panduan dikoreksi
+- Jenis: OTOMATIS (temuan, tanpa perubahan kode)
+- Konteks: tombol Ubah dan Ajukan hanya untuk Draft (`bisaDiedit`, `pesanan_detail.dart`), dan trigger melarang perubahan dari `ditolak` (migrasi 024, 048). Sales harus membuat pesanan baru. Jatah cuti kembali saat ditolak karena `saldo_cuti` hanya menghitung status menunggu dan disetujui (migrasi 037).
+- Pilihan: Buku Panduan dikoreksi mengikuti perilaku ini; apakah Ditolak seharusnya bisa direvisi menjadi pertanyaan untuk pemilik.
+- Status: berlaku
