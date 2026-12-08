@@ -2061,6 +2061,151 @@ do $$ declare pe uuid; pd uuid; begin
     pg_temp.nilai(pg_temp.u(34), format('update pesanan set status = ''diajukan'' where id = %L', pd)));
 end $$;
 
+-- ================================================================== G32 kebijakan per cabang (migrasi 052)
+do $$ declare a uuid := pg_temp.cab('TS1'); b uuid := pg_temp.cab('TS2'); u int; r text; begin
+  perform pg_temp.cek('G32', 'BM cabang sendiri mengatur batas materai', 'OK%',
+    pg_temp.nilai(pg_temp.u(7), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 5000000)', a)));
+  perform pg_temp.cek('G32', 'satu baris log untuk perubahan itu', '1|5000000',
+    (select count(*) || '|' || max(nilai_baru) from kebijakan_log where cabang_id = a and kode = 'batas_materai_rupiah'));
+  perform pg_temp.cek('G32', 'BM cabang lain ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(11), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 6000000)', a)));
+  foreach u in array array[1, 3, 4, 9, 13, 14, 16] loop
+    perform pg_temp.cek('G32', 'peran u' || u || ' ditolak', 'ERR%',
+      pg_temp.nilai(pg_temp.u(u), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 6000000)', a)));
+  end loop;
+  perform pg_temp.cek('G32', 'Owner mengatur cabang lain', 'OK%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_kebijakan_cabang(%L, ''ttd_layar_aktif'', 0)', b)));
+  r := pg_temp.nilai(pg_temp.u(0), 'select atur_kebijakan(''batas_materai_rupiah'', 30000000)');
+  perform pg_temp.cek('G32', 'Owner mengatur bawaan, tercatat di log global', 'OK|1',
+    r || '|' ||
+    (select count(*) from kebijakan_log where cabang_id is null and kode = 'batas_materai_rupiah' and nilai_lama = 20000000 and nilai_baru = 30000000));
+  perform pg_temp.cek('G32', 'nilai di atas maksimum ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 2000000001)', a)));
+  perform pg_temp.cek('G32', 'nilai di bawah minimum ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_kebijakan_cabang(%L, ''ttd_layar_aktif'', -1)', a)));
+  perform pg_temp.cek('G32', 'kode bukan per_cabang ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_kebijakan_cabang(%L, ''kurir_customer_hari'', 2)', a)));
+  perform pg_temp.cek('G32', 'kode tak dikenal ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('select atur_kebijakan_cabang(%L, ''tidak_ada'', 1)', a)));
+  r := pg_temp.nilai(pg_temp.u(7), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 30000000)', a));
+  perform pg_temp.cek('G32', 'nilai sama dengan bawaan: baris pengecualian hilang', 'OK|0',
+    r || '|' ||
+    (select count(*)::text from kebijakan_cabang where cabang_id = a and kode = 'batas_materai_rupiah'));
+  r := pg_temp.nilai(pg_temp.u(7), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 7000000)', a));
+  perform pg_temp.cek('G32', 'pengecualian dibuat', 'OK|7000000',
+    r || '|' ||
+    (select nilai::text from kebijakan_cabang where cabang_id = a and kode = 'batas_materai_rupiah'));
+  r := pg_temp.nilai(pg_temp.u(7), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', null)', a));
+  perform pg_temp.cek('G32', 'null menghapus baris, log nilai_baru kosong', 'OK|0|1',
+    r || '|' ||
+    (select count(*)::text from kebijakan_cabang where cabang_id = a and kode = 'batas_materai_rupiah') || '|' ||
+    (select count(*)::text from kebijakan_log where cabang_id = a and kode = 'batas_materai_rupiah' and nilai_baru is null));
+  perform pg_temp.cek('G32', 'insert langsung kebijakan_cabang ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('insert into kebijakan_cabang (cabang_id, kode, nilai) values (%L, ''ttd_layar_aktif'', 0)', a)));
+  perform pg_temp.cek('G32', 'update langsung kebijakan_cabang ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), 'update kebijakan_cabang set nilai = 1'));
+  perform pg_temp.cek('G32', 'delete langsung kebijakan_cabang ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), 'delete from kebijakan_cabang'));
+  perform pg_temp.cek('G32', 'insert langsung kebijakan_log ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('insert into kebijakan_log (kode, oleh) values (''ttd_layar_aktif'', %L)', pg_temp.u(0))));
+  perform pg_temp.cek('G32', 'update atau delete kebijakan_log ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), 'delete from kebijakan_log'));
+  perform pg_temp.cek('G32', 'BM membaca log cabang lain: 0 baris', '0',
+    pg_temp.nilai(pg_temp.u(11), format('select count(*)::text from kebijakan_log where cabang_id = %L', a)));
+  perform pg_temp.cek('G32', 'BM membaca log cabangnya sendiri', 'true',
+    pg_temp.nilai(pg_temp.u(7), format('select (count(*) > 0)::text from kebijakan_log where cabang_id = %L', a)));
+  perform pg_temp.cek('G32', 'kurir tidak membaca log', '0',
+    pg_temp.nilai(pg_temp.u(4), 'select count(*)::text from kebijakan_log'));
+  perform pg_temp.cek('G32', 'semua yang login membaca kebijakan_cabang', 'true',
+    pg_temp.nilai(pg_temp.u(4), 'select (count(*) > 0)::text from kebijakan_cabang'));
+end $$;
+
+-- ================================================================== G33 aturan terima dan kunci (migrasi 053)
+insert into customers (id, cabang_id, nama, kategori, sales_id, alamat)
+  values (pg_temp.c(95), pg_temp.cab('TS1'), 'Toko G33', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G33');
+do $$ declare a uuid := pg_temp.cab('TS1'); p uuid; pd uuid; pn uuid; u int; r text; begin
+  -- rumus murni: bawaan global dipulihkan dulu (G32 mengubahnya)
+  delete from kebijakan_cabang;
+  update kebijakan set nilai = 20000000 where kode = 'batas_materai_rupiah';
+  perform pg_temp.cek('G33', 'di bawah batas, layar aktif: bebas', 'bebas', private.aturan_terima_hitung(a, 19999999));
+  perform pg_temp.cek('G33', 'tepat di batas: bebas', 'bebas', private.aturan_terima_hitung(a, 20000000));
+  perform pg_temp.cek('G33', 'di atas batas: basah_materai', 'basah_materai', private.aturan_terima_hitung(a, 20000001));
+  perform pg_temp.cek('G33', 'total 0: bebas', 'bebas', private.aturan_terima_hitung(a, 0));
+  insert into kebijakan_cabang (cabang_id, kode, nilai) values (a, 'ttd_layar_aktif', 0);
+  perform pg_temp.cek('G33', 'layar mati, di bawah batas: basah', 'basah', private.aturan_terima_hitung(a, 1000));
+  perform pg_temp.cek('G33', 'layar mati, di atas batas: basah_materai', 'basah_materai', private.aturan_terima_hitung(a, 20000001));
+  perform pg_temp.cek('G33', 'cabang lain tidak ikut pengecualian', 'bebas', private.aturan_terima_hitung(pg_temp.cab('TS2'), 1000));
+  delete from kebijakan_cabang;
+
+  -- kunci saat siap angkut
+  perform pg_temp.set_saldo('CTRUSS', 100);
+  p := pg_temp.psn(95, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 34);
+  perform pg_temp.cek('G33', 'sebelum siap: kolom kosong, aturan_ttd pratinjau', 'null|true',
+    coalesce((select aturan_terima from pesanan where id = p), 'null') || '|' ||
+    (select (metode = array['layar', 'basah'] and not materai)::text from aturan_ttd(p)));
+  perform pg_temp.siapkan(p);
+  perform pg_temp.cek('G33', 'konfirmasi_siap mengisi kolom', 'bebas', (select aturan_terima from pesanan where id = p));
+  perform pg_temp.cek('G33', 'BM menurunkan batas ke 0', 'OK',
+    pg_temp.nilai(pg_temp.u(7), format('select atur_kebijakan_cabang(%L, ''batas_materai_rupiah'', 0)', a)));
+  perform pg_temp.cek('G33', 'kolom tidak berubah setelah batas turun', 'bebas', (select aturan_terima from pesanan where id = p));
+  perform pg_temp.cek('G33', 'aturan_ttd mengikuti kolom terkunci', 'true',
+    (select (metode = array['layar', 'basah'] and not materai)::text from aturan_ttd(p)));
+
+  pn := pg_temp.psn(95, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  perform pg_temp.cek('G33', 'pesanan siap sesudah batas 0: basah_materai', 'basah_materai',
+    (select aturan_terima from pesanan where id = pn));
+  perform pg_temp.cek('G33', 'aturan_ttd basah_materai: {basah}, materai', 'true',
+    (select (metode = array['basah'] and materai)::text from aturan_ttd(pn)));
+
+  -- hak lihat aturan_ttd
+  perform pg_temp.kirim(4, pn);
+  foreach u in array array[0, 7, 3, 4, 34] loop
+    perform pg_temp.cek('G33', 'aturan_ttd terbaca oleh u' || u, '1',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from aturan_ttd(%L)', pn)));
+  end loop;
+  foreach u in array array[9, 8, 5, 10] loop
+    perform pg_temp.cek('G33', 'aturan_ttd tak terbaca oleh u' || u, '0 baris',
+      pg_temp.nilai(pg_temp.u(u), format('select metode::text from aturan_ttd(%L)', pn)));
+  end loop;
+
+  -- kunci tidak bisa ditulis klien
+  pd := pg_temp.psn(95, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft', 34);
+  perform pg_temp.cek('G33', 'sales menulis aturan_terima pada draft', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set aturan_terima = ''bebas'' where id = %L', pd)));
+  -- sales dan inventory: tak ada baris yang boleh diubah (0 baris); BM dan Owner: ditolak trigger
+  foreach u in array array[34, 3] loop
+    perform pg_temp.cek('G33', 'u' || u || ' menulis aturan_terima pada pesanan siap: 0 baris', 'OK:0',
+      pg_temp.nilai(pg_temp.u(u), format('update pesanan set aturan_terima = ''bebas'' where id = %L', p)));
+  end loop;
+  foreach u in array array[7, 0] loop
+    perform pg_temp.cek('G33', 'u' || u || ' menulis aturan_terima pada pesanan siap', 'ERR%',
+      pg_temp.nilai(pg_temp.u(u), format('update pesanan set aturan_terima = ''bebas'' where id = %L', p)));
+  end loop;
+  perform pg_temp.cek('G33', 'insert pesanan dengan aturan_terima ditolak', 'ERR%Aturan terima%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan (customer_id, sales_id, status, aturan_terima) values (%L, %L, ''draft'', ''basah'')', pg_temp.c(95), pg_temp.u(34))));
+  perform pg_temp.cek('G33', 'nilai di luar daftar ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan (customer_id, sales_id, status, aturan_terima) values (%L, %L, ''draft'', ''lain'')', pg_temp.c(95), pg_temp.u(34))));
+
+  -- batal siap lalu siap lagi: kunci pertama dipertahankan walau batas sudah 0
+  r := pg_temp.nilai(pg_temp.u(3), format('select batalkan_siap(%L, ''uji ulang'')', p));
+  perform pg_temp.cek('G33', 'batalkan_siap mengosongkan siap_at', 'OK|true',
+    r || '|' ||
+    (select (siap_at is null)::text from pesanan where id = p));
+  perform pg_temp.siapkan(p);
+  perform pg_temp.cek('G33', 'siap lagi: kunci tetap bebas', 'bebas', (select aturan_terima from pesanan where id = p));
+
+  -- isi awal (pernyataan yang sama dengan migrasi 053)
+  perform set_config('app.alur_sistem', '1', true);
+  update pesanan set aturan_terima = null where id = p;
+  update pesanan set aturan_terima = private.aturan_terima_hitung(cabang_id, total)
+   where status = 'disetujui' and siap_at is not null and terkirim_at is null and aturan_terima is null;
+  perform set_config('app.alur_sistem', '', true);
+  perform pg_temp.cek('G33', 'isi awal: pesanan siap belum terkirim terisi (batas 0, total > 0)', 'basah_materai',
+    (select aturan_terima from pesanan where id = p));
+  perform pg_temp.cek('G33', 'isi awal: pesanan belum siap tetap kosong', 'null',
+    coalesce((select aturan_terima from pesanan where id = pd), 'null'));
+end $$;
+
 do $$ declare r record; baris text := ''; gagal int; total int; begin
   select count(*) filter (where not ok), count(*) into gagal, total from hasil;
   for r in select * from hasil order by no loop
