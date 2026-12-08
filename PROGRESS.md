@@ -554,3 +554,15 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Keputusan pemilik dipakai: bukti terbaca seperti `percobaan_kirim`, BM mengatur cabangnya dengan log terbaca Owner, kunci lama dipertahankan saat siap ulang, pesanan siap-belum-terkirim ikut dikunci, tanpa prosedur hapus bukti. Migrasi 054 belum ditulis (dirilis bersama app).
 - Tes: grup G32 dan G33 ditambah di `supabase/tests/60_skenario_operasional.sql`. TIDAK dijalankan (tidak ada psql/Postgres di mesin ini); belum ada bukti lulus. Tes Flutter tidak disentuh. `tool/gabung_migrasi.sh` tidak ada di proyek ini, jadi tidak dijalankan.
 - Sebelum penerapan: bandingkan produksi dengan `supabase/migrations`, jalankan 60_skenario di produksi dalam transaksi rollback (pola K-017), dan laporkan jumlah baris isi awal 053.
+
+## 2026-12-08 — Riwayat migrasi produksi disinkronkan; 052/053 lulus tes rollback di produksi
+- Produksi (utomo-mobile) hanya mencatat migrasi 001-025 padahal skemanya sudah memuat 026-044 (perubahan lewat jalur lain). Tiap migrasi 026-044 dibuktikan dulu lewat objek penanda (tabel, fungsi, enum, kolom, data libur 2027), lalu ditandai `applied` dengan `supabase migration repair --remote --status applied`. Hanya baris `schema_migrations` yang berubah; skema dan data tidak tersentuh. Cara batal: `--status reverted` untuk versi yang sama.
+- Hasil: 44 migrasi tercatat; 045-053 belum diterapkan (cek_transisi_pesanan produksi belum versi 045; 046 dan 047 juga belum ada). `supabase db push` sekarang hanya akan menerapkan 045-053.
+- Tes SQL `60_skenario_operasional.sql` dijalankan di produksi dalam satu transaksi yang dibatalkan (045-053 lalu tes): 840 skenario, 0 gagal. Kegagalan awal berasal dari 046/047 yang belum terpasang, tes G33 yang memakai sales terhapus, dan dua tes yang rapuh (tanggal G17 jatuh di libur 2027, jumlah kebijakan di G22). Baris isi awal 053 di produksi: 0 (belum ada pesanan).
+- Belum dilakukan: penerapan 045-053 ke produksi (menunggu persetujuan), migrasi 054, dan kode app untuk surat jalan.
+
+## 2026-12-08 — Migrasi 045-053 diterapkan ke produksi (utomo-mobile)
+- `supabase db push --remote` setelah dry-run: tepat 045 sampai 053 berurutan, tanpa seed dan roles, tanpa error. Riwayat produksi kini 53 dari 53.
+- Diverifikasi (baca-saja): `pesanan.aturan_terima`, tabel `kebijakan_cabang` dan `kebijakan_log`, fungsi `aturan_ttd` dan `atur_kebijakan_cabang`, policy profil 046, fungsi inventory 047, `cabang.provinsi` 049. Kebijakan produksi: `batas_materai_rupiah=20000000`, `ttd_layar_aktif=1`, `kurir_customer_hari=3`. Pesanan 0, tidak ada data uji tersisa.
+- Efek ke app lama: BM dan supervisor tidak bisa lagi menghapus profil (046); inventory hanya melihat customer dan pesanan gudangnya (047). Migrasi 054 (bukti terima, `terima_stop`) belum ditulis dan baru dirilis bersama app baru.
+- Cara mundur: tidak ada rollback otomatis; lewat migrasi baru atau perbaikan per objek.
