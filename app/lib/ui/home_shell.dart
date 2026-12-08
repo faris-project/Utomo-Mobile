@@ -21,7 +21,14 @@ import 'theme.dart';
 class NavMenu extends Notifier<String> {
   @override
   String build() => 'Beranda';
-  void go(String label) => state = label;
+  void go(String label) {
+    // Pencarian dan sub-tab Retensi tidak ikut terbawa setelah meninggalkan Customer.
+    if (state == 'Customer' && label != state) {
+      ref.invalidate(filterProvider);
+      ref.invalidate(tampilanCustomerProvider);
+    }
+    state = label;
+  }
 }
 
 final navMenuProvider = NotifierProvider<NavMenu, String>(NavMenu.new);

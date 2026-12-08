@@ -60,4 +60,29 @@ void main() {
     await c.read(sessionProvider.notifier).login('rm@demo', 'x');
     expect(c.read(cabangFilterProvider), isNull);
   });
+
+  test('filter kantor menyaring sales dan pengajuan pulang', () async {
+    final c = await masuk('owner');
+    final semua = await c.read(salesStatProvider.future);
+    expect(semua.map((s) => s.cabangId).toSet(), containsAll(['pbg', 'mlg']));
+    c.read(cabangFilterProvider.notifier).pilih('mlg');
+    final sales = await c.read(salesStatProvider.future);
+    expect(sales, isNotEmpty);
+    expect(sales.every((s) => s.cabangId == 'mlg'), isTrue);
+    expect(sales.length, lessThan(semua.length));
+  });
+
+  test('provinsi kantor terbawa dan bisa diubah Owner', () async {
+    final c = await masuk('owner');
+    final repo = c.read(repositoryProvider);
+    expect(
+      (await repo.cabangAktif()).firstWhere((x) => x.id == 'mlg').provinsi,
+      'Jawa Timur',
+    );
+    await repo.aturProvinsiCabang('mlg', 'Jawa Tengah');
+    expect(
+      (await repo.cabangAktif()).firstWhere((x) => x.id == 'mlg').provinsi,
+      'Jawa Tengah',
+    );
+  });
 }

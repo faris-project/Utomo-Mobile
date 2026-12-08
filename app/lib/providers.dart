@@ -58,15 +58,9 @@ final cabangFilterProvider = NotifierProvider<CabangFilterNotifier, String?>(
 final customersProvider = FutureProvider<List<Customer>>((ref) async {
   final profile = ref.watch(sessionProvider).value;
   final cabang = ref.watch(cabangFilterProvider);
-  final semua = await ref
+  return ref
       .read(repositoryProvider)
-      .customers(milikSaya: profile?.role == UserRole.sales);
-  return cabang == null
-      ? semua
-      : [
-          for (final c in semua)
-            if (c.cabangId == cabang) c,
-        ];
+      .customers(milikSaya: profile?.role == UserRole.sales, cabangId: cabang);
 });
 
 final produkProvider = FutureProvider<List<Produk>>((ref) async {
@@ -132,6 +126,7 @@ final siapKirimProvider = FutureProvider<List<Pesanan>>((ref) async {
     for (final o in pesanan)
       if (o.status == PesananStatus.disetujui &&
           o.siap &&
+          !o.terkirim &&
           !terpakai.contains(o.id))
         o,
   ];
@@ -169,21 +164,18 @@ final pesananProvider = FutureProvider<List<Pesanan>>((ref) async {
   final cabang = ref.watch(cabangFilterProvider);
   final semua = await ref.read(repositoryProvider).pesanan();
   if (cabang == null) return semua;
-  // Cabang pesanan diketahui dari customernya (sama dengan perbandingan cabang di Beranda).
-  final milik = {
-    for (final c in await ref.read(repositoryProvider).customers())
-      if (c.cabangId == cabang) c.id,
-  };
   return [
     for (final p in semua)
-      if (milik.contains(p.customerId)) p,
+      if (p.cabangId == cabang) p,
   ];
 });
 
 final analisaProvider = FutureProvider<List<WilayahStat>>((ref) async {
   ref.watch(sessionProvider);
   final cabang = ref.watch(cabangFilterProvider);
-  final semua = await ref.read(repositoryProvider).analisaWilayah();
+  final semua = await ref
+      .read(repositoryProvider)
+      .analisaWilayah(cabangId: cabang);
   return cabang == null
       ? semua
       : [
@@ -194,7 +186,14 @@ final analisaProvider = FutureProvider<List<WilayahStat>>((ref) async {
 
 final salesStatProvider = FutureProvider<List<SalesStat>>((ref) async {
   ref.watch(sessionProvider);
-  return ref.read(repositoryProvider).monitoringSales();
+  final cabang = ref.watch(cabangFilterProvider);
+  final semua = await ref.read(repositoryProvider).monitoringSales();
+  return cabang == null
+      ? semua
+      : [
+          for (final s in semua)
+            if (s.cabangId == cabang) s,
+        ];
 });
 
 /// Filter daftar customer.
@@ -243,7 +242,10 @@ const _unset = Object();
 
 class FilterNotifier extends Notifier<CustomerFilter> {
   @override
-  CustomerFilter build() => const CustomerFilter();
+  CustomerFilter build() {
+    ref.watch(sessionProvider); // ganti peran = filter bersih
+    return const CustomerFilter();
+  }
 
   void set(CustomerFilter f) => state = f;
   void reset() => state = const CustomerFilter();
@@ -343,7 +345,7 @@ final saldoCutiProvider = FutureProvider<List<SaldoCuti>>((ref) {
   return ref.read(repositoryProvider).saldoCuti();
 });
 
-final kebijakanProvider = FutureProvider<Map<String, int>>((ref) {
+final kebijakanProvider = FutureProvider<Map<String, Kebijakan>>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).kebijakan();
 });

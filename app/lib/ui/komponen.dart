@@ -452,14 +452,14 @@ class KartuBaris extends StatelessWidget {
                   children: [
                     Text(
                       judul,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: t.titleSmall,
                     ),
                     const SizedBox(height: 2),
                     Text(
                       sub,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: t.bodySmall,
                     ),

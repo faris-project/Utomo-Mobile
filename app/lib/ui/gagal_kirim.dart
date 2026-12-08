@@ -316,11 +316,12 @@ class KartuPermintaanPulang extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final cabang = ref.watch(cabangFilterProvider);
     final daftar = [
       for (final p
           in ref.watch(permintaanPulangProvider).value ??
               const <PermintaanPulang>[])
-        if (p.menunggu) p,
+        if (p.menunggu && (cabang == null || p.cabangId == cabang)) p,
     ];
     if (daftar.isEmpty) return const SizedBox.shrink();
     final t = Theme.of(context).textTheme;
@@ -496,6 +497,7 @@ class _Foto extends StatelessWidget {
           : Image.network(
               url!,
               fit: BoxFit.cover,
+              cacheWidth: (56 * MediaQuery.devicePixelRatioOf(context)).round(),
               errorBuilder: (_, _, _) => const ColoredBox(
                 color: Color(0xFFF1F3F4),
                 child: Icon(Icons.broken_image_outlined),

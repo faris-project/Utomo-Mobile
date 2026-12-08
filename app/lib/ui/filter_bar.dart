@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,8 +29,11 @@ class _FilterBarState extends ConsumerState<FilterBar> {
     text: ref.read(filterProvider).query,
   );
 
+  Timer? _tunda;
+
   @override
   void dispose() {
+    _tunda?.cancel();
     _cari.dispose();
     super.dispose();
   }
@@ -38,7 +43,11 @@ class _FilterBarState extends ConsumerState<FilterBar> {
     final f = ref.watch(filterProvider);
     final n = ref.read(filterProvider.notifier);
     ref.listen(filterProvider, (_, baru) {
-      if (baru.query != _cari.text) _cari.text = baru.query;
+      if (baru.query != _cari.text) {
+        // Perubahan dari luar (mis. Reset) membatalkan ketikan yang belum diterapkan.
+        _tunda?.cancel();
+        _cari.text = baru.query;
+      }
     });
 
     final chip = <Widget>[
@@ -75,7 +84,13 @@ class _FilterBarState extends ConsumerState<FilterBar> {
                     hintText: 'Cari nama customer',
                     prefixIcon: Icon(Icons.search),
                   ),
-                  onChanged: (v) => n.set(f.copyWith(query: v)),
+                  onChanged: (v) {
+                    _tunda?.cancel();
+                    _tunda = Timer(
+                      const Duration(milliseconds: 250),
+                      () => n.set(ref.read(filterProvider).copyWith(query: v)),
+                    );
+                  },
                 ),
               ),
               const SizedBox(width: 8),

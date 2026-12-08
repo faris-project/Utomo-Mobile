@@ -27,7 +27,7 @@ class DemoRepository implements Repository {
 
   /// Data contoh alur pesanan lewat API repository yang sama dengan aplikasi, supaya
   /// tiap kondisi bisa dilihat di demo: draft, menunggu BM/RM/Owner, ditolak (tingkat 1
-  /// dan 3), perlu disiapkan (sebagian cocok, stok kurang), siap angkut, pengiriman
+  /// dan 3), perlu disiapkan, siap angkut, pengiriman
   /// disiapkan, di jalan (terkirim, gagal, menunggu), dan selesai. Berakhir logout.
   Future<void> isiContoh() async {
     _mengisi = true;
@@ -122,16 +122,8 @@ class DemoRepository implements Repository {
     ], tolak: 'Batas kredit customer terlampaui');
 
     await siap([angkut, ...kirim]);
-    await siap([
-      stokKurang,
-    ], konfirmasi: false); // cocok semua, tetapi stok tidak cukup
-    final o = _pesanan.firstWhere((x) => x.id == sebagian);
-    await login('inventory@demo', 'x');
-    await siapkanItem(
-      o.items.first.id,
-      o.items.first.produkKode,
-      o.items.first.qty,
-    );
+    // Pesanan 'perlu', 'sebagian', dan 'stokKurang' sengaja belum dipindai: penyiapan
+    // (scan lalu isi jumlah) bisa didemokan dari awal, dan stok C-Truss cukup untuk 150.
 
     // Pengiriman A: menunggu dimuat. Pengiriman B: di jalan. Pengiriman C: selesai.
     await buatPengiriman(kurirId: 'u-miles', pesananIds: [angkut]);
@@ -166,9 +158,44 @@ class DemoRepository implements Repository {
       );
     }
     await ajukanPulang(gagal);
+    _isiRiwayatOrder(DateTime.now());
   }
 
   static const cabangId = 'pbg';
+
+  /// Nama orang untuk tiap peran yang login di demo (nama peran tampil terpisah).
+  static const _namaDemo = {
+    'owner': 'Hendra Utomo',
+    'manajemen': 'Rina Kusuma',
+    'hr': 'Maya Puspita',
+    'branch_manager': 'Bambang Wicaksono',
+    'supervisor': 'Eko Prasetyo',
+    'inventory': 'Joko Santoso',
+    'miles': 'Rudi Hartono',
+  };
+
+  static const _usaha = [
+    'Maju Jaya',
+    'Sumber Rejeki',
+    'Berkah Abadi',
+    'Karya Mandiri',
+    'Sinar Baja',
+    'Cahaya Makmur',
+    'Putra Mulya',
+    'Surya Atap',
+    'Tunas Baru',
+    'Mitra Konstruksi',
+    'Harapan Jaya',
+    'Bumi Raya',
+    'Gunung Mas',
+    'Sejahtera',
+    'Anugerah',
+    'Prima Teknik',
+    'Lancar Jaya',
+    'Citra Bangun',
+    'Rizki Barokah',
+    'Graha Utama',
+  ];
 
   // id, nama kabupaten/kota, provinsi
   static const _cabangLain = <(String, String, String)>[
@@ -285,7 +312,7 @@ class DemoRepository implements Repository {
         Customer(
           id: 'c$g',
           cabangId: cabangId,
-          nama: '[DUMMY] ${kat.label} $g',
+          nama: '${kat.label} ${_usaha[g % _usaha.length]} ${kec.$1}',
           pemilik: 'Pemilik $g',
           whatsapp: '08${(1000000000 + g * 7919).toString().padLeft(10, '0')}',
           alamat: 'Kec. ${kec.$1}, Purbalingga',
@@ -327,6 +354,49 @@ class DemoRepository implements Repository {
       ));
     }
     _isiAbsensiDemo(now);
+  }
+
+  /// Riwayat order terkirim di kantor utama: customer langganan dengan jeda 14 hari yang
+  /// terlambat, jatuh tempo, atau masih sesuai (kartu Retensi), dan order bulanan lima
+  /// bulan ke belakang supaya grafik omzet BM terisi.
+  void _isiRiwayatOrder(DateTime now) {
+    final aktif = [
+      for (final c in _customers)
+        if (c.status == CustomerStatus.aktif && c.cabangId == cabangId) c,
+    ];
+    void order(Customer c, int hariLalu, String id, double total) {
+      final kirim = now.subtract(Duration(days: hariLalu));
+      _pesanan.add(
+        Pesanan(
+          id: id,
+          kode: id.toUpperCase(),
+          cabangId: c.cabangId,
+          customerId: c.id,
+          customerNama: c.nama,
+          salesId: c.salesId!,
+          salesNama: _sales.firstWhere((s) => s.$1 == c.salesId).$2,
+          tanggal: kirim.subtract(const Duration(days: 3)),
+          status: PesananStatus.disetujui,
+          tahapSetuju: 3,
+          total: total,
+          siapAt: kirim.subtract(const Duration(days: 2)),
+          terkirimAt: kirim,
+        ),
+      );
+    }
+
+    // Order terakhir 60 hari lalu (terlambat), 20 (jatuh tempo), 5 (sesuai).
+    const terakhir = [60, 20, 5];
+    for (final (k, c) in aktif.skip(20).take(12).indexed) {
+      for (var n = 0; n < 4; n++) {
+        order(c, terakhir[k % 3] + n * 14, 'rw-$k-$n', (6 + k % 5) * 1e6);
+      }
+    }
+    for (final (k, c) in aktif.skip(60).take(10).indexed) {
+      for (var m = 1; m <= 5; m++) {
+        order(c, m * 30 - k, 'rb-$k-$m', (8 + (k + m) % 7) * 1e6);
+      }
+    }
   }
 
   /// Tiga kantor tambahan: BM dan dua sales per kantor, 24 customer, dan 10 pesanan terkirim
@@ -382,7 +452,7 @@ class DemoRepository implements Repository {
         final c = Customer(
           id: '$id-c$g',
           cabangId: id,
-          nama: '[DUMMY] ${kat.label} $kab $g',
+          nama: '${kat.label} ${_usaha[(g * 3) % _usaha.length]} $kab',
           pemilik: 'Pemilik $kab $g',
           whatsapp: '08${(2000000000 + g * 7919).toString().padLeft(10, '0')}',
           alamat: 'Kec. ${k.$2}, $kab',
@@ -433,6 +503,7 @@ class DemoRepository implements Repository {
             id: 'ps-$id-$n',
             kode:
                 'PS-${id.toUpperCase()}-${(n + 1).toString().padLeft(3, '0')}',
+            cabangId: c.cabangId,
             customerId: c.id,
             customerNama: c.nama,
             salesId: c.salesId!,
@@ -453,7 +524,10 @@ class DemoRepository implements Repository {
 
   // Riwayat absensi tiruan 5 hari terakhir; sebagian ditandai agar tampilan tinjauan terlihat.
   void _isiAbsensiDemo(DateTime now) {
-    final orang = <(String, String)>[..._sales, ('u-supervisor', 'Supervisor')];
+    final orang = <(String, String)>[
+      ..._sales,
+      ('u-supervisor', 'Eko Prasetyo'),
+    ];
     for (final (i, o) in orang.indexed) {
       for (var h = 1; h <= 5; h++) {
         final hari = DateTime(now.year, now.month, now.day - h);
@@ -511,9 +585,7 @@ class DemoRepository implements Repository {
           : 'u-${role.kode}',
       nama: role == UserRole.sales
           ? _sales.first.$2
-          : hrCabang
-          ? 'HR Cabang'
-          : role.label,
+          : _namaDemo[role.kode] ?? role.label,
       role: role,
       cabangId:
           role == UserRole.owner ||
@@ -529,9 +601,15 @@ class DemoRepository implements Repository {
 
   // ------------------------------------------------------------ customer
   @override
-  Future<List<Customer>> customers({bool milikSaya = false}) async {
+  Future<List<Customer>> customers({
+    bool milikSaya = false,
+    String? cabangId,
+  }) async {
     final p = _session;
     if (milikSaya) return _customers.where((c) => c.salesId == p?.id).toList();
+    if (cabangId != null) {
+      return (await customers()).where((c) => c.cabangId == cabangId).toList();
+    }
     if (p?.cabangId == null) return List.of(_customers);
     final cabang = _customers.where((c) => c.cabangId == p!.cabangId);
     // Sama dengan RLS: sales hanya miliknya, supervisor miliknya + timnya; BM, inventory, miles satu cabang.
@@ -541,9 +619,19 @@ class DemoRepository implements Repository {
         final tim = {p.id, ..._sales.map((s) => s.$1)};
         return cabang.where((c) => tim.contains(c.salesId)).toList();
       }(),
+      UserRole.inventory => cabang.where((c) {
+        return _pesanan.any((o) => o.customerId == c.id && _inventoryLihat(o));
+      }).toList(),
       _ => cabang.toList(),
     };
   }
+
+  /// Sama dengan `private.inventory_lihat_pesanan` (047): disetujui, atau dibatalkan
+  /// setelah barang pernah keluar gudang (siap angkut atau ada retur).
+  bool _inventoryLihat(Pesanan o) =>
+      o.status == PesananStatus.disetujui ||
+      (o.status == PesananStatus.dibatalkan &&
+          (o.siapAt != null || _retur.any((r) => r.pesananId == o.id)));
 
   @override
   Future<void> addCustomer(CustomerBaru c, Profile oleh) async {
@@ -696,7 +784,7 @@ class DemoRepository implements Repository {
   Future<List<AnggotaTim>> semuaTim() async => [
     const AnggotaTim(
       id: 'u-supervisor',
-      nama: 'Supervisor',
+      nama: 'Eko Prasetyo',
       role: UserRole.supervisor,
     ),
     for (final s in _sales)
@@ -721,7 +809,7 @@ class DemoRepository implements Repository {
       if (me.role == UserRole.branchManager)
         const AnggotaTim(
           id: 'u-supervisor',
-          nama: 'Supervisor',
+          nama: 'Eko Prasetyo',
           role: UserRole.supervisor,
         ),
       for (final s in _sales)
@@ -771,6 +859,7 @@ class DemoRepository implements Repository {
   Future<List<WilayahStat>> analisaWilayah({
     DateTime? dari,
     DateTime? sampai,
+    String? cabangId,
   }) async {
     final list = await customers();
     final maxPotensi = _potensi.values.fold<int>(0, max);
@@ -851,7 +940,13 @@ class DemoRepository implements Repository {
     final d = dari ?? DateTime.now().subtract(const Duration(days: 30));
     final s = sampai ?? DateTime.now();
     final hasil = <SalesStat>[];
-    for (final sales in _sales) {
+    final semuaSales = <(String, String, String?)>[
+      for (final s in _sales) (s.$1, s.$2, cabangId),
+      for (final u in _pengguna)
+        if (u.role == UserRole.sales && !_sales.any((s) => s.$1 == u.id))
+          (u.id, u.nama, u.cabangId),
+    ];
+    for (final sales in semuaSales) {
       final cust = _customers.where((c) => c.salesId == sales.$1).toList();
       final visits = _kunjungan
           .where(
@@ -866,6 +961,7 @@ class DemoRepository implements Repository {
         SalesStat(
           salesId: sales.$1,
           sales: sales.$2,
+          cabangId: sales.$3,
           jumlahCustomer: cust.length,
           kunjunganTotal: visits.length,
           kunjunganValid: visits.where((v) => v.valid).length,
@@ -1024,7 +1120,9 @@ class DemoRepository implements Repository {
   }
 
   // Stok demo: awalnya 100 per produk; mutasi dicatat langsung ke saldo.
-  late final _saldo = {for (final p in _katalog) p.id: 100.0};
+  late final _saldo = {
+    for (final p in _katalog) p.id: p.kode == 'CTRUSS' ? 400.0 : 100.0,
+  };
 
   @override
   Future<List<StokItem>> stok(String cabangId) async {
@@ -1064,14 +1162,19 @@ class DemoRepository implements Repository {
   late final _pengguna = <Pengguna>[
     const Pengguna(
       id: 'u-owner',
-      nama: 'Owner',
+      nama: 'Hendra Utomo',
       role: UserRole.owner,
       aktif: true,
     ),
-    const Pengguna(id: 'u-hr', nama: 'HR', role: UserRole.hr, aktif: true),
+    const Pengguna(
+      id: 'u-hr',
+      nama: 'Maya Puspita',
+      role: UserRole.hr,
+      aktif: true,
+    ),
     const Pengguna(
       id: 'u-hr-cabang',
-      nama: 'HR Cabang',
+      nama: 'Lilis Suryani',
       role: UserRole.hr,
       cabangId: cabangId,
       cabangNama: 'Purbalingga',
@@ -1079,7 +1182,7 @@ class DemoRepository implements Repository {
     ),
     const Pengguna(
       id: 'u-branch_manager',
-      nama: 'Branch Manager (BM)',
+      nama: 'Bambang Wicaksono',
       role: UserRole.branchManager,
       cabangId: cabangId,
       cabangNama: 'Purbalingga',
@@ -1087,15 +1190,23 @@ class DemoRepository implements Repository {
     ),
     const Pengguna(
       id: 'u-supervisor',
-      nama: 'Supervisor',
+      nama: 'Eko Prasetyo',
       role: UserRole.supervisor,
       cabangId: cabangId,
       cabangNama: 'Purbalingga',
       aktif: true,
     ),
     const Pengguna(
+      id: 'u-inventory',
+      nama: 'Dewi Lestari',
+      role: UserRole.inventory,
+      cabangId: cabangId,
+      cabangNama: 'Purbalingga',
+      aktif: true,
+    ),
+    const Pengguna(
       id: 'u-miles',
-      nama: 'Kurir',
+      nama: 'Rudi Hartono',
       role: UserRole.miles,
       cabangId: cabangId,
       cabangNama: 'Purbalingga',
@@ -1103,7 +1214,7 @@ class DemoRepository implements Repository {
     ),
     const Pengguna(
       id: 'u-miles2',
-      nama: 'Kurir 2',
+      nama: 'Slamet Riyadi',
       role: UserRole.miles,
       cabangId: cabangId,
       cabangNama: 'Purbalingga',
@@ -1140,13 +1251,37 @@ class DemoRepository implements Repository {
     _cabangRm[rmId] = List.of(cabangIds);
   }
 
+  final _provinsiCabang = <String, String?>{};
+
+  @override
+  Future<void> aturProvinsiCabang(String cabangId, String? provinsi) async {
+    if (_session?.role != UserRole.owner) {
+      throw Exception('Hanya Owner yang mengubah provinsi.');
+    }
+    final v = provinsi?.trim();
+    _provinsiCabang[cabangId] = v == null || v.isEmpty ? null : v;
+  }
+
   @override
   Future<List<Cabang>> cabangAktif() async {
     final semua = [
-      const Cabang(id: cabangId, nama: 'Purbalingga', provinsi: 'Jawa Tengah'),
-      if (banyakCabang)
-        for (final c in _cabangLain)
-          Cabang(id: c.$1, nama: c.$2, provinsi: c.$3),
+      for (final c in [
+        const Cabang(
+          id: cabangId,
+          nama: 'Purbalingga',
+          provinsi: 'Jawa Tengah',
+        ),
+        if (banyakCabang)
+          for (final c in _cabangLain)
+            Cabang(id: c.$1, nama: c.$2, provinsi: c.$3),
+      ])
+        Cabang(
+          id: c.id,
+          nama: c.nama,
+          provinsi: _provinsiCabang.containsKey(c.id)
+              ? _provinsiCabang[c.id]
+              : c.provinsi,
+        ),
     ];
     final milikku = _session?.cabangId;
     return milikku == null
@@ -1184,10 +1319,18 @@ class DemoRepository implements Repository {
 
   final _logAkun = <LogAkun>[];
 
-  final _kebijakan = {'kurir_customer_hari': 3};
+  final _kebijakan = {
+    'kurir_customer_hari': const Kebijakan(
+      kode: 'kurir_customer_hari',
+      nilai: 3,
+      minimum: 0,
+      maksimum: 30,
+      keterangan: 'Berapa hari kurir masih melihat customer dan pesanan yang sudah selesai ia antar',
+    ),
+  };
 
   @override
-  Future<Map<String, int>> kebijakan() async => Map.of(_kebijakan);
+  Future<Map<String, Kebijakan>> kebijakan() async => Map.of(_kebijakan);
 
   @override
   Future<void> aturKebijakan(String kode, int nilai) async {
@@ -1197,7 +1340,18 @@ class DemoRepository implements Repository {
     if (!_kebijakan.containsKey(kode)) {
       throw Exception('Kebijakan $kode tidak dikenal');
     }
-    _kebijakan[kode] = nilai;
+    final k = _kebijakan[kode]!;
+    if ((k.minimum != null && nilai < k.minimum!) ||
+        (k.maksimum != null && nilai > k.maksimum!)) {
+      throw Exception('Nilai di luar batas ${k.minimum}-${k.maksimum}');
+    }
+    _kebijakan[kode] = Kebijakan(
+      kode: kode,
+      nilai: nilai,
+      minimum: k.minimum,
+      maksimum: k.maksimum,
+      keterangan: k.keterangan,
+    );
   }
 
   @override
@@ -1385,12 +1539,7 @@ class DemoRepository implements Repository {
     }
     for (final id in {...harap.keys, ...muatan.keys}) {
       if ((harap[id] ?? 0) != (muatan[id] ?? 0)) {
-        final nama =
-            _katalog.where((p) => p.id == id).firstOrNull?.nama ??
-            'tak dikenal';
-        throw Exception(
-          'Muatan $nama tidak cocok: seharusnya ${harap[id] ?? 0}, Anda isi ${muatan[id] ?? 0}',
-        );
+        throw Exception('Jumlah tidak cocok. Hitung ulang muatan.');
       }
     }
     _pengiriman[i] = g.copyWith(
@@ -1621,7 +1770,18 @@ class DemoRepository implements Repository {
       berlakuHari: 180,
     ),
   ];
-  final _surat = <SuratPeringatan>[];
+  late final _surat = <SuratPeringatan>[
+    SuratPeringatan(
+      id: 'sp-0',
+      profileId: _sales[1].$1,
+      jenis: 'sp1',
+      jenisNama: 'Surat Peringatan 1',
+      berlakuHari: 180,
+      tanggal: DateTime.now().subtract(const Duration(days: 30)),
+      alasan: 'Tiga kali tidak mengisi laporan kunjungan dalam sebulan.',
+      penerbitNama: 'Maya Puspita',
+    ),
+  ];
 
   @override
   Future<List<JenisPeringatan>> jenisPeringatan() async =>
@@ -1662,6 +1822,9 @@ class DemoRepository implements Repository {
     if (j == null) throw Exception('Pilih jenis peringatan dari daftar');
     if (alasan.trim().length < 10) {
       throw Exception('Alasan minimal 10 karakter');
+    }
+    if (!_pengguna.firstWhere((u) => u.id == profileId).aktif) {
+      throw Exception('Karyawan nonaktif tidak bisa diberi peringatan');
     }
     if (tanggal.isAfter(DateTime.now())) {
       throw Exception('Tanggal tidak boleh di masa depan');
@@ -1809,6 +1972,7 @@ class DemoRepository implements Repository {
       status: 'menunggu',
       dibuat: sekarang,
       batasAt: sekarang.add(Duration(hours: _batasJam)),
+      cabangId: o.cabangId,
       customerNama: o.customerNama,
       kurirNama: _pengiriman[i].kurirNama,
     );
@@ -1950,8 +2114,9 @@ class DemoRepository implements Repository {
         ? _pesanan.where((o) => tim.contains(o.salesId))
         : _pesanan.where(
             (o) =>
-                p?.cabangId == null ||
-                _customerCabang(o.customerId) == p!.cabangId,
+                (p?.cabangId == null ||
+                    _customerCabang(o.customerId) == p!.cabangId) &&
+                (p?.role != UserRole.inventory || _inventoryLihat(o)),
           );
     return lihat.toList().reversed.toList();
   }
@@ -1988,7 +2153,9 @@ class DemoRepository implements Repository {
         ),
     ];
     final lama = p.id == null ? null : _pesanan.indexWhere((o) => o.id == p.id);
-    if (lama != null && lama >= 0 && !_pesanan[lama].status.bisaDiedit) {
+    if (lama != null &&
+        lama >= 0 &&
+        _pesanan[lama].status != PesananStatus.draft) {
       throw Exception('Pesanan tidak ditemukan atau sudah tidak bisa diubah');
     }
     final status = p.ajukan
@@ -2001,6 +2168,7 @@ class DemoRepository implements Repository {
       kode: lama != null && lama >= 0
           ? _pesanan[lama].kode
           : 'PSN-${(++_noKode).toString().padLeft(4, '0')}',
+      cabangId: customer.cabangId,
       customerId: customer.id,
       customerNama: customer.nama,
       salesId: lama != null && lama >= 0 ? _pesanan[lama].salesId : oleh.id,
@@ -2022,13 +2190,32 @@ class DemoRepository implements Repository {
   Future<void> ubahStatusPesanan(String id, PesananStatus status) async {
     final i = _pesanan.indexWhere((o) => o.id == id);
     if (i < 0) throw Exception('Pesanan tidak ditemukan.');
-    if (status != PesananStatus.draft && status != PesananStatus.diajukan) {
-      throw Exception('Persetujuan lewat setujuiPesanan.');
-    }
-    if (_pesanan[i].tahapSetuju > 0) {
-      throw Exception('Pesanan sudah mulai disetujui, tidak bisa ditarik');
+    if (status != PesananStatus.diajukan ||
+        _pesanan[i].status != PesananStatus.draft) {
+      throw Exception(
+        'Status pesanan hanya bisa diubah dari draft ke diajukan',
+      );
     }
     _pesanan[i] = _pesanan[i].copyWith(status: status);
+  }
+
+  @override
+  Future<void> batalkanPesanan(String id, String alasan) async {
+    final i = _pesanan.indexWhere((o) => o.id == id);
+    final o = i < 0 ? null : _pesanan[i];
+    if (o == null || o.salesId != _session?.id) {
+      throw Exception('Pesanan tidak ditemukan');
+    }
+    if (o.status != PesananStatus.diajukan || o.tahapSetuju != 0) {
+      throw Exception(
+        'Pesanan hanya bisa dibatalkan selagi menunggu persetujuan BM',
+      );
+    }
+    if (alasan.trim().isEmpty) throw Exception('Isi alasan pembatalan');
+    _pesanan[i] = o.copyWith(
+      status: PesananStatus.dibatalkan,
+      alasanBatal: alasan.trim(),
+    );
   }
 
   @override
@@ -2233,7 +2420,7 @@ class DemoRepository implements Repository {
         'Pesanan sudah berubah, pembatalan tidak bisa dilanjutkan',
       );
     }
-    _kembalikanStok(o.id);
+    _kembalikanStok(o.id, tetapSiap: true);
     for (var k = 0; k < _pengiriman.length; k++) {
       final g = _pengiriman[k];
       if (!g.stops.any(
@@ -2358,15 +2545,16 @@ class DemoRepository implements Repository {
   }
 
   /// Barang kembali ke gudang dan penyiapan direset (gagal kirim, batal siap).
-  void _kembalikanStok(String pesananId) {
+  void _kembalikanStok(String pesananId, {bool tetapSiap = false}) {
     final i = _pesanan.indexWhere((o) => o.id == pesananId);
     if (i < 0 || !_pesanan[i].siap) return;
     final o = _pesanan[i];
     for (final it in o.items) {
       _saldo[it.produkId] = (_saldo[it.produkId] ?? 0) + (it.qtySiap ?? 0);
     }
+    // Pesanan dibatalkan setelah siap angkut tetap terbaca inventory (server: ada stok_mutasi).
     _pesanan[i] = o.copyWith(
-      hapusSiap: true,
+      hapusSiap: !tetapSiap,
       items: [for (final x in o.items) x.copyWith(hapusQtySiap: true)],
     );
   }
@@ -2395,7 +2583,39 @@ class DemoRepository implements Repository {
         'status_kerja': 'tetap',
       },
     ),
+    // s1 (login demo Sales) dibiarkan kosong supaya alur "isi data diri" tetap bisa dicoba.
+    for (final (i, (id, nama)) in [
+      for (final s in _sales.skip(1)) s,
+      ('u-supervisor', _namaDemo['supervisor']!),
+      ('u-miles2', 'Slamet Riyadi'),
+    ].indexed)
+      id: _hrLengkap(id, nama, i),
   };
+
+  /// Data HR lengkap untuk karyawan demo supaya daftar dan detail HR tidak kosong.
+  static Karyawan _hrLengkap(String id, String nama, int i) => Karyawan(
+    id: id,
+    nama: nama,
+    role: UserRole.sales,
+    aktif: true,
+    cabangId: cabangId,
+    cabangNama: 'Purbalingga',
+    hr: {
+      'nomor_id': 'EMP-30$i',
+      'nama_lengkap': nama,
+      'jenis_kelamin': i.isEven ? 'L' : 'P',
+      'tanggal_lahir': '199${i + 1}-0${i + 2}-1${i + 2}',
+      'nik_ktp': '33030${i}1209910001',
+      'tanggal_masuk': '202${i % 3}-03-01',
+      'status_kerja': 'tetap',
+      'bank': 'BRI',
+      'rekening_no': '0123${i}4567890',
+      'rekening_nama': nama,
+      'npwp': '09.254.294.$i-407.000',
+      'bpjs_kesehatan': '000123456${i}78',
+      'bpjs_ketenagakerjaan': '2200987${i}6543',
+    },
+  );
   final _ubahHr = <PermintaanUbahHr>[];
 
   Karyawan _karyawan(String id) {
@@ -2679,14 +2899,20 @@ class DemoRepository implements Repository {
     return DateTime(n.year, n.month, n.day);
   }
 
-  /// Sama dengan `private.pemutus_cuti`: Owner, BM cabang yang sama, atau supervisor.
+  /// Sama dengan `private.pemutus_cuti`: Owner, BM cabang yang sama, atau atasan langsung.
   bool _bolehPutusCuti(String targetId) {
     final me = _session;
     final t = _pengguna.where((u) => u.id == targetId).firstOrNull;
     if (me == null || t == null || t.id == me.id) return false;
+    if (me.role == UserRole.supervisor) {
+      // Server memakai atasan_id: hanya sales yang ditugaskan padanya.
+      final atasan = _atasan.containsKey(t.id)
+          ? _atasan[t.id]
+          : (t.role == UserRole.sales ? 'u-supervisor' : null);
+      return atasan == me.id;
+    }
     return me.role == UserRole.owner ||
-        ((me.role == UserRole.branchManager ||
-                me.role == UserRole.supervisor) &&
+        (me.role == UserRole.branchManager &&
             t.cabangId == me.cabangId &&
             t.role != UserRole.owner);
   }

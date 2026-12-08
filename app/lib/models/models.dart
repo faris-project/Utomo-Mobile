@@ -235,6 +235,30 @@ class Cabang {
   final String? provinsi;
 }
 
+/// Satu baris tabel `kebijakan`: angka yang dipakai fungsi database, dengan batas dan label.
+class Kebijakan {
+  const Kebijakan({
+    required this.kode,
+    required this.nilai,
+    this.minimum,
+    this.maksimum,
+    this.keterangan,
+  });
+  final String kode;
+  final int nilai;
+  final int? minimum;
+  final int? maksimum;
+  final String? keterangan;
+
+  factory Kebijakan.fromJson(Map<String, dynamic> j) => Kebijakan(
+    kode: j['kode'] as String,
+    nilai: j['nilai'] as int,
+    minimum: j['minimum'] as int?,
+    maksimum: j['maksimum'] as int?,
+    keterangan: j['keterangan'] as String?,
+  );
+}
+
 class Customer {
   const Customer({
     required this.id,
@@ -554,8 +578,10 @@ class SalesStat {
     required this.customerDikunjungi,
     required this.customerBelumDikunjungi,
     required this.omzet,
+    this.cabangId,
   });
 
+  final String? cabangId;
   final String salesId;
   final String sales;
   final int jumlahCustomer;
@@ -709,8 +735,8 @@ enum PesananStatus {
   final String kode;
   final String label;
 
-  /// Sales masih boleh mengubah isi pesanan.
-  bool get bisaDiedit => this == draft || this == diajukan;
+  /// Sales boleh mengubah isi pesanan hanya selama masih draft; setelah diajukan, isinya dikunci.
+  bool get bisaDiedit => this == draft;
 
   static PesananStatus parse(String v) =>
       PesananStatus.values.firstWhere((e) => e.kode == v, orElse: () => draft);
@@ -778,6 +804,7 @@ class Pesanan {
     required this.tanggal,
     required this.status,
     required this.total,
+    this.cabangId,
     this.kode,
     this.salesNama,
     this.catatan,
@@ -838,6 +865,7 @@ class Pesanan {
 
   /// Kode pendek (PSN-0001) untuk QR dan pengambilan barang; dibuat database.
   final String? kode;
+  final String? cabangId;
   final String customerId;
   final String customerNama;
   final String salesId;
@@ -866,6 +894,7 @@ class Pesanan {
     tahapSetuju: tahapSetuju ?? this.tahapSetuju,
     siapAt: hapusSiap ? null : (siapAt ?? this.siapAt),
     kode: kode,
+    cabangId: cabangId,
     customerId: customerId,
     customerNama: customerNama,
     salesId: salesId,
@@ -914,6 +943,7 @@ class Pesanan {
         ? null
         : DateTime.parse(j['siap_at'] as String),
     kode: j['kode'] as String?,
+    cabangId: j['cabang_id'] as String?,
     customerId: j['customer_id'] as String,
     customerNama: ((j['customer'] as Map?)?['nama'] as String?) ?? '',
     salesId: j['sales_id'] as String,
@@ -1326,6 +1356,7 @@ class PermintaanPulang {
     required this.status,
     required this.dibuat,
     required this.batasAt,
+    this.cabangId,
     this.customerNama = '',
     this.kurirNama = '',
     this.catatan,
@@ -1338,6 +1369,7 @@ class PermintaanPulang {
   final String status;
   final DateTime dibuat;
   final DateTime batasAt;
+  final String? cabangId;
   final String customerNama;
   final String kurirNama;
   final String? catatan;
@@ -1352,6 +1384,7 @@ class PermintaanPulang {
         status: status ?? this.status,
         dibuat: dibuat,
         batasAt: batasAt,
+        cabangId: cabangId,
         customerNama: customerNama,
         kurirNama: kurirNama,
         catatan: catatan ?? this.catatan,
@@ -1364,6 +1397,7 @@ class PermintaanPulang {
     status: j['status'] as String,
     dibuat: DateTime.parse(j['created_at'] as String).toLocal(),
     batasAt: DateTime.parse(j['batas_at'] as String).toLocal(),
+    cabangId: (j['pesanan'] as Map?)?['cabang_id'] as String?,
     customerNama:
         ((j['pesanan'] as Map?)?['customer'] as Map?)?['nama'] as String? ?? '',
     kurirNama: (j['kurir'] as Map?)?['nama'] as String? ?? '',

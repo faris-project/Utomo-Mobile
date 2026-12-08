@@ -19,6 +19,10 @@ class SupabaseRepository implements Repository {
 
   static String? _isoDate(DateTime? d) => d?.toIso8601String().substring(0, 10);
 
+  /// Tanggal kalender WIB (UTC+7), sama dengan kolom `absensi.tanggal` di server.
+  static String tanggalWib([DateTime? saat]) =>
+      _isoDate((saat ?? DateTime.now()).toUtc().add(const Duration(hours: 7)))!;
+
   /// Format EWKT yang diterima kolom `geography` lewat PostgREST.
   static String ewkt(LatLng p) =>
       'SRID=4326;POINT(${p.longitude} ${p.latitude})';
@@ -84,8 +88,12 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<Customer>> customers({bool milikSaya = false}) async {
+  Future<List<Customer>> customers({
+    bool milikSaya = false,
+    String? cabangId,
+  }) async {
     var q = _db.from('customers_lengkap').select();
+    if (cabangId != null) q = q.eq('cabang_id', cabangId);
     if (milikSaya) {
       final uid = _profile?.id ?? _db.auth.currentUser?.id;
       if (uid == null) return const [];
@@ -165,12 +173,11 @@ class SupabaseRepository implements Repository {
   Future<Absensi?> absensiHariIni() async {
     final me = _db.auth.currentUser?.id;
     if (me == null) return null;
-    final hari = DateTime.now().toIso8601String().substring(0, 10);
     final rows = await _db
         .from('absensi')
         .select(_kolomAbsensi)
         .eq('user_id', me)
-        .gte('masuk_at', '${hari}T00:00:00')
+        .eq('tanggal', tanggalWib())
         .order('masuk_at', ascending: false)
         .limit(1);
     return rows.isEmpty ? null : Absensi.fromJson(rows.first);
@@ -257,11 +264,13 @@ class SupabaseRepository implements Repository {
   Future<List<WilayahStat>> analisaWilayah({
     DateTime? dari,
     DateTime? sampai,
+    String? cabangId,
   }) async {
+    final cabang = cabangId ?? _profile?.cabangId;
     final rows = await _db.rpc(
       'analisa_wilayah',
       params: {
-        if (_profile?.cabangId != null) 'p_cabang': _profile!.cabangId,
+        'p_cabang': ?cabang,
         if (dari != null) 'p_dari': _isoDate(dari),
         if (sampai != null) 'p_sampai': _isoDate(sampai),
       },
@@ -285,9 +294,31 @@ class SupabaseRepository implements Repository {
         if (sampai != null) 'p_sampai': _isoDate(sampai),
       },
     ) as List;
-    return rows
+    final stat = rows
         .map((r) => SalesStat.fromJson(Map<String, dynamic>.from(r as Map)))
         .toList();
+    if (stat.isEmpty) return stat;
+    final cabang = {
+      for (final r
+          in await _db.from('profiles').select('id, cabang_id').inFilter('id', [
+            for (final s in stat) s.salesId,
+          ]))
+        r['id'] as String: r['cabang_id'] as String?,
+    };
+    return [
+      for (final s in stat)
+        SalesStat(
+          salesId: s.salesId,
+          sales: s.sales,
+          jumlahCustomer: s.jumlahCustomer,
+          kunjunganTotal: s.kunjunganTotal,
+          kunjunganValid: s.kunjunganValid,
+          customerDikunjungi: s.customerDikunjungi,
+          customerBelumDikunjungi: s.customerBelumDikunjungi,
+          omzet: s.omzet,
+          cabangId: cabang[s.salesId],
+        ),
+    ];
   }
 
   @override
@@ -421,12 +452,16 @@ class SupabaseRepository implements Repository {
   Future<List<Cabang>> cabangAktif() async {
     final rows = await _db
         .from('cabang')
-        .select('id, nama')
+        .select('id, nama, provinsi')
         .eq('aktif', true)
         .order('nama');
     return rows
         .map<Cabang>(
-          (r) => Cabang(id: r['id'] as String, nama: r['nama'] as String),
+          (r) => Cabang(
+            id: r['id'] as String,
+            nama: r['nama'] as String,
+            provinsi: r['provinsi'] as String?,
+          ),
         )
         .toList();
   }
@@ -485,7 +520,7 @@ class SupabaseRepository implements Repository {
   }
 
   static const _kolomPesanan =
-      'id, kode, customer_id, sales_id, tanggal, status, catatan, total, '
+      'id, kode, cabang_id, customer_id, sales_id, tanggal, status, catatan, total, '
       'tahap_setuju, siap_at, terkirim_at, customer:customers(nama), sales:profiles(nama), '
       'batal:pesanan_pembatalan(status, alasan, diajukan_oleh, created_at, pengaju:profiles!diajukan_oleh(nama, role)), '
       'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))';
@@ -552,16 +587,27 @@ class SupabaseRepository implements Repository {
     String pengirimanId,
     String kode,
     Map<String, double> muatan,
-  ) => _db.rpc(
-    'ambil_stop',
-    params: {
-      'p_pengiriman': pengirimanId,
-      'p_kode': kode,
-      'p_muatan': [
-        for (final e in muatan.entries) {'produk_id': e.key, 'qty': e.value},
-      ],
-    },
-  );
+  ) async {
+    try {
+      await _db.rpc(
+        'ambil_stop',
+        params: {
+          'p_pengiriman': pengirimanId,
+          'p_kode': kode,
+          'p_muatan': [
+            for (final e in muatan.entries)
+              {'produk_id': e.key, 'qty': e.value},
+          ],
+        },
+      );
+    } on PostgrestException catch (e) {
+      // Pesan server menyebut jumlah yang benar; pengecekan buta tidak boleh bocor.
+      if (e.message.startsWith('Muatan ')) {
+        throw Exception('Jumlah tidak cocok. Hitung ulang muatan.');
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<void> berangkatPengiriman(String id) =>
@@ -643,7 +689,7 @@ class SupabaseRepository implements Repository {
         .from('permintaan_pulang')
         .select(
           'id, stop_id, pesanan_id, status, created_at, batas_at, catatan, '
-          'pesanan:pesanan(customer:customers(nama)), kurir:profiles!diajukan_oleh(nama)',
+          'pesanan:pesanan(cabang_id, customer:customers(nama)), kurir:profiles!diajukan_oleh(nama)',
         )
         .order('created_at', ascending: false)
         .limit(100);
@@ -740,6 +786,26 @@ class SupabaseRepository implements Repository {
     'ajukan_pembatalan',
     params: {'p_pesanan': pesananId, 'p_alasan': alasan},
   );
+
+  @override
+  Future<void> batalkanPesanan(String id, String alasan) => _db.rpc(
+    'batalkan_pesanan',
+    params: {'p_pesanan': id, 'p_alasan': alasan},
+  );
+
+  @override
+  Future<void> aturProvinsiCabang(String cabangId, String? provinsi) async {
+    final rows = await _db
+        .from('cabang')
+        .update({
+          'provinsi': provinsi?.trim().isEmpty ?? true
+              ? null
+              : provinsi!.trim(),
+        })
+        .eq('id', cabangId)
+        .select('id');
+    if (rows.isEmpty) throw Exception('Hanya Owner yang mengubah provinsi.');
+  }
 
   @override
   Future<void> putuskanPembatalan(
@@ -890,9 +956,11 @@ class SupabaseRepository implements Repository {
   );
 
   @override
-  Future<Map<String, int>> kebijakan() async {
-    final rows = await _db.from('kebijakan').select('kode, nilai');
-    return {for (final r in rows) r['kode'] as String: r['nilai'] as int};
+  Future<Map<String, Kebijakan>> kebijakan() async {
+    final rows = await _db
+        .from('kebijakan')
+        .select('kode, nilai, minimum, maksimum, keterangan');
+    return {for (final r in rows) r['kode'] as String: Kebijakan.fromJson(r)};
   }
 
   @override

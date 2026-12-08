@@ -118,6 +118,23 @@ void main() {
     );
   });
 
+  testWidgets('Pengajuan pulang Owner ikut filter kantor', (t) async {
+    await _masuk(t, 'Owner', const Size(1200, 900));
+    final c = ProviderScope.containerOf(t.element(find.byType(UtomoApp)));
+    c.read(cabangFilterProvider.notifier).pilih('mlg');
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('pengajuan pulang perlu keputusan'),
+      findsNothing,
+    );
+    c.read(cabangFilterProvider.notifier).pilih('pbg');
+    await t.pumpAndSettle();
+    expect(
+      find.textContaining('1 pengajuan pulang perlu keputusan'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('BM mengatur batas jawab pulang dari tab Kelola', (t) async {
     await _masuk(t, 'Branch Manager (BM)', const Size(1200, 900));
     await t.tap(

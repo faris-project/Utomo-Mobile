@@ -55,6 +55,16 @@ Future<void> _kelola(WidgetTester t, String entri) async {
   await t.pumpAndSettle();
 }
 
+// Nama customer demo berbentuk '<kategori> <usaha> <kecamatan>'.
+final _namaCustomer = find.textContaining(
+  RegExp(
+    'Maju Jaya|Sumber Rejeki|Berkah Abadi|Karya Mandiri|Sinar Baja|Cahaya Makmur|'
+    'Putra Mulya|Surya Atap|Tunas Baru|Mitra Konstruksi|Harapan Jaya|Bumi Raya|'
+    'Gunung Mas|Sejahtera|Anugerah|Prima Teknik|Lancar Jaya|Citra Bangun|'
+    'Rizki Barokah|Graha Utama',
+  ),
+);
+
 void main() {
   setUpAll(() {
     initializeDateFormatting('id_ID');
@@ -182,7 +192,7 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(find.textContaining('[DUMMY]'), findsWidgets);
+    expect(_namaCustomer, findsWidgets);
     await t.tap(find.byTooltip('Tambah customer'));
     await t.pumpAndSettle();
     expect(find.text('Customer baru'), findsOneWidget);
@@ -216,7 +226,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      expect(find.textContaining('[DUMMY]'), findsWidgets);
+      expect(_namaCustomer, findsWidgets);
       expect(find.byTooltip('Buat pesanan'), findsWidgets);
       expect(find.text('Analisa'), findsNothing);
     },
@@ -417,7 +427,7 @@ void main() {
         ),
       );
       await t.pumpAndSettle();
-      await t.tap(find.textContaining('[DUMMY]').first);
+      await t.tap(_namaCustomer.first);
       await t.pumpAndSettle();
       expect(find.textContaining('customer lain di Kec.'), findsOneWidget);
       expect(find.text('Buka di Maps'), findsOneWidget);
@@ -632,7 +642,7 @@ void main() {
       await t.tap(find.text('Simpan barang masuk'));
       await t.pumpAndSettle();
       expect(find.textContaining('Barang masuk tersimpan'), findsOneWidget);
-      expect(find.text('102 batang'), findsOneWidget); // 100 + 2
+      expect(find.text('402 batang'), findsOneWidget); // 400 + 2
       await t.pump(const Duration(seconds: 5)); // biar snackbar pertama hilang
       await t.pumpAndSettle();
 
@@ -645,7 +655,7 @@ void main() {
       await t.tap(find.text('Simpan hasil hitung'));
       await t.pumpAndSettle();
       expect(find.textContaining('Opname tersimpan'), findsOneWidget);
-      expect(find.text('1 batang'), findsOneWidget); // dihitung 1, sistem 102
+      expect(find.text('1 batang'), findsOneWidget); // dihitung 1, sistem 402
 
       await t.tap(find.text('Label'));
       await t.pumpAndSettle();
@@ -1017,7 +1027,7 @@ void main() {
         expect(find.text('Agus Setiawan'), findsOneWidget);
         // Owner tidak terlihat oleh supervisor cabang.
         expect(find.text('Semua cabang'), findsNothing);
-        await t.tap(find.text('Supervisor').first);
+        await t.tap(find.text('Eko Prasetyo').first);
         await t.pumpAndSettle();
         expect(find.text('Ubah user'), findsNothing);
         await t.tap(find.byTooltip('Tambah user'));
@@ -1025,7 +1035,7 @@ void main() {
         await t.tap(find.text('Sales').last);
         await t.pumpAndSettle();
         // Hanya baris BM di daftar; peran BM tidak ditawarkan di pilihan.
-        expect(find.text('Branch Manager (BM)'), findsOneWidget);
+        expect(find.text('Bambang Wicaksono'), findsOneWidget);
       },
     );
 
@@ -1043,7 +1053,7 @@ void main() {
 
     testWidgets('BM tidak bisa mengubah owner atau dirinya', (t) async {
       await buka(t, 'Branch Manager (BM)');
-      await t.tap(find.text('Branch Manager (BM)').first);
+      await t.tap(find.text('Bambang Wicaksono').first);
       await t.pumpAndSettle();
       expect(find.text('Ubah user'), findsNothing);
     });

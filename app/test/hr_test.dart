@@ -160,7 +160,7 @@ void main() {
     await t.tap(find.text('Karyawan').last);
     await t.pumpAndSettle();
     expect(find.textContaining('Karyawan aktif'), findsOneWidget);
-    await t.tap(find.text('Branch Manager (BM)').first);
+    await t.tap(find.text('Bambang Wicaksono').first);
     await t.pumpAndSettle();
     expect(find.text('EMP-002'), findsOneWidget);
     expect(find.text('Belum diisi'), findsWidgets);

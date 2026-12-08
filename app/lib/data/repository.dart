@@ -14,7 +14,7 @@ abstract class Repository {
   Future<void> logout();
 
   /// Sales hanya mendapat customer miliknya; role lain mengikuti cakupan RLS.
-  Future<List<Customer>> customers({bool milikSaya = false});
+  Future<List<Customer>> customers({bool milikSaya = false, String? cabangId});
 
   Future<void> addCustomer(CustomerBaru c, Profile oleh);
 
@@ -39,7 +39,11 @@ abstract class Repository {
   Future<List<AnggotaTim>> semuaTim();
   Future<void> setAtasan(String salesId, String? atasanId);
 
-  Future<List<WilayahStat>> analisaWilayah({DateTime? dari, DateTime? sampai});
+  Future<List<WilayahStat>> analisaWilayah({
+    DateTime? dari,
+    DateTime? sampai,
+    String? cabangId,
+  });
   Future<List<SalesStat>> monitoringSales({DateTime? dari, DateTime? sampai});
 
   /// Katalog untuk pesanan: hanya yang aktif. [semua] untuk layar pengaturan.
@@ -190,6 +194,12 @@ abstract class Repository {
   /// (belum berangkat). Alasan wajib.
   Future<void> ajukanPembatalan(String pesananId, String alasan);
 
+  /// Pemilik membatalkan pesanannya sendiri selama masih `diajukan`.
+  Future<void> batalkanPesanan(String id, String alasan);
+
+  /// Owner mengisi provinsi kantor; kosong menghapus isinya.
+  Future<void> aturProvinsiCabang(String cabangId, String? provinsi);
+
   /// Atasan pengaju memutuskan: BM untuk pengaju sales/supervisor, RM untuk pengaju BM, Owner
   /// untuk semuanya. Pengaju tidak boleh memutuskan sendiri; menolak wajib beralasan.
   Future<void> putuskanPembatalan(
@@ -257,7 +267,7 @@ abstract class Repository {
   Future<List<LogAkun>> logAkun();
 
   /// Kebijakan angka (kode -> nilai), dibaca semua yang login, diatur Owner.
-  Future<Map<String, int>> kebijakan();
+  Future<Map<String, Kebijakan>> kebijakan();
 
   Future<void> aturKebijakan(String kode, int nilai);
 

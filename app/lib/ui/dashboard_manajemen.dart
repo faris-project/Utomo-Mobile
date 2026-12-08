@@ -329,6 +329,10 @@ void bukaPerluSiapkan(BuildContext context) => Navigator.of(context).push<void>(
   ),
 );
 
+/// Huruf pertama saja yang dikecilkan, supaya singkatan peran (BM, RM) tetap kapital.
+String _kecilAwal(String s) =>
+    s.isEmpty ? s : s[0].toLowerCase() + s.substring(1);
+
 String umurPesanan(DateTime t) {
   final h = DateTime.now().difference(t).inDays;
   return h <= 0 ? 'hari ini' : '$h hari lalu';
@@ -392,7 +396,7 @@ class _Perhatian extends StatelessWidget {
           nilai: '${r.macet.length}',
           catatan:
               'tertua: ${r.macet.first.customerNama}, ${umurPesanan(r.macet.first.tanggal)} '
-              '(${r.macet.first.labelStatus.toLowerCase()})',
+              '(${_kecilAwal(r.macet.first.labelStatus)})',
           onTap: () => bukaDaftarPesanan(context, PesananStatus.diajukan),
         ),
       // BM dan Owner sudah punya bagian Gudang yang memuat angka ini.
@@ -555,7 +559,7 @@ class _PerProvinsi extends ConsumerWidget {
     final cabangCustomer = {for (final c in customers) c.id: c.cabangId};
     final unit = kelompokkan(
       pesanan,
-      (p) => provinsi[cabangCustomer[p.customerId]],
+      (p) => provinsi[p.cabangId ?? cabangCustomer[p.customerId]],
       lainnya: 'Provinsi belum diisi',
     );
     return _Banding(
@@ -578,13 +582,10 @@ class _PerCabang extends ConsumerWidget {
     final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
     final namaCabang = {for (final c in cabang) c.id: c.nama};
     final cabangCustomer = {for (final c in customers) c.id: c.cabangId};
-    final unit = kelompokkan(
-      pesanan,
-      (p) =>
-          namaCabang[cabangCustomer[p.customerId]] ??
-          cabangCustomer[p.customerId],
-      lainnya: 'Tanpa cabang',
-    );
+    final unit = kelompokkan(pesanan, (p) {
+      final id = p.cabangId ?? cabangCustomer[p.customerId];
+      return namaCabang[id] ?? id;
+    }, lainnya: 'Tanpa cabang');
     // Cabang tanpa pesanan tetap tampil supaya terlihat sepi, bukan hilang.
     for (final c in cabang) {
       unit.putIfAbsent(c.nama, () => []);
@@ -748,6 +749,9 @@ class _AlurGudang extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final go = ref.read(navMenuProvider.notifier).go;
     final siap = ref.watch(siapKirimProvider).value;
+    final semuaCabang =
+        role != UserRole.branchManager &&
+        ref.watch(cabangFilterProvider) == null;
     final kirim = ref.watch(pengirimanProvider).value;
     final stok = role == UserRole.branchManager
         ? ref.watch(stokProvider).value
@@ -774,7 +778,9 @@ class _AlurGudang extends ConsumerWidget {
           onTap: () => bukaPerluSiapkan(context),
         ),
         BarisAngka(
-          label: 'Siap angkut, belum dijadwalkan',
+          label: semuaCabang
+              ? 'Siap angkut, belum dijadwalkan (semua cabang)'
+              : 'Siap angkut, belum dijadwalkan',
           nilai: siap == null ? '–' : '${siap.length}',
           onTap: () => go('Pengiriman'),
         ),

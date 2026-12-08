@@ -117,6 +117,29 @@ class PesananDetail extends ConsumerWidget {
           ).push<bool>(MaterialPageRoute(builder: (_) => PesananForm(edit: p))),
           child: const Text('Ubah'),
         ),
+      if (milikSendiri &&
+          p.status == PesananStatus.diajukan &&
+          p.tahapSetuju == 0)
+        OutlinedButton(
+          onPressed: () async {
+            final alasan = await showDialog<String>(
+              context: context,
+              builder: (_) => DialogTeks(
+                judul: 'Batalkan pesanan ${p.customerNama}?',
+                label: 'Alasan pembatalan',
+                aksi: 'Batalkan pesanan',
+              ),
+            );
+            if (alasan == null || !context.mounted) return;
+            await _jalankan(
+              context,
+              ref,
+              () => repo.batalkanPesanan(p.id, alasan),
+              'Pesanan dibatalkan.',
+            );
+          },
+          child: const Text('Batalkan'),
+        ),
       if (milikSendiri && p.status == PesananStatus.draft)
         FilledButton(
           onPressed: () => _jalankan(
@@ -156,7 +179,7 @@ class PesananDetail extends ConsumerWidget {
                   'Setujui pesanan?',
                   lanjutKe != null
                       ? '${rupiahPenuh(p.total)} untuk ${p.customerNama} diteruskan ke $lanjutKe. Pesanan tidak bisa diubah lagi.'
-                      : '${rupiahPenuh(p.total)} untuk ${p.customerNama} masuk ke omzet bulan ini dan diteruskan ke inventory untuk disiapkan.',
+                      : '${rupiahPenuh(p.total)} untuk ${p.customerNama} diteruskan ke inventory untuk disiapkan. Dihitung sebagai omzet setelah barang terkirim.',
                   'Setujui',
                 ) &&
                 context.mounted) {

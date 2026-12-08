@@ -117,6 +117,16 @@ class _PesananFormState extends ConsumerState<PesananForm> {
     if (d != null) setState(() => _tanggal = d);
   }
 
+  ItemBaru _itemBaru(List<Produk> katalog, String? produkId, double qty) {
+    final p = katalog.firstWhere(
+      (x) => x.id == produkId,
+      orElse: () => throw Exception(
+        'Ada produk di pesanan yang sudah nonaktif. Hapus barisnya lalu coba lagi.',
+      ),
+    );
+    return ItemBaru(produk: p, qty: qty, harga: p.harga);
+  }
+
   Future<void> _kirim({required bool ajukan}) async {
     if (!_form.currentState!.validate()) return;
     final profile = ref.read(sessionProvider).value;
@@ -139,11 +149,7 @@ class _PesananFormState extends ConsumerState<PesananForm> {
               ajukan: ajukan,
               items: [
                 for (final b in _baris)
-                  ItemBaru(
-                    produk: katalog.firstWhere((p) => p.id == b.produkId),
-                    qty: b.qtyNilai,
-                    harga: katalog.firstWhere((p) => p.id == b.produkId).harga,
-                  ),
+                  _itemBaru(katalog, b.produkId, b.qtyNilai),
               ],
             ),
             profile,

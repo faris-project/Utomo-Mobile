@@ -196,13 +196,18 @@ class _BarisPesanan extends StatelessWidget {
     final sales = tampilkanSales && p.salesNama != null
         ? ' · ${p.salesNama}'
         : '';
+    final hariTunggu = DateTime.now().difference(p.tanggal).inDays;
+    final tunggu = p.status == PesananStatus.diajukan && hariTunggu >= 1
+        ? ' · menunggu $hariTunggu hari'
+        : '';
     return KartuBaris(
       leading: AvatarInisial(
         nama: p.customerNama,
         warna: warnaPesanan(p.status),
       ),
       judul: p.customerNama,
-      sub: '${tanggalPendek(p.tanggal)} · ${p.items.length} produk$sales',
+      sub:
+          '${tanggalPendek(p.tanggal)} · ${p.items.length} produk$sales$tunggu',
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,

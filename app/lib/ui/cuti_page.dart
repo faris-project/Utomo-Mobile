@@ -288,6 +288,9 @@ class _CutiPageState extends ConsumerState<CutiPage> {
   }
 
   Future<void> _form() async {
+    // Daftar jenis dimuat dulu; tanpa ini dialog pertama terbuka dengan pilihan kosong.
+    await ref.read(jenisCutiProvider.future);
+    if (!mounted) return;
     final hasil = await showDialog<_Isian>(
       context: context,
       builder: (_) => const _FormCuti(),
@@ -370,7 +373,7 @@ class _FormCuti extends ConsumerStatefulWidget {
 class _FormCutiState extends ConsumerState<_FormCuti> {
   String _jenis = 'cuti';
   List<JenisCuti> get _daftar =>
-      (ref.read(jenisCutiProvider).value ?? const <JenisCuti>[])
+      (ref.watch(jenisCutiProvider).value ?? const <JenisCuti>[])
           .where((j) => j.aktif)
           .toList();
   int get _mundur =>

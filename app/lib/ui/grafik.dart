@@ -268,8 +268,9 @@ class _GrafikTrenState extends State<GrafikTren> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ExcludeSemantics(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 8,
               children: [
                 Text(
                   rupiah(sekarang.omzet),
@@ -278,20 +279,17 @@ class _GrafikTrenState extends State<GrafikTren> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      [
-                        bulan.format(sekarang.bulan),
-                        if (selisih != null)
-                          '${selisih >= 0 ? 'naik' : 'turun'} ${persen(selisih.abs())} dari bulan sebelumnya'
-                        else if (lalu == 0)
-                          'bulan sebelumnya tanpa omzet',
-                      ].join(' · '),
-                      style: t.bodySmall,
-                    ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    [
+                      bulan.format(sekarang.bulan),
+                      if (selisih != null)
+                        '${selisih >= 0 ? 'naik' : 'turun'} ${persen(selisih.abs())} dari bulan sebelumnya'
+                      else if (lalu == 0)
+                        'bulan sebelumnya tanpa omzet',
+                    ].join(' · '),
+                    style: t.bodySmall,
                   ),
                 ),
               ],

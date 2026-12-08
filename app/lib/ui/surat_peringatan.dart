@@ -64,7 +64,14 @@ class KartuSuratPeringatan extends ConsumerWidget {
                     onPressed: () async {
                       final h = await showDialog<_Isian>(
                         context: context,
-                        builder: (_) => _DialogTerbitkan(nama: nama),
+                        builder: (_) => _DialogTerbitkan(
+                          nama: nama,
+                          dimiliki: {
+                            for (final s
+                                in data.value ?? const <SuratPeringatan>[])
+                              if (!s.dibatalkan) s.jenis,
+                          },
+                        ),
                       );
                       if (h == null || !context.mounted) return;
                       await _jalankan(
@@ -176,8 +183,11 @@ class _Isian {
 }
 
 class _DialogTerbitkan extends ConsumerStatefulWidget {
-  const _DialogTerbitkan({required this.nama});
+  const _DialogTerbitkan({required this.nama, required this.dimiliki});
   final String nama;
+
+  /// Kode jenis yang sudah pernah diterbitkan (tidak dibatalkan) untuk karyawan ini.
+  final Set<String> dimiliki;
 
   @override
   ConsumerState<_DialogTerbitkan> createState() => _DialogTerbitkanState();
@@ -203,6 +213,11 @@ class _DialogTerbitkanState extends ConsumerState<_DialogTerbitkan> {
         if (j.aktif) j,
     ];
     final siap = _jenis != null && _alasan.text.trim().length >= 10;
+    // Urutan jenis dari tabel; peringatan hanya, tidak memblokir.
+    final idx = jenis.indexWhere((j) => j.kode == _jenis);
+    final melompat =
+        idx > 0 &&
+        !jenis.take(idx).any((j) => widget.dimiliki.contains(j.kode));
     return AlertDialog(
       title: Text('Peringatan untuk ${widget.nama}'),
       content: SizedBox(
@@ -222,6 +237,16 @@ class _DialogTerbitkanState extends ConsumerState<_DialogTerbitkan> {
               ],
               onChanged: (v) => setState(() => _jenis = v),
             ),
+            if (melompat)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '${widget.nama} belum pernah menerima peringatan di bawah jenis ini. '
+                  'Tetap bisa diterbitkan.',
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: warnaBuruk),
+                ),
+              ),
             const SizedBox(height: 12),
             TextField(
               controller: _alasan,

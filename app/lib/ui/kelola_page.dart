@@ -138,6 +138,15 @@ List<_Grup> _grupKelola(Profile me) {
             (c, _) => _dialog(c, const DialogKebijakan()),
           ),
       ]),
+    if (r == UserRole.owner)
+      _Grup('Cabang', [
+        _Entri(
+          Icons.map_outlined,
+          'Provinsi kantor',
+          'Dipakai untuk mengelompokkan perbandingan per area',
+          (c, _) => _dialog(c, const DialogProvinsiCabang()),
+        ),
+      ]),
   ];
   return [
     for (final g in grup)
@@ -307,24 +316,24 @@ class _DaftarGrup extends ConsumerWidget {
 class DialogKebijakan extends ConsumerWidget {
   const DialogKebijakan({super.key});
 
-  static const _nama = {
-    'kurir_customer_hari':
-        'Hari kurir masih melihat customer yang sudah selesai ia antar',
-  };
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(kebijakanProvider);
-    Future<void> ubah(String kode, int sekarang) async {
-      final c = TextEditingController(text: '$sekarang');
+    Future<void> ubah(Kebijakan k) async {
+      final c = TextEditingController(text: '${k.nilai}');
       final baru = await showDialog<int>(
         context: context,
         builder: (_) => AlertDialog(
-          title: Text(_nama[kode] ?? kode),
+          title: Text(k.keterangan ?? k.kode),
           content: TextField(
             controller: c,
             keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Nilai'),
+            decoration: InputDecoration(
+              labelText: 'Nilai',
+              helperText: k.minimum != null && k.maksimum != null
+                  ? 'Antara ${k.minimum} dan ${k.maksimum}'
+                  : null,
+            ),
           ),
           actions: [
             TextButton(
@@ -341,7 +350,11 @@ class DialogKebijakan extends ConsumerWidget {
       c.dispose();
       if (baru == null || !context.mounted) return;
       try {
-        await ref.read(repositoryProvider).aturKebijakan(kode, baru);
+        if ((k.minimum != null && baru < k.minimum!) ||
+            (k.maksimum != null && baru > k.maksimum!)) {
+          throw Exception('Nilai harus antara ${k.minimum} dan ${k.maksimum}');
+        }
+        await ref.read(repositoryProvider).aturKebijakan(k.kode, baru);
         ref.invalidate(kebijakanProvider);
       } catch (e) {
         if (context.mounted) {
@@ -367,18 +380,124 @@ class DialogKebijakan extends ConsumerWidget {
           data: (m) => ListView(
             shrinkWrap: true,
             children: [
-              for (final e in m.entries)
+              for (final k in m.values)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(_nama[e.key] ?? e.key),
+                  title: Text(k.keterangan ?? k.kode),
                   trailing: Text(
-                    '${e.value}',
+                    '${k.nilai}',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
-                  onTap: () => ubah(e.key, e.value),
+                  onTap: () => ubah(k),
                 ),
             ],
           ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tutup'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Owner mengisi provinsi tiap kantor. Tidak ada daftar baku, jadi nilai provinsi kantor
+/// lain ditawarkan sebagai saran supaya ejaannya seragam.
+class DialogProvinsiCabang extends ConsumerWidget {
+  const DialogProvinsiCabang({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(cabangProvider);
+
+    Future<void> ubah(Cabang c, List<String> saran) async {
+      final ctl = TextEditingController(text: c.provinsi ?? '');
+      final baru = await showDialog<String>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: Text('Provinsi ${c.nama}'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: ctl,
+                autofocus: true,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Provinsi',
+                  helperText: 'Kosongkan untuk menghapus',
+                ),
+              ),
+              if (saran.isNotEmpty)
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final s in saran)
+                      ActionChip(label: Text(s), onPressed: () => ctl.text = s),
+                  ],
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, ctl.text.trim()),
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      );
+      ctl.dispose();
+      if (baru == null || !context.mounted) return;
+      try {
+        await ref.read(repositoryProvider).aturProvinsiCabang(c.id, baru);
+        ref.invalidate(cabangProvider);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString().replaceFirst('Exception: ', '')),
+            ),
+          );
+        }
+      }
+    }
+
+    return AlertDialog(
+      title: const Text('Provinsi kantor'),
+      content: SizedBox(
+        width: 420,
+        child: data.when(
+          loading: () => const SizedBox(
+            height: 80,
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          error: (e, _) => Text('Gagal memuat: $e'),
+          data: (rows) {
+            final saran = {
+              for (final c in rows)
+                if (c.provinsi != null) c.provinsi!,
+            }.toList();
+            return ListView(
+              shrinkWrap: true,
+              children: [
+                for (final c in rows)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(c.nama),
+                    subtitle: Text(c.provinsi ?? 'Belum diisi'),
+                    onTap: () => ubah(c, saran),
+                  ),
+              ],
+            );
+          },
         ),
       ),
       actions: [

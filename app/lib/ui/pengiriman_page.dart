@@ -216,7 +216,7 @@ class _CustomerBaruDiantar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hari =
-        ref.watch(kebijakanProvider).value?['kurir_customer_hari'] ?? 3;
+        ref.watch(kebijakanProvider).value?['kurir_customer_hari']?.nilai ?? 3;
     final batas = DateTime.now().subtract(Duration(days: hari));
     final terbaru = <String, PengirimanStop>{};
     for (final g in rows) {
