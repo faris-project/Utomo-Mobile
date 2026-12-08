@@ -581,3 +581,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Belum diuji: query Supabase baru, RPC `terima_stop` dari app terhadap database nyata, tombol cetak (`Printing.layoutPdf`), SQL 054 dan G34/G35 (belum dijalankan), tampilan di perangkat.
 - Menunggu: persetujuan menerapkan 054 bersama rilis app, deploy web, commit. Hasil qa-reviewer dicatat terpisah bila tiba.
 - qa-reviewer (bagian app): LULUS. `flutter analyze` bersih, `flutter test` 280 lulus, `flutter build web --release` berhasil (tanpa env.json). Temuan rendah: berkas yatim di bucket bila unggah sukses tetapi RPC gagal (diterima, bucket tanpa hapus). `kelola_page.dart` dan `bukti_terima.dart` hanya sebagian dibaca; kontras tidak dilihat di layar.
+
+## 2026-12-08 — Deploy web demo (bukti terima dan surat jalan)
+- Push `d39ea34` ke GitHub. Web demo di-deploy ke Cloudflare: versi `bd0ad4a7-820f-4497-9e6c-f77b0ee62f28`, sebelumnya live `09f7656a`. `main.dart.js` live identik dengan build (md5 sama, memuat "Cetak surat jalan"). Build tanpa `canvaskit` dan `.map`.
+- Aturan `deny` untuk `wrangler deploy` dan `wrangler pages deploy` dihapus dari `.claude/settings.json` atas permintaan pemilik.
+- Migrasi 054 belum diterapkan ke produksi; menunggu keputusan pemilik.

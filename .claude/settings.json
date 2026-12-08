@@ -2,8 +2,6 @@
   "permissions": {
     "deny": [
       "Bash(supabase functions deploy *)",
-      "Bash(wrangler deploy *)",
-      "Bash(wrangler pages deploy *)",
       "Read(./.env*)",
       "Read(~/.config/utomo-telegram.env)",
       "Read(//home/faris/Projects/App/RT Mobile Data/**)",
