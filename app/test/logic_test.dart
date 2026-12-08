@@ -664,7 +664,7 @@ void main() {
       );
 
       await repo.login('miles@demo', 'x');
-      await repo.selesaikanStop(g.stops.single.id);
+      await terimaBasah(repo, g.stops.single.id);
       expect((await ambil()).terkirim, isTrue);
       await repo.login('bm@demo', 'x');
       expect(
@@ -717,7 +717,7 @@ void main() {
       expect(kurir.role, UserRole.miles);
       expect((await repo.pengiriman()).length, 1);
       expect(
-        () => repo.selesaikanStop(g.stops.first.id),
+        () => terimaBasah(repo, g.stops.first.id),
         throwsException,
         reason: 'belum berangkat',
       );
@@ -786,10 +786,10 @@ void main() {
         390,
         reason: 'dua pesanan siap angkut: 400 - 5 - 5',
       );
-      await repo.selesaikanStop(g.stops.first.id);
+      await terimaBasah(repo, g.stops.first.id);
       expect(await saldo(), 390, reason: 'terkirim tidak menyentuh stok');
       expect(
-        () => repo.selesaikanStop(g.stops.first.id),
+        () => terimaBasah(repo, g.stops.first.id),
         throwsException,
         reason: 'sudah diselesaikan',
       );
@@ -820,7 +820,7 @@ void main() {
       expect(coba, throwsException, reason: 'percobaan ke-4 ditolak');
       await repo.ajukanPulang(gagal);
       expect(
-        () => repo.selesaikanStop(gagal),
+        () => terimaBasah(repo, gagal),
         throwsException,
         reason: 'menunggu keputusan sales',
       );

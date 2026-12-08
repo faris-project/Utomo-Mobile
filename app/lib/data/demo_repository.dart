@@ -145,8 +145,21 @@ class DemoRepository implements Repository {
       }
       await berangkatPengiriman(g.id);
     }
-    await selesaikanStop(c.stops.single.id);
-    await selesaikanStop(b.stops[0].id);
+    final lembar = Uint8List.fromList(const [1]);
+    Future<void> terima(String stopId, String pesananId) async {
+      final layar = (await aturanTtd(pesananId))!.bolehLayar;
+      await terimaStop(
+        stopId,
+        metode: layar ? MetodeTtd.layar : MetodeTtd.basah,
+        ttdPng: layar ? lembar : null,
+        foto: layar ? null : lembar,
+        namaPenerima: layar ? 'Penerima contoh' : null,
+        waktu: DateTime.now(),
+      );
+    }
+
+    await terima(c.stops.single.id, c.stops.single.pesananId);
+    await terima(b.stops[0].id, b.stops[0].pesananId);
     final gagal = b.stops[1].id;
     for (var n = 0; n < batasPercobaan; n++) {
       await catatPercobaan(
@@ -1327,7 +1340,72 @@ class DemoRepository implements Repository {
       maksimum: 30,
       keterangan: 'Berapa hari kurir masih melihat customer dan pesanan yang sudah selesai ia antar',
     ),
+    'ttd_layar_aktif': const Kebijakan(
+      kode: 'ttd_layar_aktif',
+      nilai: 1,
+      minimum: 0,
+      maksimum: 1,
+      perCabang: true,
+      keterangan: 'Tanda tangan penerima boleh digambar di layar HP kurir (1 = boleh, 0 = hanya tanda tangan basah)',
+    ),
+    'batas_materai_rupiah': const Kebijakan(
+      kode: 'batas_materai_rupiah',
+      nilai: 20000000,
+      minimum: 0,
+      maksimum: 2000000000,
+      perCabang: true,
+      keterangan: 'Nilai pesanan di atas angka ini wajib tanda tangan basah di atas materai',
+    ),
   };
+
+  /// cabangId -> kode -> nilai; hanya yang berbeda dari bawaan.
+  final _kebijakanCabang = <String, Map<String, int>>{};
+
+  int _nilaiKebijakan(String kode, String? cabangId) =>
+      _kebijakanCabang[cabangId]?[kode] ?? _kebijakan[kode]!.nilai;
+
+  AturanTerima _hitungAturanTerima(String? cabangId, double total) {
+    if (total > _nilaiKebijakan('batas_materai_rupiah', cabangId)) {
+      return AturanTerima.basahMaterai;
+    }
+    return _nilaiKebijakan('ttd_layar_aktif', cabangId) == 1
+        ? AturanTerima.bebas
+        : AturanTerima.basah;
+  }
+
+  @override
+  Future<Map<String, int>> kebijakanCabang(String cabangId) async =>
+      Map.of(_kebijakanCabang[cabangId] ?? const {});
+
+  @override
+  Future<void> aturKebijakanCabang(
+    String cabangId,
+    String kode,
+    int? nilai,
+  ) async {
+    final r = _session?.role;
+    if (r != UserRole.owner &&
+        !(r == UserRole.branchManager && _session?.cabangId == cabangId)) {
+      throw Exception(
+        'Hanya Owner atau BM cabang ini yang mengatur kebijakan cabang',
+      );
+    }
+    final k = _kebijakan[kode];
+    if (k == null) throw Exception('Kebijakan $kode tidak dikenal');
+    if (!k.perCabang) {
+      throw Exception('Kebijakan $kode tidak bisa dikecualikan per cabang');
+    }
+    if (nilai != null &&
+        (nilai < (k.minimum ?? nilai) || nilai > (k.maksimum ?? nilai))) {
+      throw Exception('Nilai di luar batas ${k.minimum}-${k.maksimum}');
+    }
+    final peta = _kebijakanCabang.putIfAbsent(cabangId, () => {});
+    if (nilai == null || nilai == k.nilai) {
+      peta.remove(kode);
+    } else {
+      peta[kode] = nilai;
+    }
+  }
 
   @override
   Future<Map<String, Kebijakan>> kebijakan() async => Map.of(_kebijakan);
@@ -1351,6 +1429,7 @@ class DemoRepository implements Repository {
       minimum: k.minimum,
       maksimum: k.maksimum,
       keterangan: k.keterangan,
+      perCabang: k.perCabang,
     );
   }
 
@@ -1490,6 +1569,8 @@ class DemoRepository implements Repository {
           whatsapp: c.whatsapp,
           total: o.total,
           items: o.items,
+          aturanTerima:
+              o.aturanTerima ?? _hitungAturanTerima(o.cabangId, o.total),
         ),
       );
     }
@@ -1641,8 +1722,35 @@ class DemoRepository implements Repository {
   bool _pulangMenunggu(String stopId) =>
       _pulang.any((p) => p.stopId == stopId && p.menunggu);
 
+  /// Bita bukti yang diunggah, menurut jalur; sama perannya dengan bucket bukti-kirim.
+  final _berkasBukti = <String, Uint8List>{};
+
   @override
-  Future<void> selesaikanStop(String stopId) async {
+  Future<BuktiTerima?> buktiTerima(String stopId) async => _bukti[stopId];
+
+  final _bukti = <String, BuktiTerima>{};
+
+  @override
+  Future<Uint8List?> unduhBukti(String path) async => _berkasBukti[path];
+
+  @override
+  Future<AturanTerima?> aturanTtd(String pesananId) async {
+    final o = _pesanan.where((x) => x.id == pesananId).firstOrNull;
+    if (o == null) return null;
+    return o.aturanTerima ?? _hitungAturanTerima(o.cabangId, o.total);
+  }
+
+  @override
+  Future<void> terimaStop(
+    String stopId, {
+    required MetodeTtd metode,
+    Uint8List? ttdPng,
+    Uint8List? foto,
+    String? namaPenerima,
+    required DateTime waktu,
+    double? lat,
+    double? lng,
+  }) async {
     final i = _cariGiliran(stopId);
     if (_pulangMenunggu(stopId)) {
       throw Exception('Pengajuan pulang menunggu keputusan sales');
@@ -1650,13 +1758,62 @@ class DemoRepository implements Repository {
     final g = _pengiriman[i];
     final stop = g.stops.firstWhere((s) => s.id == stopId);
     final k = _pesanan.indexWhere((o) => o.id == stop.pesananId);
+    final aturan = k < 0 ? null : _pesanan[k].aturanTerima;
+    if (aturan == null) {
+      throw Exception('Aturan tanda tangan belum terkunci; hubungi inventory');
+    }
+    if (metode == MetodeTtd.layar) {
+      if (!aturan.bolehLayar) {
+        throw Exception(
+          'Pesanan ini wajib tanda tangan basah${aturan.materai ? ' di atas materai' : ''}',
+        );
+      }
+      if (foto != null) {
+        throw Exception('Tanda tangan layar tidak disertai foto lembar');
+      }
+      if (ttdPng == null || ttdPng.isEmpty) {
+        throw Exception('Berkas bukti belum terunggah');
+      }
+      if ((namaPenerima ?? '').trim().isEmpty) {
+        throw Exception('Isi nama penerima');
+      }
+    } else {
+      if (ttdPng != null) {
+        throw Exception(
+          'Tanda tangan basah dibuktikan dengan foto lembar, bukan gambar layar',
+        );
+      }
+      if (foto == null || foto.isEmpty) {
+        throw Exception('Berkas bukti belum terunggah');
+      }
+    }
+    final ms = DateTime.now().microsecondsSinceEpoch;
+    final path =
+        '${g.id}/$stopId/terima-$ms.${metode == MetodeTtd.layar ? 'png' : 'jpg'}';
+    _berkasBukti[path] = (metode == MetodeTtd.layar ? ttdPng : foto)!;
+    final sekarang = DateTime.now();
+    final nama = (namaPenerima ?? '').trim();
+    _bukti[stopId] = BuktiTerima(
+      stopId: stopId,
+      metode: metode,
+      namaPenerima: nama.isEmpty ? null : nama,
+      ttdPath: metode == MetodeTtd.layar ? path : null,
+      fotoPath: metode == MetodeTtd.basah ? path : null,
+      waktu: waktu.isAfter(sekarang) ? sekarang : waktu,
+    );
     if (k >= 0 && !_pesanan[k].terkirim) {
       _pesanan[k] = _pesanan[k].copyWith(terkirimAt: DateTime.now());
     }
-    _tutupStop(i, stopId, StopStatus.terkirim, null);
+    _tutupStop(i, stopId, StopStatus.terkirim, null, bukti: _bukti[stopId]);
   }
 
-  void _tutupStop(int i, String stopId, StopStatus hasil, String? catatan) {
+  void _tutupStop(
+    int i,
+    String stopId,
+    StopStatus hasil,
+    String? catatan, {
+    BuktiTerima? bukti,
+  }) {
     final g = _pengiriman[i];
     final stops = [
       for (final s in g.stops)
@@ -1665,6 +1822,7 @@ class DemoRepository implements Repository {
                 status: hasil,
                 catatan: catatan,
                 selesaiAt: DateTime.now(),
+                bukti: bukti,
               )
             : s,
     ];
@@ -2514,7 +2672,11 @@ class DemoRepository implements Repository {
     for (final e in butuh.entries) {
       _saldo[e.key] = (_saldo[e.key] ?? 0) - e.value;
     }
-    _pesanan[i] = o.copyWith(siapAt: DateTime.now());
+    // Kunci sekali: siap ulang setelah batal atau retur memakai aturan pertama.
+    _pesanan[i] = o.copyWith(
+      siapAt: DateTime.now(),
+      aturanTerima: o.aturanTerima ?? _hitungAturanTerima(o.cabangId, o.total),
+    );
   }
 
   @override

@@ -138,8 +138,27 @@ abstract class Repository {
   /// sehingga pesanannya bisa dijadwalkan ulang.
   Future<void> batalkanPengiriman(String pengirimanId, String alasan);
 
-  /// Kurir menandai satu tujuan terkirim (omzet diakui). Gagal kirim lewat [catatPercobaan].
-  Future<void> selesaikanStop(String stopId);
+  /// Kurir menutup satu tujuan sebagai terkirim (omzet diakui) dengan bukti terima.
+  /// Layar: [ttdPng] dan [namaPenerima] wajib. Basah: [foto] lembar wajib.
+  /// Metode harus sesuai aturan terima pesanan. Gagal kirim lewat [catatPercobaan].
+  Future<void> terimaStop(
+    String stopId, {
+    required MetodeTtd metode,
+    Uint8List? ttdPng,
+    Uint8List? foto,
+    String? namaPenerima,
+    required DateTime waktu,
+    double? lat,
+    double? lng,
+  });
+
+  Future<BuktiTerima?> buktiTerima(String stopId);
+
+  /// Isi berkas bukti (untuk PDF); kosong bila tidak ada.
+  Future<Uint8List?> unduhBukti(String path);
+
+  /// Aturan tanda tangan pesanan: yang terkunci, atau pratinjau bila belum siap.
+  Future<AturanTerima?> aturanTtd(String pesananId);
 
   /// Percobaan kirim gagal ke satu tujuan, urut dari yang pertama.
   Future<List<PercobaanKirim>> percobaan(String stopId);
@@ -270,6 +289,12 @@ abstract class Repository {
   Future<Map<String, Kebijakan>> kebijakan();
 
   Future<void> aturKebijakan(String kode, int nilai);
+
+  /// Pengecualian kebijakan satu cabang (hanya kode yang berbeda dari bawaan).
+  Future<Map<String, int>> kebijakanCabang(String cabangId);
+
+  /// Owner atau BM cabang itu; [nilai] kosong menghapus pengecualian.
+  Future<void> aturKebijakanCabang(String cabangId, String kode, int? nilai);
 
   /// Alasan gagal kirim (termasuk yang nonaktif; filter `aktif` di UI).
   Future<List<AlasanGagal>> alasanGagal();

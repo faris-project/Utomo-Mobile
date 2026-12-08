@@ -521,14 +521,15 @@ class SupabaseRepository implements Repository {
 
   static const _kolomPesanan =
       'id, kode, cabang_id, customer_id, sales_id, tanggal, status, catatan, total, '
-      'tahap_setuju, siap_at, terkirim_at, customer:customers(nama), sales:profiles(nama), '
+      'tahap_setuju, siap_at, terkirim_at, aturan_terima, customer:customers(nama), sales:profiles!sales_id(nama), '
+      'siap_oleh_profil:profiles!siap_oleh(nama), '
       'batal:pesanan_pembatalan(status, alasan, diajukan_oleh, created_at, pengaju:profiles!diajukan_oleh(nama, role)), '
       'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))';
 
   static const _kolomPengiriman =
       'id, kurir_id, status, catatan, created_at, kurir:profiles!kurir_id(nama), '
       'stops:pengiriman_stop(id, pesanan_id, urutan, status, catatan, diambil_at, selesai_at, '
-      'pesanan(kode, total, customer:customers(nama, alamat, whatsapp), '
+      'bukti:bukti_terima(*), pesanan(kode, total, aturan_terima, customer:customers(nama, alamat, whatsapp), '
       'items:pesanan_item(id, produk_id, qty, qty_siap, harga, produk:produk(kode, nama, satuan))))';
 
   @override
@@ -627,10 +628,76 @@ class SupabaseRepository implements Repository {
       );
 
   @override
-  Future<void> selesaikanStop(String stopId) => _db.rpc(
-    'selesaikan_stop',
-    params: {'p_stop': stopId, 'p_terkirim': true},
-  );
+  Future<void> terimaStop(
+    String stopId, {
+    required MetodeTtd metode,
+    Uint8List? ttdPng,
+    Uint8List? foto,
+    String? namaPenerima,
+    required DateTime waktu,
+    double? lat,
+    double? lng,
+  }) async {
+    final pid = await _db
+        .from('pengiriman_stop')
+        .select('pengiriman_id')
+        .eq('id', stopId)
+        .single();
+    final layar = metode == MetodeTtd.layar;
+    final bita = layar ? ttdPng : foto;
+    if (bita == null) throw Exception('Bukti terima belum ada');
+    // Nama baru tiap percobaan: storage tidak menimpa berkas yang sudah ada.
+    final path =
+        '${pid['pengiriman_id']}/$stopId/terima-${DateTime.now().millisecondsSinceEpoch}.${layar ? 'png' : 'jpg'}';
+    await _db.storage
+        .from('bukti-kirim')
+        .uploadBinary(
+          path,
+          bita,
+          fileOptions: FileOptions(
+            contentType: layar ? 'image/png' : 'image/jpeg',
+          ),
+        );
+    await _db.rpc(
+      'terima_stop',
+      params: {
+        'p_stop': stopId,
+        'p_metode': metode.kode,
+        'p_nama': namaPenerima,
+        'p_ttd': layar ? path : null,
+        'p_foto': layar ? null : path,
+        'p_waktu': waktu.toUtc().toIso8601String(),
+        'p_lat': lat,
+        'p_lng': lng,
+      },
+    );
+  }
+
+  @override
+  Future<BuktiTerima?> buktiTerima(String stopId) async {
+    final r = await _db
+        .from('bukti_terima')
+        .select()
+        .eq('stop_id', stopId)
+        .maybeSingle();
+    return r == null ? null : BuktiTerima.fromJson(r);
+  }
+
+  @override
+  Future<Uint8List?> unduhBukti(String path) =>
+      _db.storage.from('bukti-kirim').download(path);
+
+  @override
+  Future<AturanTerima?> aturanTtd(String pesananId) async {
+    final r = await _db.rpc('aturan_ttd', params: {'p_pesanan': pesananId});
+    final baris = r as List;
+    if (baris.isEmpty) return null;
+    final m = Map<String, dynamic>.from(baris.first as Map);
+    if (m['materai'] == true) return AturanTerima.basahMaterai;
+    return (m['metode'] as List).contains('layar')
+        ? AturanTerima.bebas
+        : AturanTerima.basah;
+  }
 
   @override
   Future<List<PercobaanKirim>> percobaan(String stopId) async {
@@ -959,13 +1026,29 @@ class SupabaseRepository implements Repository {
   Future<Map<String, Kebijakan>> kebijakan() async {
     final rows = await _db
         .from('kebijakan')
-        .select('kode, nilai, minimum, maksimum, keterangan');
+        .select('kode, nilai, minimum, maksimum, keterangan, per_cabang');
     return {for (final r in rows) r['kode'] as String: Kebijakan.fromJson(r)};
   }
 
   @override
   Future<void> aturKebijakan(String kode, int nilai) =>
       _db.rpc('atur_kebijakan', params: {'p_kode': kode, 'p_nilai': nilai});
+
+  @override
+  Future<Map<String, int>> kebijakanCabang(String cabangId) async {
+    final rows = await _db
+        .from('kebijakan_cabang')
+        .select('kode, nilai')
+        .eq('cabang_id', cabangId);
+    return {for (final r in rows) r['kode'] as String: r['nilai'] as int};
+  }
+
+  @override
+  Future<void> aturKebijakanCabang(String cabangId, String kode, int? nilai) =>
+      _db.rpc(
+        'atur_kebijakan_cabang',
+        params: {'p_cabang': cabangId, 'p_kode': kode, 'p_nilai': nilai},
+      );
 
   @override
   Future<bool> harusGantiSandi() async =>

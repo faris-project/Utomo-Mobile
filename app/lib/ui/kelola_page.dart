@@ -123,6 +123,17 @@ List<_Grup> _grupKelola(Profile me) {
             'Berapa jam sales menjawab pengajuan pulang',
             (c, ref) => aturBatasPulangDialog(c, ref, me.cabangId!),
           ),
+        _Entri(
+          Icons.draw_outlined,
+          'Tanda tangan penerima',
+          'Tanda tangan layar dan batas nilai yang wajib materai',
+          (c, _) => _dialog(
+            c,
+            DialogTtdPenerima(
+              cabangId: r == UserRole.branchManager ? me.cabangId : null,
+            ),
+          ),
+        ),
         if (r == UserRole.owner)
           _Entri(
             Icons.report_gmailerrorred_outlined,
@@ -319,6 +330,21 @@ class DialogKebijakan extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(kebijakanProvider);
+    Future<void> simpan(Kebijakan k, int baru) async {
+      try {
+        await ref.read(repositoryProvider).aturKebijakan(k.kode, baru);
+        ref.invalidate(kebijakanProvider);
+      } catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(e.toString().replaceFirst('Exception: ', '')),
+            ),
+          );
+        }
+      }
+    }
+
     Future<void> ubah(Kebijakan k) async {
       final c = TextEditingController(text: '${k.nilai}');
       final baru = await showDialog<int>(
@@ -381,15 +407,188 @@ class DialogKebijakan extends ConsumerWidget {
             shrinkWrap: true,
             children: [
               for (final k in m.values)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(k.keterangan ?? k.kode),
-                  trailing: Text(
-                    '${k.nilai}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                if (k.minimum == 0 && k.maksimum == 1)
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(k.keterangan ?? k.kode),
+                    value: k.nilai == 1,
+                    onChanged: (v) => simpan(k, v ? 1 : 0),
+                  )
+                else
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(k.keterangan ?? k.kode),
+                    trailing: Text(
+                      '${k.nilai}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    onTap: () => ubah(k),
                   ),
-                  onTap: () => ubah(k),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Tutup'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tanda tangan layar dan batas materai per cabang. BM mengatur cabangnya; Owner
+/// memilih kantor ([cabangId] kosong). Nilai bawaan tampil di samping pengecualian.
+class DialogTtdPenerima extends ConsumerStatefulWidget {
+  const DialogTtdPenerima({super.key, this.cabangId});
+  final String? cabangId;
+
+  @override
+  ConsumerState<DialogTtdPenerima> createState() => _DialogTtdPenerimaState();
+}
+
+class _DialogTtdPenerimaState extends ConsumerState<DialogTtdPenerima> {
+  static const _kodeLayar = 'ttd_layar_aktif';
+  static const _kodeBatas = 'batas_materai_rupiah';
+  String? _pilih;
+  final _batas = TextEditingController();
+  String? _terisiUntuk;
+  String? _galat;
+
+  @override
+  void dispose() {
+    _batas.dispose();
+    super.dispose();
+  }
+
+  Future<void> _atur(String cabang, String kode, int? nilai) async {
+    try {
+      await ref
+          .read(repositoryProvider)
+          .aturKebijakanCabang(cabang, kode, nilai);
+      ref.invalidate(kebijakanCabangProvider(cabang));
+      _terisiUntuk = null;
+      if (mounted) setState(() => _galat = null);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _galat = e.toString().replaceFirst('Exception: ', ''));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final daftar = ref.watch(cabangProvider).value ?? const <Cabang>[];
+    final cabang = widget.cabangId ?? _pilih ?? daftar.firstOrNull?.id;
+    final bawaan = ref.watch(kebijakanProvider).value;
+    final khusus = cabang == null
+        ? null
+        : ref.watch(kebijakanCabangProvider(cabang)).value;
+    final bLayar = bawaan?[_kodeLayar];
+    final bBatas = bawaan?[_kodeBatas];
+    Widget isi;
+    if (cabang == null || bawaan == null || khusus == null) {
+      isi = const SizedBox(
+        height: 80,
+        child: Center(child: CircularProgressIndicator()),
+      );
+    } else {
+      final layar = khusus[_kodeLayar] ?? bLayar?.nilai ?? 0;
+      final batas = khusus[_kodeBatas] ?? bBatas?.nilai ?? 0;
+      if (_terisiUntuk != cabang) {
+        _terisiUntuk = cabang;
+        _batas.text = '$batas';
+      }
+      Widget status(String kode, Kebijakan? b) => Row(
+        children: [
+          Expanded(
+            child: Text(
+              khusus.containsKey(kode)
+                  ? 'Pengecualian cabang (bawaan ${b?.nilai ?? '-'})'
+                  : 'Memakai bawaan ${b?.nilai ?? '-'}',
+              style: t.bodySmall,
+            ),
+          ),
+          if (khusus.containsKey(kode))
+            TextButton(
+              style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+              onPressed: () => _atur(cabang, kode, null),
+              child: const Text('Pakai bawaan'),
+            ),
+        ],
+      );
+      isi = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Tanda tangan di layar diizinkan'),
+            value: layar == 1,
+            onChanged: (v) => _atur(cabang, _kodeLayar, v ? 1 : 0),
+          ),
+          status(_kodeLayar, bLayar),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _batas,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: 'Batas nilai wajib materai (Rp)',
+              helperText: 'Di atas batas ini penerima tanda tangan basah',
+              suffixIcon: IconButton(
+                tooltip: 'Simpan batas',
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                onPressed: () {
+                  final n = int.tryParse(_batas.text.trim());
+                  if (n == null) {
+                    setState(() => _galat = 'Isi angka rupiah');
+                    return;
+                  }
+                  _atur(cabang, _kodeBatas, n);
+                },
+                icon: const Icon(Icons.check),
+              ),
+            ),
+          ),
+          status(_kodeBatas, bBatas),
+          if (_galat != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _galat!,
+                style: t.bodyMedium?.copyWith(color: warnaBuruk),
+              ),
+            ),
+        ],
+      );
+    }
+    return AlertDialog(
+      title: const Text('Tanda tangan penerima'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.cabangId == null && daftar.isNotEmpty) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: cabang,
+                  decoration: const InputDecoration(labelText: 'Kantor'),
+                  items: [
+                    for (final c in daftar)
+                      DropdownMenuItem(value: c.id, child: Text(c.nama)),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _pilih = v;
+                    _galat = null;
+                  }),
                 ),
+                const SizedBox(height: 12),
+              ],
+              isi,
             ],
           ),
         ),

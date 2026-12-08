@@ -179,3 +179,14 @@ Format tiap entri:
 - Konteks: tombol Ubah dan Ajukan hanya untuk Draft (`bisaDiedit`, `pesanan_detail.dart`), dan trigger melarang perubahan dari `ditolak` (migrasi 024, 048). Sales harus membuat pesanan baru. Jatah cuti kembali saat ditolak karena `saldo_cuti` hanya menghitung status menunggu dan disetujui (migrasi 037).
 - Pilihan: Buku Panduan dikoreksi mengikuti perilaku ini; apakah Ditolak seharusnya bisa direvisi menjadi pertanyaan untuk pemilik.
 - Status: berlaku
+
+### K-022 · 2026-12-08 · Surat jalan dan bukti terima (SENSITIF: RLS, hak akses, alur bisnis)
+- Jenis: KRUSIAL untuk butir 1, 2, 4, 5, 6, 7 rancangan (RANCANGAN_052_surat_jalan.md, "Keputusan diperlukan"); OTOMATIS untuk butir 3 dan rekomendasi non-krusial. Migrasi 052 dan 053 sudah diterapkan atas persetujuan pemilik; 054 ditulis, belum dijalankan dan belum diterapkan.
+- Konteks: app sebelumnya menutup Terkirim lewat `selesaikanStop`. 054 mewajibkan bukti terima (trigger di database), jadi app harus memakai `terima_stop`.
+- Pilihan (kode app): `terimaStop` menggantikan `selesaikanStop` di repository Supabase dan demo; lembar bukti terima (kanvas tanda tangan tanpa paket baru, foto lembar basah); metode yang ditawarkan mengikuti `aturan_terima` terkunci; tombol Cetak surat jalan untuk Inventory/Owner; dialog BM/Owner untuk batas materai dan sakelar layar per cabang lewat `atur_kebijakan_cabang`. `terimaStop` Supabase tidak mengirim `p_catatan` (tidak ada di UI). Query pesanan memakai hint relasi `profiles!sales_id` dan `profiles!siap_oleh` agar tidak ambigu di PostgREST.
+- Dua tes lama (app_test) diperbarui karena tertinggal dari K-019, bukan kodenya.
+- Status: kode berlaku di lokal; butir krusial menunggu jawaban pemilik, lihat rekap.
+
+## Rekap pra-deploy (surat jalan dan bukti terima, 2026-12-08)
+- Jumlah keputusan: 22 (K-001 sampai K-022). Paling layak ditinjau: K-022 (RLS baca bukti, BM mengatur batas materai, tanpa penghapusan bukti), K-020 (menunggu).
+- Menunggu pemilik: terapkan 054 bersama rilis app (setelah tes rollback G34/G35 di produksi), deploy web, commit.

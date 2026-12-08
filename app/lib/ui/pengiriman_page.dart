@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:printing/printing.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/models.dart';
@@ -11,6 +14,7 @@ import 'gagal_kirim.dart';
 import 'grafik.dart';
 import 'komponen.dart';
 import 'stok_page.dart' show ScanStokPage;
+import 'surat_jalan.dart';
 import 'theme.dart';
 
 Color _warna(PengirimanStatus s) => switch (s) {
@@ -1139,6 +1143,10 @@ class PengirimanDetail extends ConsumerWidget {
                               child: TombolWhatsappTujuan(stop: s),
                             ),
                           ),
+                        if (s.status == StopStatus.terkirim)
+                          _BuktiTerimaStop(stop: s, kurirNama: g.kurirNama),
+                        if (saya?.role.bisaAturPengiriman ?? false)
+                          _CetakSuratJalan(stop: s, kurirNama: g.kurirNama),
                         if (s.status == StopStatus.gagal && s.catatan != null)
                           Text('Alasan: ${s.catatan}', style: t.bodySmall),
                         if (s.status == StopStatus.gagal)
@@ -1297,6 +1305,125 @@ class _FormPengirimanState extends ConsumerState<FormPengiriman> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Surat jalan per tujuan untuk inventory; "Perlu materai" mengingatkan menempel sebelum berangkat.
+class _CetakSuratJalan extends ConsumerWidget {
+  const _CetakSuratJalan({required this.stop, required this.kurirNama});
+  final PengirimanStop stop;
+  final String kurirNama;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pesanan = ref
+        .watch(pesananProvider)
+        .value
+        ?.where((p) => p.id == stop.pesananId)
+        .firstOrNull;
+    if (pesanan == null) return const SizedBox.shrink();
+    final cabang = ref
+        .watch(cabangProvider)
+        .value
+        ?.where((c) => c.id == pesanan.cabangId)
+        .firstOrNull;
+    final materai = stop.aturanTerima?.materai ?? false;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44)),
+            onPressed: () => Printing.layoutPdf(
+              name: 'Surat jalan ${pesanan.kode ?? pesanan.id}',
+              onLayout: (_) async => Uint8List.fromList(
+                await suratJalanPdf(
+                  pesanan: pesanan,
+                  cabangNama: cabang?.nama ?? '',
+                  alamatKirim: stop.alamat,
+                  kurirNama: kurirNama,
+                  inventoryNama: pesanan.siapOlehNama,
+                  materai: materai,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.print_outlined),
+            label: const Text('Cetak surat jalan'),
+          ),
+          if (materai) const LabelStatus('Perlu materai', warnaPerhatian),
+        ],
+      ),
+    );
+  }
+}
+
+/// Baris "Diterima ..." pada tujuan terkirim, dan cetak ulang bukti layar.
+class _BuktiTerimaStop extends ConsumerWidget {
+  const _BuktiTerimaStop({required this.stop, required this.kurirNama});
+  final PengirimanStop stop;
+  final String kurirNama;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final b = ref.watch(buktiTerimaProvider(stop.id)).value ?? stop.bukti;
+    if (b == null) return const SizedBox.shrink();
+    final pesanan = ref
+        .watch(pesananProvider)
+        .value
+        ?.where((p) => p.id == stop.pesananId)
+        .firstOrNull;
+    final layar = b.metode == MetodeTtd.layar;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            'Diterima ${b.namaPenerima ?? '-'}, '
+            '${DateFormat.Hm().format(b.waktu)}, '
+            '${layar ? 'tanda tangan layar' : 'tanda tangan basah'}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          if (layar && pesanan != null)
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44)),
+              onPressed: () async {
+                final png = b.ttdPath == null
+                    ? null
+                    : await ref.read(repositoryProvider).unduhBukti(b.ttdPath!);
+                if (png == null) return;
+                final cabang = ref
+                    .read(cabangProvider)
+                    .value
+                    ?.where((c) => c.id == pesanan.cabangId)
+                    .firstOrNull;
+                await Printing.layoutPdf(
+                  name: 'Bukti terima ${pesanan.kode ?? pesanan.id}',
+                  onLayout: (_) async => Uint8List.fromList(
+                    await suratJalanPdf(
+                      pesanan: pesanan,
+                      cabangNama: cabang?.nama ?? '',
+                      alamatKirim: stop.alamat,
+                      kurirNama: kurirNama,
+                      inventoryNama: pesanan.siapOlehNama,
+                      materai: false,
+                      tandaTangan: png,
+                      namaPenerima: b.namaPenerima,
+                      waktuTtd: b.waktu,
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Cetak bukti terima'),
+            ),
+        ],
       ),
     );
   }

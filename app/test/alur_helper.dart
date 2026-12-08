@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:utomo_mobile/data/demo_repository.dart';
 import 'package:utomo_mobile/models/models.dart';
 
@@ -45,3 +47,11 @@ Future<void> siapkan(DemoRepository repo, List<String> ids) async {
     await repo.konfirmasiSiap(id);
   }
 }
+
+/// Kurir menutup satu tujuan dengan foto lembar basah (sah untuk semua aturan terima).
+Future<void> terimaBasah(DemoRepository repo, String stopId) => repo.terimaStop(
+  stopId,
+  metode: MetodeTtd.basah,
+  foto: Uint8List.fromList(const [1]),
+  waktu: DateTime.now(),
+);

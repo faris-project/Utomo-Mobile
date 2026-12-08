@@ -695,12 +695,12 @@ void main() {
     expect(find.textContaining('Perlu ditinjau'), findsWidgets);
   });
 
-  testWidgets('Inventory tidak punya absensi', (t) async {
+  testWidgets('Inventory punya absensi (K-019)', (t) async {
     await _app(t);
     await t.ensureVisible(find.text('Masuk sebagai Inventory'));
     await t.tap(find.text('Masuk sebagai Inventory'));
     await t.pumpAndSettle();
-    expect(find.text('Clock in'), findsNothing);
+    expect(find.text('Clock in'), findsOneWidget);
   });
 
   testWidgets('BM membuka Tim sales dan melihat daftar sales', (t) async {
@@ -717,7 +717,15 @@ void main() {
     final kasus = <(String, List<String>, List<String>, List<String>)>[
       (
         'Owner',
-        ['Beranda', 'Customer', 'Pengiriman', 'Pesanan', 'Analisa', 'Kelola'],
+        [
+          'Beranda',
+          'Customer',
+          'Stok',
+          'Pengiriman',
+          'Pesanan',
+          'Analisa',
+          'Kelola',
+        ],
         [
           'Pengaturan produk',
           'Tim sales',
@@ -725,7 +733,7 @@ void main() {
           'Riwayat akun',
           'Rekap kehadiran',
         ],
-        ['Stok'],
+        <String>[],
       ),
       (
         'Branch Manager (BM)',

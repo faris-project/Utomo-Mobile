@@ -248,9 +248,13 @@ class Kebijakan {
     this.minimum,
     this.maksimum,
     this.keterangan,
+    this.perCabang = false,
   });
   final String kode;
   final int nilai;
+
+  /// Boleh dikecualikan per cabang lewat kebijakan_cabang.
+  final bool perCabang;
   final int? minimum;
   final int? maksimum;
   final String? keterangan;
@@ -261,6 +265,64 @@ class Kebijakan {
     minimum: j['minimum'] as int?,
     maksimum: j['maksimum'] as int?,
     keterangan: j['keterangan'] as String?,
+    perCabang: (j['per_cabang'] as bool?) ?? false,
+  );
+}
+
+/// Aturan tanda tangan penerima yang dikunci pada pesanan saat siap angkut.
+enum AturanTerima {
+  bebas('bebas', 'Layar atau basah'),
+  basah('basah', 'Tanda tangan basah'),
+  basahMaterai('basah_materai', 'Tanda tangan basah bermaterai');
+
+  const AturanTerima(this.kode, this.label);
+  final String kode;
+  final String label;
+
+  bool get bolehLayar => this == bebas;
+  bool get materai => this == basahMaterai;
+
+  static AturanTerima? parse(String? v) =>
+      AturanTerima.values.where((e) => e.kode == v).firstOrNull;
+}
+
+enum MetodeTtd {
+  layar('layar'),
+  basah('basah');
+
+  const MetodeTtd(this.kode);
+  final String kode;
+
+  static MetodeTtd parse(String v) =>
+      MetodeTtd.values.firstWhere((e) => e.kode == v, orElse: () => basah);
+}
+
+class BuktiTerima {
+  const BuktiTerima({
+    required this.stopId,
+    required this.metode,
+    required this.waktu,
+    this.namaPenerima,
+    this.ttdPath,
+    this.fotoPath,
+    this.jarakM,
+  });
+  final String stopId;
+  final MetodeTtd metode;
+  final String? namaPenerima;
+  final String? ttdPath;
+  final String? fotoPath;
+  final DateTime waktu;
+  final double? jarakM;
+
+  factory BuktiTerima.fromJson(Map<String, dynamic> j) => BuktiTerima(
+    stopId: j['stop_id'] as String,
+    metode: MetodeTtd.parse(j['metode'] as String),
+    namaPenerima: j['nama_penerima'] as String?,
+    ttdPath: j['ttd_path'] as String?,
+    fotoPath: j['foto_path'] as String?,
+    waktu: DateTime.parse(j['waktu'] as String).toLocal(),
+    jarakM: (j['jarak_m'] as num?)?.toDouble(),
   );
 }
 
@@ -819,8 +881,16 @@ class Pesanan {
     this.terkirimAt,
     this.pembatalan,
     this.alasanBatal,
+    this.aturanTerima,
+    this.siapOlehNama,
   });
   final String id;
+
+  /// Nama inventory yang mengonfirmasi siap angkut, untuk surat jalan.
+  final String? siapOlehNama;
+
+  /// Terkunci saat siap angkut; kosong sebelum itu.
+  final AturanTerima? aturanTerima;
 
   /// Waktu tujuan pengiriman ditutup Terkirim; omzet diakui pada saat ini.
   final DateTime? terkirimAt;
@@ -891,8 +961,11 @@ class Pesanan {
     PembatalanPesanan? pembatalan,
     bool hapusPembatalan = false,
     String? alasanBatal,
+    AturanTerima? aturanTerima,
   }) => Pesanan(
     id: id,
+    siapOlehNama: siapOlehNama,
+    aturanTerima: aturanTerima ?? this.aturanTerima,
     terkirimAt: terkirimAt ?? this.terkirimAt,
     pembatalan: hapusPembatalan ? null : (pembatalan ?? this.pembatalan),
     alasanBatal: alasanBatal ?? this.alasanBatal,
@@ -927,6 +1000,8 @@ class Pesanan {
     Map<String, dynamic>? disetujui,
   ) => Pesanan(
     id: j['id'] as String,
+    aturanTerima: AturanTerima.parse(j['aturan_terima'] as String?),
+    siapOlehNama: (j['siap_oleh_profil'] as Map?)?['nama'] as String?,
     terkirimAt: j['terkirim_at'] == null
         ? null
         : DateTime.parse(j['terkirim_at'] as String),
@@ -1008,10 +1083,14 @@ class PengirimanStop {
     this.whatsapp,
     this.catatan,
     this.items = const [],
+    this.aturanTerima,
+    this.bukti,
   });
   final String id;
   final String pesananId;
   final String? kode;
+  final AturanTerima? aturanTerima;
+  final BuktiTerima? bukti;
 
   /// Kapan tujuan ini selesai (terkirim atau gagal); kosong selama masih menunggu.
   final DateTime? selesaiAt;
@@ -1032,8 +1111,11 @@ class PengirimanStop {
     String? catatan,
     bool? diambil,
     DateTime? selesaiAt,
+    BuktiTerima? bukti,
   }) => PengirimanStop(
     id: id,
+    aturanTerima: aturanTerima,
+    bukti: bukti ?? this.bukti,
     pesananId: pesananId,
     kode: kode,
     selesaiAt: selesaiAt ?? this.selesaiAt,
@@ -1051,7 +1133,13 @@ class PengirimanStop {
   factory PengirimanStop.fromJson(Map<String, dynamic> j) {
     final pesanan = (j['pesanan'] as Map?) ?? const {};
     final customer = (pesanan['customer'] as Map?) ?? const {};
+    final bukti = j['bukti'];
+    final buktiMap = bukti is List ? bukti.firstOrNull : bukti;
     return PengirimanStop(
+      aturanTerima: AturanTerima.parse(pesanan['aturan_terima'] as String?),
+      bukti: buktiMap == null
+          ? null
+          : BuktiTerima.fromJson(Map<String, dynamic>.from(buktiMap as Map)),
       id: j['id'] as String,
       pesananId: j['pesanan_id'] as String,
       kode: pesanan['kode'] as String?,

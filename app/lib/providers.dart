@@ -352,6 +352,23 @@ final kebijakanProvider = FutureProvider<Map<String, Kebijakan>>((ref) {
   return ref.read(repositoryProvider).kebijakan();
 });
 
+/// Pengecualian kebijakan satu cabang (kode -> nilai).
+final kebijakanCabangProvider = FutureProvider.family<Map<String, int>, String>(
+  (ref, cabangId) {
+    ref.watch(sessionProvider);
+    return ref.read(repositoryProvider).kebijakanCabang(cabangId);
+  },
+);
+
+/// Bukti terima satu tujuan; kosong bila belum terkirim.
+final buktiTerimaProvider = FutureProvider.family<BuktiTerima?, String>((
+  ref,
+  stopId,
+) {
+  ref.watch(sessionProvider);
+  return ref.read(repositoryProvider).buktiTerima(stopId);
+});
+
 final harusGantiSandiProvider = FutureProvider<bool>((ref) {
   ref.watch(sessionProvider);
   return ref.read(repositoryProvider).harusGantiSandi();

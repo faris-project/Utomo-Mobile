@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/lokasi_aman.dart';
 import '../models/models.dart';
 import '../providers.dart';
+import 'bukti_terima.dart';
 import 'komponen.dart';
 import 'theme.dart';
 
@@ -26,6 +27,7 @@ void _segarkan(WidgetRef ref) {
     ..invalidate(pengirimanProvider)
     ..invalidate(permintaanPulangProvider)
     ..invalidate(percobaanProvider)
+    ..invalidate(buktiTerimaProvider)
     ..invalidate(returProvider)
     ..invalidate(pesananProvider)
     ..invalidate(stokProvider);
@@ -138,11 +140,10 @@ class AksiTujuanKurir extends ConsumerWidget {
               FilledButton(
                 onPressed: menunggu != null
                     ? null
-                    : () => _jalankan(
-                        context,
-                        ref,
-                        () => repo.selesaikanStop(stop.id),
-                      ),
+                    : () async {
+                        final ok = await bukaLembarBuktiTerima(context, stop);
+                        if (ok) _segarkan(ref);
+                      },
                 child: const Text('Terkirim'),
               ),
               if (menunggu == null && bolehCatat)

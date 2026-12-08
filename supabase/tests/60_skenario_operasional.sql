@@ -165,6 +165,28 @@ end $$;
 create function pg_temp.stop(gid uuid, urut int) returns uuid language sql as
   $$ select id from pengiriman_stop where pengiriman_id = gid and urutan = urut $$;
 
+-- Berkas bukti palsu di storage.objects (ikut rollback) untuk tujuan st; mengembalikan jalurnya.
+create function pg_temp.berkas(st uuid, ext text default 'jpg') returns text language plpgsql as $$
+declare jalur text;
+begin
+  select g.id::text || '/' || st::text || '/terima-' || replace(gen_random_uuid()::text, '-', '') || '.' || ext
+    into jalur from pengiriman_stop x join pengiriman g on g.id = x.pengiriman_id where x.id = st;
+  if jalur is not null then insert into storage.objects (bucket_id, name) values ('bukti-kirim', jalur); end if;
+  return jalur;
+end $$;
+
+-- Tutup tujuan Terkirim lewat jalur resmi (054): bukti sah, lalu terima_stop oleh kurir yang mengantar.
+create function pg_temp.terkirim(st uuid, metode text default 'basah', waktu timestamptz default null)
+returns text language plpgsql as $$
+declare kurir text; jalur text;
+begin
+  select g.kurir_id::text into kurir from pengiriman_stop x join pengiriman g on g.id = x.pengiriman_id where x.id = st;
+  jalur := pg_temp.berkas(st, case metode when 'layar' then 'png' else 'jpg' end);
+  return pg_temp.nilai(kurir, format('select terima_stop(%L, %L, %L, %L, %L, %L, null, null)',
+    st, metode, case when metode = 'layar' then 'Penerima Uji' end,
+    case when metode = 'layar' then jalur end, case when metode = 'basah' then jalur end, waktu));
+end $$;
+
 -- Retur yang sedang pulang untuk pesanan p.
 create function pg_temp.retur(p uuid) returns uuid language sql as
   $$ select id from retur_barang where pesanan_id = p and status = 'dalam_perjalanan' $$;
@@ -609,9 +631,9 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
   perform pg_temp.cek('G5', 'pesanan gagal harus disiapkan ulang', 'true',
     (select (siap_at is null and not exists (select 1 from pesanan_item where pesanan_id = p1 and qty_siap is not null))::text from pesanan where id = p1));
   perform pg_temp.cek('G5', 'tujuan gagal lalu ditutup terkirim', 'ERR%sudah diselesaikan%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s1)));
+    pg_temp.terkirim(s1));
   perform pg_temp.cek('G5', 'tujuan kedua terkirim', 'OK%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s2)));
+    pg_temp.terkirim(s2));
   perform pg_temp.cek('G5', 'terkirim tidak mengubah stok', '95.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.cek('G5', 'omzet tercatat saat terkirim', (select total::text from pesanan where id = p2),
     (select coalesce(sum(omzet), 0)::text from penjualan where customer_id = pg_temp.c(2)));
@@ -621,13 +643,13 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
   perform pg_temp.cek('G5', 'gagal tidak mencatat omzet', '0',
     (select count(*)::text from penjualan where customer_id = pg_temp.c(1)));
   perform pg_temp.cek('G5', 'retry jaringan: terkirim dua kali', 'ERR%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s2)));
+    pg_temp.terkirim(s2));
   perform pg_temp.cek('G5', 'stok tidak berubah oleh retry', '95.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.cek('G5', 'p2: dua mutasi keluar, tanpa masuk', '2/0',
     (select count(*) filter (where jenis = 'keluar') || '/' || count(*) filter (where jenis = 'masuk') from stok_mutasi where pesanan_id = p2));
   perform pg_temp.cek('G5', 'pengiriman selesai walau satu gagal', 'selesai', (select status::text from pengiriman where id = g));
   perform pg_temp.cek('G5', 'menutup tujuan di pengiriman selesai', 'ERR%sudah selesai%',
-    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s1)));
+    pg_temp.terkirim(s1));
 
   perform pg_temp.cek('G5', 'jadwal ulang tanpa disiapkan lagi', 'ERR%belum dikonfirmasi siap angkut%',
     pg_temp.nilai(pg_temp.u(3), format('select buat_pengiriman(%L, array[%L]::uuid[])::text', pg_temp.u(8), p1)));
@@ -647,7 +669,7 @@ do $$ declare p1 uuid; p2 uuid; g uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s0 n
   g3 := pg_temp.kirim(4, p1);
   perform pg_temp.ambil_semua(g3, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g3));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g3, 1)));
+  perform pg_temp.terkirim(pg_temp.stop(g3, 1));
   perform pg_temp.cek('G5', 'percobaan ketiga terkirim: stok akhir 85', '85.00', pg_temp.saldo('CTRUSS')::text);
   perform pg_temp.cek('G5', 'bersih untuk p1 = keluar 10', '-10.00',
     (select coalesce(sum(qty), 0)::numeric(12, 2)::text from stok_mutasi where pesanan_id = p1));
@@ -709,7 +731,7 @@ do $$ declare p1 uuid; p2 uuid; p3 uuid; g uuid; g2 uuid; sbl numeric; begin
   g2 := pg_temp.kirim(4, p2, p3);
   perform pg_temp.ambil_semua(g2, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g2));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g2, 1)));
+  perform pg_temp.terkirim(pg_temp.stop(g2, 1));
   perform pg_temp.cek('G6', 'kurir mencoba membatalkan', 'ERR%',
     pg_temp.nilai(pg_temp.u(4), format('select batalkan_pengiriman(%L, %L)', g2, 'x')));
   perform pg_temp.cek('G6', 'batalkan tanpa alasan', 'ERR%alasan%',
@@ -906,7 +928,7 @@ do $$ declare p uuid; pk uuid; pt uuid; pb uuid; pj uuid; g uuid; sbl numeric; b
     pg_temp.nilai(pg_temp.u(2), format('select ajukan_pembatalan(%L, %L)', pb, 'Batal')));
 
   -- sudah terkirim: ditolak
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1)));
+  perform pg_temp.terkirim(pg_temp.stop(g, 1));
   perform pg_temp.cek('G9', 'pesanan terkirim tak bisa diajukan batal', 'ERR%sudah terkirim%',
     pg_temp.nilai(pg_temp.u(2), format('select ajukan_pembatalan(%L, %L)', pb, 'Batal')));
 
@@ -1606,7 +1628,7 @@ do $$ declare p1 uuid; g uuid; s1 uuid; begin
   perform pg_temp.nilai(pg_temp.u(18), format('select berangkat_pengiriman(%L)', g));
   select id into s1 from pengiriman_stop where pengiriman_id = g limit 1;
   perform pg_temp.cek('G22', 'selesaikan tujuan', 'OK%',
-    pg_temp.nilai(pg_temp.u(18), format('select selesaikan_stop(%L, true)', s1)));
+    pg_temp.terkirim(s1));
   perform pg_temp.cek('G22', 'baru selesai: masih terlihat', '1',
     pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
   update pengiriman_stop set selesai_at = now() - interval '4 days' where id = s1;
@@ -1761,7 +1783,7 @@ do $$ declare pd uuid; pa uuid; pt uuid; ps uuid; pp uuid; pk uuid; pb uuid; pn 
   g := pg_temp.kirim(4, pk);
   perform pg_temp.ambil_semua(g, 4);
   perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
-  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1)));
+  perform pg_temp.terkirim(pg_temp.stop(g, 1));
   pb := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
   pn := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 34);
   p2 := pg_temp.psn(52, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 10);
@@ -2211,6 +2233,205 @@ do $$ declare a uuid := pg_temp.cab('TS1'); p uuid; pd uuid; pn uuid; u int; r t
     (select aturan_terima from pesanan where id = p));
   perform pg_temp.cek('G33', 'isi awal: pesanan belum siap tetap kosong', 'null',
     coalesce((select aturan_terima from pesanan where id = pd), 'null'));
+end $$;
+
+-- ================================================================== G34 bukti terima dan penutupan (migrasi 054)
+insert into customers (id, cabang_id, nama, kategori, sales_id, alamat) values
+  (pg_temp.c(96), pg_temp.cab('TS1'), 'Toko G34', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G34'),
+  (pg_temp.c(97), pg_temp.cab('TS1'), 'Toko G34b', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G34b');
+create temp table g34_stop (urut int primary key, id uuid not null);
+do $$ declare
+  a uuid := pg_temp.cab('TS1'); p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; p6 uuid; p7 uuid;
+  g1 uuid; g2 uuid; g3 uuid; s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; r text; jalur text;
+begin
+  -- kebijakan bawaan dipulihkan (G32 dan G33 mengubahnya)
+  delete from kebijakan_cabang;
+  update kebijakan set nilai = 20000000 where kode = 'batas_materai_rupiah';
+  update kebijakan set nilai = 1 where kode = 'ttd_layar_aktif';
+  perform pg_temp.set_saldo('CTRUSS', 200);
+
+  p1 := pg_temp.psn(96, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  insert into kebijakan_cabang (cabang_id, kode, nilai) values (a, 'batas_materai_rupiah', 0);
+  p2 := pg_temp.psn(96, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  delete from kebijakan_cabang;
+  p3 := pg_temp.psn(96, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  p4 := pg_temp.psn(96, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  p5 := pg_temp.psn(96, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  p6 := pg_temp.psn(96, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  p7 := pg_temp.psn(97, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  perform pg_temp.cek('G34', 'aturan terkunci: bebas / basah_materai', 'bebas/basah_materai/bebas',
+    (select (select aturan_terima from pesanan where id = p1) || '/' || (select aturan_terima from pesanan where id = p2)
+            || '/' || (select aturan_terima from pesanan where id = p3)));
+
+  g1 := pg_temp.kirim(4, p1, p2, p3, p4, p5);
+  perform pg_temp.ambil_semua(g1, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g1));
+  update pengiriman set berangkat_at = now() - interval '2 hours' where id = g1;
+  g2 := pg_temp.kirim(4, p6);          -- belum berangkat
+  g3 := pg_temp.kirim(8, p7);          -- satu tujuan, kurir lain
+  perform pg_temp.ambil_semua(g3, 8);
+  perform pg_temp.nilai(pg_temp.u(8), format('select berangkat_pengiriman(%L)', g3));
+  s1 := pg_temp.stop(g1, 1); s2 := pg_temp.stop(g1, 2); s3 := pg_temp.stop(g1, 3);
+  s4 := pg_temp.stop(g1, 4); s5 := pg_temp.stop(g1, 5);
+  insert into g34_stop values (1, s1), (2, s2), (3, s3), (4, s4), (5, s5);
+
+  -- 1. selesaikan_stop(true) langsung tanpa bukti, termasuk jalur trigger
+  perform pg_temp.cek('G34', 'selesaikan_stop(true) tanpa bukti ditolak', 'ERR%butuh bukti terima%',
+    pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', s1)));
+  begin
+    update pengiriman_stop set status = 'terkirim' where id = s1;
+    r := 'OK';
+  exception when others then r := 'ERR: ' || sqlerrm; end;
+  perform pg_temp.cek('G34', 'update status Terkirim langsung (superuser) tanpa bukti ditolak', 'ERR%butuh bukti terima%', r);
+  begin
+    perform set_config('app.alur_sistem', '1', true);
+    update pesanan set aturan_terima = null where id = p4;
+    perform set_config('app.alur_sistem', '', true);
+    update pengiriman_stop set status = 'terkirim' where id = s4;
+    r := 'OK';
+  exception when others then r := 'ERR: ' || sqlerrm; end;
+  perform set_config('app.alur_sistem', '', true);
+  perform pg_temp.cek('G34', 'aturan_terima kosong: Terkirim ditolak (tanpa celah)', 'ERR%belum terkunci%', r);
+  perform pg_temp.cek('G34', 'aturan_terima tetap terisi setelah percobaan gagal', 'bebas',
+    (select aturan_terima from pesanan where id = p4));
+  perform pg_temp.cek('G34', 'stop tetap menunggu', 'menunggu', (select status::text from pengiriman_stop where id = s1));
+
+  -- 2. basah_materai: layar ditolak, basah dengan foto yang ada diterima
+  perform pg_temp.cek('G34', 'basah_materai dengan layar ditolak', 'ERR%basah di atas materai%',
+    pg_temp.terkirim(s2, 'layar'));
+  perform pg_temp.cek('G34', 'basah_materai dengan foto: OK', 'OK',
+    pg_temp.terkirim(s2, 'basah'));
+  perform pg_temp.cek('G34', 'stop terkirim, terkirim_at terisi, omzet tercatat', 'terkirim|true|true',
+    (select s.status::text from pengiriman_stop s where s.id = s2) || '|' ||
+    (select (terkirim_at is not null)::text from pesanan where id = p2) || '|' ||
+    (select (omzet = (select total from pesanan where id = p2))::text from penjualan where customer_id = pg_temp.c(96)));
+  perform pg_temp.cek('G34', 'bukti basah tersimpan: foto ada, tanda tangan kosong', 'basah|true|true',
+    (select metode || '|' || (foto_path is not null)::text || '|' || (ttd_path is null)::text from bukti_terima where stop_id = s2));
+
+  -- 3. bebas dengan layar
+  jalur := pg_temp.berkas(s1, 'png');
+  perform pg_temp.cek('G34', 'layar tanpa nama ditolak', 'ERR%nama penerima%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''layar'', null, %L, null, null, null, null)', s1, jalur)));
+  perform pg_temp.cek('G34', 'layar nama spasi ditolak', 'ERR%nama penerima%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''layar'', ''  '', %L, null, null, null, null)', s1, jalur)));
+  perform pg_temp.cek('G34', 'layar tanpa berkas di storage ditolak', 'ERR%belum terunggah%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''layar'', ''Budi'', %L, null, null, null, null)', s1,
+      (select g.id::text from pengiriman g where g.id = g1) || '/' || s1::text || '/terima-hantu.png')));
+  perform pg_temp.cek('G34', 'jalur ke tujuan lain ditolak', 'ERR%diunggah ke tujuan ini%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''layar'', ''Budi'', %L, null, null, null, null)', s1, pg_temp.berkas(s3, 'png'))));
+  perform pg_temp.cek('G34', 'layar tanpa jalur ditolak', 'ERR%diunggah ke tujuan ini%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''layar'', ''Budi'', null, null, null, null, null)', s1)));
+  perform pg_temp.cek('G34', 'layar disertai foto ditolak', 'ERR%tidak disertai foto%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''layar'', ''Budi'', %L, %L, null, null, null)', s1, jalur, jalur)));
+  perform pg_temp.cek('G34', 'metode tidak dikenal ditolak', 'ERR%Pilih metode%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''lisan'', ''Budi'', %L, null, null, null, null)', s1, jalur)));
+  perform pg_temp.cek('G34', 'basah dengan gambar layar ditolak', 'ERR%foto lembar%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''basah'', null, %L, %L, null, null, null)', s1, jalur, jalur)));
+  perform pg_temp.cek('G34', 'basah tanpa foto ditolak', 'ERR%diunggah ke tujuan ini%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''basah'', null, null, null, null, null, null)', s1)));
+
+  -- 4. pemanggil yang salah dan keadaan yang salah
+  perform pg_temp.cek('G34', 'kurir lain menutup tujuan ini', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(8), format('select terima_stop(%L, ''basah'', null, null, %L, null, null, null)', s1, pg_temp.berkas(s1))));
+  perform pg_temp.cek('G34', 'inventory menutup tujuan', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(3), format('select terima_stop(%L, ''basah'', null, null, %L, null, null, null)', s1, pg_temp.berkas(s1))));
+  perform pg_temp.cek('G34', 'Owner menutup tujuan', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(0), format('select terima_stop(%L, ''basah'', null, null, %L, null, null, null)', s1, pg_temp.berkas(s1))));
+  perform pg_temp.cek('G34', 'sales menutup tujuan', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(34), format('select terima_stop(%L, ''basah'', null, null, %L, null, null, null)', s1, pg_temp.berkas(s1))));
+  update profiles set aktif = false where id = pg_temp.u(4)::uuid;
+  perform pg_temp.cek('G34', 'kurir nonaktif', 'ERR%bukan tugas Anda%', pg_temp.terkirim(s1));
+  update profiles set aktif = true where id = pg_temp.u(4)::uuid;
+  perform pg_temp.cek('G34', 'pengiriman belum berangkat', 'ERR%belum berangkat%', pg_temp.terkirim(pg_temp.stop(g2, 1)));
+  perform pg_temp.cek('G34', 'id tujuan tidak ada', 'ERR%bukan tugas Anda%',
+    pg_temp.nilai(pg_temp.u(4), format('select terima_stop(%L, ''basah'', null, null, ''x'', null, null, null)', gen_random_uuid())));
+  perform pg_temp.percobaan(s4); perform pg_temp.percobaan(s4); perform pg_temp.percobaan(s4);
+  r := pg_temp.nilai(pg_temp.u(4), format('select ajukan_pulang(%L)::text', s4));
+  perform pg_temp.cek('G34', 'pengajuan pulang menunggu: terima_stop ditolak', 'ERR%menunggu keputusan%', pg_temp.terkirim(s4));
+  perform pg_temp.cek('G34', 'pengajuan pulang menunggu: stop tetap menunggu', 'menunggu|0',
+    (select status::text from pengiriman_stop where id = s4) || '|' || (select count(*)::text from bukti_terima where stop_id = s4));
+
+  -- 3 (lanjutan). layar yang sah
+  r := pg_temp.terkirim(s1, 'layar');
+  perform pg_temp.cek('G34', 'bebas dengan layar, PNG dan nama: OK', 'OK', r);
+  perform pg_temp.cek('G34', 'bukti layar: nama, ttd, tanpa foto', 'layar|Penerima Uji|true|true',
+    (select metode || '|' || nama_penerima || '|' || (ttd_path is not null)::text || '|' || (foto_path is null)::text
+       from bukti_terima where stop_id = s1));
+  perform pg_temp.cek('G34', 'bukti dibuat oleh kurir pengantar', 'true',
+    (select (dibuat_oleh = pg_temp.u(4)::uuid)::text from bukti_terima where stop_id = s1));
+
+  -- 5. tidak bisa diulang, diubah, atau dihapus
+  perform pg_temp.cek('G34', 'terima_stop kedua untuk stop yang sama', 'ERR%sudah diselesaikan%', pg_temp.terkirim(s1));
+  perform pg_temp.cek('G34', 'jumlah bukti per stop tetap satu', '1',
+    (select count(*)::text from bukti_terima where stop_id = s1));
+  begin update bukti_terima set nama_penerima = 'Lain' where stop_id = s1; r := 'OK'; exception when others then r := 'ERR: ' || sqlerrm; end;
+  perform pg_temp.cek('G34', 'update bukti (peran penuh) ditolak trigger', 'ERR%tidak bisa diubah atau dihapus%', r);
+  begin delete from bukti_terima where stop_id = s1; r := 'OK'; exception when others then r := 'ERR: ' || sqlerrm; end;
+  perform pg_temp.cek('G34', 'delete bukti (peran penuh) ditolak trigger', 'ERR%tidak bisa diubah atau dihapus%', r);
+  perform pg_temp.cek('G34', 'kurir mengubah bukti lewat API', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), format('update bukti_terima set nama_penerima = ''x'' where stop_id = %L', s1)));
+  perform pg_temp.cek('G34', 'kurir menghapus bukti lewat API', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), format('delete from bukti_terima where stop_id = %L', s1)));
+  perform pg_temp.cek('G34', 'Owner menyisipkan bukti lewat API', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('insert into bukti_terima (stop_id, pesanan_id, metode, foto_path, waktu) values (%L, %L, ''basah'', ''x'', now())', s4, p4)));
+  perform pg_temp.cek('G34', 'bukti tidak mengubah jumlah baris setelah semua percobaan', '2',
+    (select count(*)::text from bukti_terima where pesanan_id in (p1, p2)));
+
+  -- 6. waktu dipotong ke [berangkat_at, now()]
+  r := pg_temp.terkirim(s3, 'basah', now() + interval '1 day');
+  perform pg_temp.cek('G34', 'waktu HP di masa depan disimpan sebagai now()', 'OK|true',
+    r || '|' || (select (waktu = now())::text from bukti_terima where stop_id = s3));
+  r := pg_temp.terkirim(s5, 'basah', now() - interval '5 hours');
+  perform pg_temp.cek('G34', 'waktu sebelum berangkat disimpan sebagai berangkat_at', 'OK|true',
+    r || '|' || (select (b.waktu = g.berangkat_at)::text from bukti_terima b join pengiriman g on g.id = g1 where b.stop_id = s5));
+
+  -- 7. stop terakhir menutup pengiriman (perilaku lama)
+  perform pg_temp.cek('G34', 'pengiriman masih berangkat selama ada tujuan menunggu', 'berangkat',
+    (select status::text from pengiriman where id = g1));
+  r := pg_temp.terkirim(pg_temp.stop(g3, 1));
+  perform pg_temp.cek('G34', 'tujuan terakhir terkirim: pengiriman selesai', 'OK|selesai',
+    r || '|' || (select status::text from pengiriman where id = g3));
+end $$;
+
+-- ================================================================== G35 baca bukti terima (migrasi 054)
+do $$ declare
+  s1 uuid := (select id from g34_stop where urut = 1); s2 uuid := (select id from g34_stop where urut = 2);
+  s4 uuid := (select id from g34_stop where urut = 4);
+  ttd text; foto text; u int;
+begin
+  select ttd_path into ttd from bukti_terima where stop_id = s1;
+  select foto_path into foto from bukti_terima where stop_id = s2;
+  -- baris: p1 (layar) dan p2 (basah) milik customer sales u34 di TS1, diantar kurir u4
+  foreach u in array array[0, 7, 3, 4, 34] loop
+    perform pg_temp.cek('G35', 'u' || u || ' membaca kedua bukti', '2',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from bukti_terima where stop_id in (%L, %L)', s1, s2)));
+    perform pg_temp.cek('G35', 'u' || u || ' membaca berkas tanda tangan dan foto', '2',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from storage.objects where bucket_id = ''bukti-kirim'' and name in (%L, %L)', ttd, foto)));
+  end loop;
+  -- u13 (RM) menyetujui lewat fungsi tetapi tidak punya hak baca pesanan (lihat_customer), jadi juga tidak membaca bukti
+  foreach u in array array[2, 9, 8, 10, 5, 6, 11, 13] loop
+    perform pg_temp.cek('G35', 'u' || u || ' tidak membaca bukti', '0',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from bukti_terima where stop_id in (%L, %L)', s1, s2)));
+    perform pg_temp.cek('G35', 'u' || u || ' tidak membaca berkas bukti', '0',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from storage.objects where bucket_id = ''bukti-kirim'' and name in (%L, %L)', ttd, foto)));
+  end loop;
+  -- tanpa policy update/delete: OK:0 atau ERR (tergantung grant), yang penting berkasnya utuh
+  perform pg_temp.nilai(pg_temp.u(4), format('update storage.objects set name = name || ''x'' where name = %L', ttd));
+  perform pg_temp.nilai(pg_temp.u(4), format('delete from storage.objects where name = %L', foto));
+  perform pg_temp.cek('G35', 'berkas masih ada setelah percobaan ubah dan hapus', '2',
+    (select count(*)::text from storage.objects where bucket_id = 'bukti-kirim' and name in (ttd, foto)));
+  perform pg_temp.cek('G35', 'bucket bukti-kirim tanpa policy update atau delete', '0',
+    (select count(*)::text from pg_policies where schemaname = 'storage' and tablename = 'objects'
+        and cmd in ('UPDATE', 'DELETE', 'ALL') and coalesce(qual, '') || coalesce(with_check, '') like '%bukti-kirim%'));
+  -- foto percobaan kirim (030) tetap terbaca persis seperti sebelum 054: tiga catatan di tujuan s4
+  foreach u in array array[0, 7, 3, 4, 34] loop
+    perform pg_temp.cek('G35', 'percobaan_kirim terbaca u' || u, '3',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from percobaan_kirim where stop_id = %L', s4)));
+  end loop;
+  foreach u in array array[2, 8, 5, 10] loop
+    perform pg_temp.cek('G35', 'percobaan_kirim tak terbaca u' || u, '0',
+      pg_temp.nilai(pg_temp.u(u), format('select count(*)::text from percobaan_kirim where stop_id = %L', s4)));
+  end loop;
 end $$;
 
 do $$ declare r record; baris text := ''; gagal int; total int; begin
