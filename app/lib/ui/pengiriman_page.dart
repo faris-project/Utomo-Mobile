@@ -1395,10 +1395,21 @@ class _BuktiTerimaStop extends ConsumerWidget {
             OutlinedButton(
               style: OutlinedButton.styleFrom(minimumSize: const Size(44, 44)),
               onPressed: () async {
+                final pesan = ScaffoldMessenger.of(context);
                 final png = b.ttdPath == null
                     ? null
-                    : await ref.read(repositoryProvider).unduhBukti(b.ttdPath!);
-                if (png == null) return;
+                    : await ref
+                          .read(repositoryProvider)
+                          .unduhBukti(b.ttdPath!)
+                          .catchError((_) => null);
+                if (png == null) {
+                  pesan.showSnackBar(
+                    const SnackBar(
+                      content: Text('Gambar tanda tangan tidak bisa dibuka'),
+                    ),
+                  );
+                  return;
+                }
                 final cabang = ref
                     .read(cabangProvider)
                     .value

@@ -1009,9 +1009,10 @@ void main() {
       expect(m['Menunggu RM'], 1);
       expect(m['Menunggu Owner'], 1);
       expect(m['Ditolak'], 2);
-      // 5 siap, 2 sudah terkirim; 1 gagal kirim masih pulang dan tetap tercatat siap
+      // 6 siap, 3 sudah terkirim (satu pesanan besar bertanda tangan basah);
+      // 1 gagal kirim masih pulang dan tetap tercatat siap
       expect(m['Siap angkut'], 3);
-      expect(m['Terkirim'], 2);
+      expect(m['Terkirim'], 3);
       // perlu disiapkan: 3 awal; yang gagal kirim baru direset setelah retur diterima
       expect(m['Perlu disiapkan'], 3);
       expect(

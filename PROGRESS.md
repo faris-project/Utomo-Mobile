@@ -586,3 +586,9 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Push `d39ea34` ke GitHub. Web demo di-deploy ke Cloudflare: versi `bd0ad4a7-820f-4497-9e6c-f77b0ee62f28`, sebelumnya live `09f7656a`. `main.dart.js` live identik dengan build (md5 sama, memuat "Cetak surat jalan"). Build tanpa `canvaskit` dan `.map`.
 - Aturan `deny` untuk `wrangler deploy` dan `wrangler pages deploy` dihapus dari `.claude/settings.json` atas permintaan pemilik.
 - Migrasi 054 belum diterapkan ke produksi; menunggu keputusan pemilik.
+
+## 2026-12-08 — Perbaikan cetak bukti terima, seed tanda tangan, lembar tidak tertutup saat menggores
+- Penyebab tombol Cetak bukti terima tidak bekerja: data contoh memakai 1 byte sebagai gambar tanda tangan, sehingga PDF gagal dibuat dan tombol diam. Seed kini memakai PNG tanda tangan yang sah. Tombol menampilkan pesan bila gambar tidak bisa dibuka.
+- Seed baru: satu pesanan besar (di atas batas materai) bertanda tangan basah, satu pesanan kecil bertanda tangan layar, keduanya terkirim di pengiriman contoh. Tes `bukti_terima_seed_test.dart`.
+- Lembar tanda tangan: `enableDrag: false`, jadi menggores ke bawah tidak menutup lembar.
+- `flutter analyze` bersih, 281 tes lulus. Deploy web demo: versi `1bd58679-c46f-4072-9b92-4cf82e52ddae` (sebelumnya `bd0ad4a7`), `main.dart.js` live identik dengan build.

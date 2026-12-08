@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -95,6 +96,9 @@ class DemoRepository implements Repository {
     final kirim = [
       for (var n = 10; n < 14; n++) await psn(n, [(n % 4, 3.0 + n)]),
     ];
+    final besar = await psn(0, [
+      (0, 250),
+    ]); // di atas batas materai: tanda tangan basah
 
     await setuju('bm', [
       menungguRm,
@@ -105,6 +109,7 @@ class DemoRepository implements Repository {
       stokKurang,
       angkut,
       ...kirim,
+      besar,
     ]);
     await setuju('bm', [tolakBm], tolak: 'Harga di bawah batas cabang');
     await setuju('rm', [
@@ -115,20 +120,28 @@ class DemoRepository implements Repository {
       stokKurang,
       angkut,
       ...kirim,
+      besar,
     ]);
-    await setuju('owner', [perlu, sebagian, stokKurang, angkut, ...kirim]);
+    await setuju('owner', [
+      perlu,
+      sebagian,
+      stokKurang,
+      angkut,
+      ...kirim,
+      besar,
+    ]);
     await setuju('owner', [
       tolakOwner,
     ], tolak: 'Batas kredit customer terlampaui');
 
-    await siap([angkut, ...kirim]);
+    await siap([angkut, ...kirim, besar]);
     // Pesanan 'perlu', 'sebagian', dan 'stokKurang' sengaja belum dipindai: penyiapan
     // (scan lalu isi jumlah) bisa didemokan dari awal, dan stok C-Truss cukup untuk 150.
 
     // Pengiriman A: menunggu dimuat. Pengiriman B: di jalan. Pengiriman C: selesai.
     await buatPengiriman(kurirId: 'u-miles', pesananIds: [angkut]);
     await buatPengiriman(kurirId: 'u-miles', pesananIds: kirim.sublist(0, 3));
-    await buatPengiriman(kurirId: 'u-miles', pesananIds: [kirim[3]]);
+    await buatPengiriman(kurirId: 'u-miles', pesananIds: [kirim[3], besar]);
     await login('miles@demo', 'x');
     Map<String, double> muatan(PengirimanStop st) => {
       for (final i in _pesanan.firstWhere((x) => x.id == st.pesananId).items)
@@ -136,16 +149,14 @@ class DemoRepository implements Repository {
     };
     final gs = await pengiriman();
     final b = gs.firstWhere((g) => g.stops.length == 3);
-    final c = gs.firstWhere(
-      (g) => g.stops.length == 1 && g.stops.single.pesananId == kirim[3],
-    );
+    final c = gs.firstWhere((g) => g.stops.any((st) => st.pesananId == besar));
     for (final g in [b, c]) {
       for (final st in g.stops) {
         await ambilPesanan(g.id, st.kode!, muatan(st));
       }
       await berangkatPengiriman(g.id);
     }
-    final lembar = Uint8List.fromList(const [1]);
+    final lembar = base64Decode(_ttdContoh);
     Future<void> terima(String stopId, String pesananId) async {
       final layar = (await aturanTtd(pesananId))!.bolehLayar;
       await terimaStop(
@@ -158,7 +169,9 @@ class DemoRepository implements Repository {
       );
     }
 
-    await terima(c.stops.single.id, c.stops.single.pesananId);
+    for (final st in c.stops) {
+      await terima(st.id, st.pesananId);
+    }
     await terima(b.stops[0].id, b.stops[0].pesananId);
     final gagal = b.stops[1].id;
     for (var n = 0; n < batasPercobaan; n++) {
@@ -175,6 +188,10 @@ class DemoRepository implements Repository {
   }
 
   static const cabangId = 'pbg';
+
+  /// Gambar tanda tangan contoh (PNG kecil yang sah), dipakai bukti terima di data contoh.
+  static const _ttdContoh =
+      'iVBORw0KGgoAAAANSUhEUgAAAPAAAABaCAYAAACG0tsaAAACjklEQVR42u3dMVLEMAwFUB+CmjNx/8tAQbdDQ9aJ9aX3ZtIxA2j114kTO2sBAAAAAOd8fH59vx6qAqHhFWRoEF4hhvDwCjGEh1eIoXh4r/4cUCy8Zqehye0iIYbA0depNDR5WEOAIfhJK6MwhD8qKcAQ/JyzURjCFyoIMASvMjIKQ/gyQQGGwvd9jcLQfJG+AEPg6CvA0GSLHCEGAQZOBMtkFoTvMCnAEDwqGoUhfEQUYN7tH1UQYML7VTEOns4KMXomuCA+DMydNAtwhQ9Ek+hVBQn8UGxSr1cVJXQU9qYJp86KEvpF4nUxBhpFaXYdLsT6VGFW3r3ov363EDtLFN5if9OV5pjQUJXOOoQ3rDAJK6K6hrja5YPwBjbgqfXIO9444b3PTp3Hn5ac2NJn54b1k8Jr04dDKy6qFydlT64Oo8SO8No37cEVFynFSdmXOrnZdk7i2Xr4ocaYGuA7GyOx4d6txx1BbnXde8c/k1aclMboUNfdtfUa2odGoe6NZtLlzMCw45R8Lbd74r/hUm73TJ5b2D0Z1up2kVse1/72E40xeXa/8i2plqNQ59lSTw6drYnwPjBj2Olhg0rXU9MfUa38aGbkB9CpUAnf6imLRCot11zLI5BjpuYTvtUt0+S2a8EJy90mb04gvOHXglNOVaqfltlrDPs3/bMey4ovo2/HEKuWiSO9EBpiVbJhvl4Ivz/KrFFYP7gWxFsfgQp7SfkUICRUAgyho7DwQrOlfCoPodvlqjoE74ah4jB0u1wgfLtc4MDbIVQYAia0hBdsVAic3ueswt5fJw5dRKuGnnjoPg3tEGIhcjiEV3gdDuF1OARHiB0PN7TwUCLEqm+fMwAAAAAAAAAAAPj1Ax4p7ocQoL3RAAAAAElFTkSuQmCC';
 
   /// Nama orang untuk tiap peran yang login di demo (nama peran tampil terpisah).
   static const _namaDemo = {

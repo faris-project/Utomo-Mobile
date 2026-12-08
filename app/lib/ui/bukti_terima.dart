@@ -15,6 +15,8 @@ Future<bool> bukaLembarBuktiTerima(BuildContext context, PengirimanStop stop) =>
     showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      // Tarik ke bawah dimatikan: goresan tanda tangan ke bawah tidak boleh menutup lembar.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
