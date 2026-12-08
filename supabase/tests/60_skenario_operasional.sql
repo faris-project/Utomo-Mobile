@@ -227,9 +227,9 @@ do $$ declare p uuid; p2 uuid; p3 uuid; p4 uuid; pt2 uuid; begin
     (select status::text || '/' || tahap_setuju from pesanan where id = p));
   perform pg_temp.cek('G0', 'BM menyetujui dua kali', 'ERR%tingkat 2%',
     pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', p)));
-  perform pg_temp.cek('G0', 'sales mengubah item setelah BM menyetujui', 'ERR%setelah mulai disetujui%',
+  perform pg_temp.cek('G0', 'sales mengubah item setelah BM menyetujui', 'ERR%tidak bisa diubah%',
     pg_temp.nilai(pg_temp.u(2), format('update pesanan_item set qty = 9 where pesanan_id = %L', p)));
-  perform pg_temp.cek('G0', 'sales menarik pesanan ke draft setelah BM menyetujui', 'ERR%tidak bisa ditarik%',
+  perform pg_temp.cek('G0', 'sales menarik pesanan ke draft setelah BM menyetujui', 'ERR%tidak diizinkan%',
     pg_temp.nilai(pg_temp.u(2), format('update pesanan set status = ''draft'' where id = %L', p)));
   update profiles set aktif = false where id = pg_temp.u(13)::uuid;
   perform pg_temp.cek('G0', 'RM nonaktif (tidak dikenali sebagai pengguna aktif)', 'ERR%tidak ditemukan%',
@@ -1591,8 +1591,8 @@ do $$ declare p1 uuid; g uuid; s1 uuid; begin
     pg_temp.nilai(pg_temp.u(19), 'select count(*)::text from customers'));
   perform pg_temp.cek('G22', 'kurir melihat pesanannya', '1',
     pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from pesanan'));
-  perform pg_temp.cek('G22', 'inventory tetap melihat customer cabang', '14',
-    pg_temp.nilai(pg_temp.u(3), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G22', 'inventory hanya melihat customer yang punya pesanan gudang (047)', 'true',
+    (pg_temp.nilai(pg_temp.u(3), 'select count(*)::text from customers')::int < 14)::text);
   perform pg_temp.cek('G22', 'BM tetap melihat customer cabang', '14',
     pg_temp.nilai(pg_temp.u(7), 'select count(*)::text from customers'));
   perform pg_temp.ambil_semua(g, 18);
@@ -1670,6 +1670,395 @@ do $$ declare sp uuid; begin
   perform pg_temp.cek('G23', 'jenis nonaktif tak bisa dipakai', 'OKERR%',
     (select pg_temp.nilai(pg_temp.u(14), 'select atur_jenis_peringatan(''teguran'', ''Teguran lisan'', 90, false)')
        || pg_temp.nilai(pg_temp.u(0), format('select terbitkan_peringatan(%L, %L, %L)', pg_temp.u(30), 'teguran', 'Alasan yang cukup panjang'))));
+end $$;
+
+-- ================================================================== G24 total dan cabang pesanan terkunci (migrasi 045)
+insert into customers (id, cabang_id, nama, kategori, sales_id, alamat)
+  values (pg_temp.c(40), pg_temp.cab('TS1'), 'Toko G24', 'toko_bangunan', pg_temp.u(2)::uuid, 'Jl. G24');
+do $$ declare p uuid; begin
+  p := pg_temp.psn(40, jsonb_build_array(pg_temp.item('CTRUSS', 2)), 'draft');
+  perform pg_temp.cek('G24', 'total draft = jumlah item', 'true',
+    (select (total = (select sum(subtotal) from pesanan_item where pesanan_id = p) and total > 0)::text from pesanan where id = p));
+  perform pg_temp.cek('G24', 'sales menulis total langsung: tak berefek', 'OK:1|true',
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan set total = 1 where id = %L', p)) || '|' ||
+    (select (total > 1)::text from pesanan where id = p));
+  perform pg_temp.cek('G24', 'sales memindah cabang_id: tak berefek', 'OK:1|' || pg_temp.cab('TS1'),
+    pg_temp.nilai(pg_temp.u(2), format('update pesanan set cabang_id = %L where id = %L', pg_temp.cab('TS2'), p)) || '|' ||
+    (select cabang_id::text from pesanan where id = p));
+  perform pg_temp.cek('G24', 'simpan ulang dengan qty 3', '________-____-____-____-____________',
+    pg_temp.nilai(pg_temp.u(2), format('select simpan_pesanan(%L, %L, current_date, null, %L::jsonb, false)::text',
+      p, pg_temp.c(40), jsonb_build_array(pg_temp.item('CTRUSS', 3))::text)));
+  perform pg_temp.cek('G24', 'total mengikuti item setelah simpan ulang', 'true|3.00',
+    (select (total = (select sum(subtotal) from pesanan_item where pesanan_id = p) and total > 0)::text from pesanan where id = p)
+    || '|' || (select sum(qty)::text from pesanan_item where pesanan_id = p));
+  perform pg_temp.cek('G24', 'alur persetujuan sampai siap tetap jalan', 'true',
+    (pg_temp.psn(40, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap') is not null)::text);
+  perform pg_temp.cek('G24', 'pesanan siap: total tetap jumlah item', '0',
+    (select count(*)::text from pesanan x where x.customer_id = pg_temp.c(40) and x.total <> (select coalesce(sum(subtotal), 0) from pesanan_item where pesanan_id = x.id)));
+  perform pg_temp.cek('G24', 'cabang semua pesanan = cabang customer', '0',
+    (select count(*)::text from pesanan x where x.customer_id = pg_temp.c(40) and x.cabang_id is distinct from (select cabang_id from customers where id = x.customer_id)));
+end $$;
+
+-- ================================================================== G25 hapus profil hanya Owner (migrasi 046)
+insert into auth.users (id) values (pg_temp.u(31)::uuid), (pg_temp.u(32)::uuid), (pg_temp.u(33)::uuid);
+insert into profiles (id, nama, role, cabang_id) values
+  (pg_temp.u(31)::uuid, 'Sales31', 'sales', pg_temp.cab('TS1')),
+  (pg_temp.u(32)::uuid, 'Sales32', 'sales', pg_temp.cab('TS1')),
+  (pg_temp.u(33)::uuid, 'Miles33', 'miles', pg_temp.cab('TS1'));
+do $$ begin
+  perform pg_temp.cek('G25', 'BM tak bisa menghapus sales', 'OK:0',
+    pg_temp.nilai(pg_temp.u(7), format('delete from profiles where id = %L', pg_temp.u(31))));
+  perform pg_temp.cek('G25', 'BM tak bisa menghapus miles', 'OK:0',
+    pg_temp.nilai(pg_temp.u(7), format('delete from profiles where id = %L', pg_temp.u(33))));
+  perform pg_temp.cek('G25', 'supervisor tak bisa menghapus sales', 'OK:0',
+    pg_temp.nilai(pg_temp.u(1), format('delete from profiles where id = %L', pg_temp.u(2))));
+  perform pg_temp.cek('G25', 'profil masih ada', '3',
+    (select count(*)::text from profiles where id in (pg_temp.u(31)::uuid, pg_temp.u(2)::uuid, pg_temp.u(33)::uuid)));
+  perform pg_temp.cek('G25', 'BM tetap melihat profil cabangnya', '1',
+    pg_temp.nilai(pg_temp.u(7), format('select count(*)::text from profiles where id = %L', pg_temp.u(31))));
+  perform pg_temp.cek('G25', 'BM menonaktifkan sales', 'OK:1',
+    pg_temp.nilai(pg_temp.u(7), format('update profiles set aktif = false where id = %L', pg_temp.u(31))));
+  perform pg_temp.cek('G25', 'BM menonaktifkan miles', 'OK:1',
+    pg_temp.nilai(pg_temp.u(7), format('update profiles set aktif = false where id = %L', pg_temp.u(33))));
+  perform pg_temp.cek('G25', 'BM tak mengubah profil cabang lain', 'OK:0',
+    pg_temp.nilai(pg_temp.u(7), format('update profiles set aktif = false where id = %L', pg_temp.u(10))));
+  perform pg_temp.cek('G25', 'BM tak menaikkan peran ke owner', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('update profiles set role = ''owner'' where id = %L', pg_temp.u(32))));
+  perform pg_temp.cek('G25', 'supervisor menonaktifkan sales', 'OK:1',
+    pg_temp.nilai(pg_temp.u(1), format('update profiles set aktif = false where id = %L', pg_temp.u(2))));
+  perform pg_temp.cek('G25', 'supervisor tak mengubah miles', 'OK:0',
+    pg_temp.nilai(pg_temp.u(1), format('update profiles set aktif = false where id = %L', pg_temp.u(33))));
+  perform pg_temp.cek('G25', 'HR tak menghapus profil', 'OK:0',
+    pg_temp.nilai(pg_temp.u(14), format('delete from profiles where id = %L', pg_temp.u(32))));
+  perform pg_temp.cek('G25', 'Owner menghapus profil', 'OK:1',
+    pg_temp.nilai(pg_temp.u(0), format('delete from profiles where id = %L', pg_temp.u(32))));
+end $$;
+
+-- ================================================================== G26 inventory hanya melihat pesanan gudang (migrasi 047)
+insert into auth.users (id) values (pg_temp.u(34)::uuid);
+insert into profiles (id, nama, role, cabang_id) values (pg_temp.u(34)::uuid, 'Sales34', 'sales', pg_temp.cab('TS1'));
+insert into customers (id, cabang_id, nama, kategori, sales_id, alamat) values
+  (pg_temp.c(50), pg_temp.cab('TS1'), 'Toko G26', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G26'),
+  (pg_temp.c(51), pg_temp.cab('TS1'), 'Toko G26 sepi', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G26b'),
+  (pg_temp.c(52), pg_temp.cab('TS2'), 'Toko G26 TS2', 'toko_bangunan', pg_temp.u(10)::uuid, 'Jl. G26c');
+do $$ declare pd uuid; pa uuid; pt uuid; ps uuid; pp uuid; pk uuid; pb uuid; pn uuid; p2 uuid; g uuid; r uuid;
+  nb_owner bigint; begin
+  perform pg_temp.set_saldo('CTRUSS', 500);
+  nb_owner := (select count(*) from customers);
+  pd := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft', 34);
+  pa := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 34);
+  pt := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'ditolak', 34);
+  ps := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 34);
+  pp := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  pk := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  g := pg_temp.kirim(4, pk);
+  perform pg_temp.ambil_semua(g, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  perform pg_temp.nilai(pg_temp.u(4), format('select selesaikan_stop(%L, true)', pg_temp.stop(g, 1)));
+  pb := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  pn := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 34);
+  p2 := pg_temp.psn(52, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 10);
+  perform pg_temp.nilai(pg_temp.u(34), format('select ajukan_pembatalan(%L, ''uji'')', pb));
+  perform pg_temp.nilai(pg_temp.u(7), format('select putuskan_pembatalan(%L, true)', pb));
+  perform pg_temp.nilai(pg_temp.u(34), format('select ajukan_pembatalan(%L, ''uji'')', pn));
+  perform pg_temp.nilai(pg_temp.u(7), format('select putuskan_pembatalan(%L, true)', pn));
+  perform pg_temp.cek('G26', 'prasyarat: batal sesudah siap punya mutasi stok', 'true|true',
+    (select (status = 'dibatalkan')::text from pesanan where id = pb) || '|' ||
+    (exists (select 1 from stok_mutasi where pesanan_id = pb))::text);
+  perform pg_temp.cek('G26', 'prasyarat: batal sebelum siap tanpa mutasi stok', 'true|false',
+    (select (status = 'dibatalkan')::text from pesanan where id = pn) || '|' ||
+    (exists (select 1 from stok_mutasi where pesanan_id = pn))::text);
+  perform pg_temp.cek('G26', 'terlihat: disetujui, siap, terkirim, batal bermutasi', '4',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan where id in (%L, %L, %L, %L)', ps, pp, pk, pb)));
+  perform pg_temp.cek('G26', 'tak terlihat: draft, diajukan, ditolak, batal tanpa mutasi', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan where id in (%L, %L, %L, %L)', pd, pa, pt, pn)));
+  perform pg_temp.cek('G26', 'pesanan cabang lain tak terlihat', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan where id = %L', p2)));
+  perform pg_temp.cek('G26', 'inventory TS2 tak melihat pesanan TS1', '0',
+    pg_temp.nilai(pg_temp.u(5), format('select count(*)::text from pesanan where id in (%L, %L)', ps, pp)));
+  perform pg_temp.cek('G26', 'inventory TS2 melihat pesanan TS2', '1',
+    pg_temp.nilai(pg_temp.u(5), format('select count(*)::text from pesanan where id = %L', p2)));
+  perform pg_temp.cek('G26', 'customer dengan pesanan gudang terbaca', 'Toko G26',
+    pg_temp.nilai(pg_temp.u(3), format('select nama from customers where id = %L', pg_temp.c(50))));
+  perform pg_temp.cek('G26', 'customer tanpa pesanan gudang tak terbaca', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from customers where id = %L', pg_temp.c(51))));
+  perform pg_temp.cek('G26', 'customer cabang lain tak terbaca', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from customers where id = %L', pg_temp.c(52))));
+  perform pg_temp.cek('G26', 'pesanan terlihat selalu punya customer terlihat', '0',
+    pg_temp.nilai(pg_temp.u(3), 'select count(*)::text from pesanan p left join customers c on c.id = p.customer_id where c.id is null'));
+  perform pg_temp.cek('G26', 'item pesanan tak terlihat: 0 baris', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan_item where pesanan_id in (%L, %L, %L, %L)', pd, pa, pt, pn)));
+  perform pg_temp.cek('G26', 'persetujuan pesanan tak terlihat: 0 baris', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan_persetujuan where pesanan_id in (%L, %L)', pt, pa)));
+  perform pg_temp.cek('G26', 'item pesanan terlihat terbaca', '4',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan_item where pesanan_id in (%L, %L, %L, %L)', ps, pp, pk, pb)));
+  -- alur gudang tetap jalan
+  perform pg_temp.cek('G26', 'siapkan_item dan konfirmasi_siap', 'OK%', pg_temp.siapkan(ps));
+  perform pg_temp.cek('G26', 'buat_pengiriman', 'true', (pg_temp.kirim(4, ps) is not null)::text);
+  r := pg_temp.psn(50, jsonb_build_array(pg_temp.item('CTRUSS', 2)), 'siap', 34);
+  g := pg_temp.kirim(4, r);
+  perform pg_temp.ambil_semua(g, 4);
+  perform pg_temp.nilai(pg_temp.u(4), format('select berangkat_pengiriman(%L)', g));
+  perform pg_temp.gagal(pg_temp.stop(g, 1));
+  perform pg_temp.cek('G26', 'terima_retur oleh inventory', 'OK%', pg_temp.terima_semua(r));
+  perform pg_temp.cek('G26', 'pesanan retur tetap terlihat inventory', '1',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan where id = %L', r)));
+  -- peran lain tak berubah
+  perform pg_temp.cek('G26', 'Owner melihat semua customer', nb_owner::text || '%',
+    pg_temp.nilai(pg_temp.u(0), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G26', 'BM melihat seluruh customer cabang', (select count(*)::text from customers where cabang_id = pg_temp.cab('TS1')),
+    pg_temp.nilai(pg_temp.u(7), 'select count(*)::text from customers'));
+  perform pg_temp.cek('G26', 'BM melihat seluruh pesanan cabang', (select count(*)::text from pesanan where cabang_id = pg_temp.cab('TS1')),
+    pg_temp.nilai(pg_temp.u(7), 'select count(*)::text from pesanan'));
+  perform pg_temp.cek('G26', 'sales melihat pesanan miliknya', (select count(*)::text from pesanan where sales_id = pg_temp.u(34)::uuid),
+    pg_temp.nilai(pg_temp.u(34), 'select count(*)::text from pesanan'));
+  perform pg_temp.cek('G26', 'kurir tanpa tujuan tak melihat pesanan', '0',
+    pg_temp.nilai(pg_temp.u(19), 'select count(*)::text from pesanan'));
+end $$;
+
+-- ================================================================== G27 pesanan diajukan terkunci, batal oleh pemilik (migrasi 048)
+insert into customers (id, cabang_id, nama, kategori, sales_id, alamat)
+  values (pg_temp.c(53), pg_temp.cab('TS1'), 'Toko G27', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G27');
+do $$ declare pd uuid; pa uuid; pa1 uuid; pt uuid; ps uuid; pa2 uuid; sal numeric; dip numeric; it uuid; begin
+  pa := pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 34);
+  it := (select id from pesanan_item where pesanan_id = pa limit 1);
+  perform pg_temp.cek('G27', 'sales mengubah item pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan_item set qty = 5 where id = %L', it)));
+  perform pg_temp.cek('G27', 'sales menghapus item pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('delete from pesanan_item where id = %L', it)));
+  perform pg_temp.cek('G27', 'sales mengubah catatan pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set catatan = ''x'' where id = %L', pa)));
+  perform pg_temp.cek('G27', 'sales mengubah tanggal pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set tanggal = current_date + 1 where id = %L', pa)));
+  perform pg_temp.cek('G27', 'sales mengganti customer pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set customer_id = %L where id = %L', pg_temp.c(1), pa)));
+  perform pg_temp.cek('G27', 'simpan_pesanan pada pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select simpan_pesanan(%L, %L, current_date, null, %L::jsonb, false)::text',
+      pa, pg_temp.c(53), jsonb_build_array(pg_temp.item('CTRUSS', 3))::text)));
+  perform pg_temp.cek('G27', 'sales menarik diajukan ke draft', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set status = ''draft'' where id = %L', pa)));
+  perform pg_temp.cek('G27', 'BM mengubah item pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('update pesanan_item set qty = 5 where id = %L', it)));
+  perform pg_temp.cek('G27', 'item pesanan diajukan utuh', '1.00',
+    (select qty::text from pesanan_item where id = it));
+  pd := pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft', 34);
+  perform pg_temp.cek('G27', 'draft tetap bisa diubah', '________-____-____-____-____________',
+    pg_temp.nilai(pg_temp.u(34), format('select simpan_pesanan(%L, %L, current_date, ''ubah'', %L::jsonb, false)::text',
+      pd, pg_temp.c(53), jsonb_build_array(pg_temp.item('CTRUSS', 2))::text)));
+  perform pg_temp.cek('G27', 'draft diajukan lewat simpan_pesanan', '________-____-____-____-____________',
+    pg_temp.nilai(pg_temp.u(34), format('select simpan_pesanan(%L, %L, current_date, ''ubah'', %L::jsonb, true)::text',
+      pd, pg_temp.c(53), jsonb_build_array(pg_temp.item('CTRUSS', 2))::text)));
+  perform pg_temp.cek('G27', 'status draft menjadi diajukan', 'diajukan', (select status::text from pesanan where id = pd));
+  -- batalkan_pesanan
+  perform pg_temp.cek('G27', 'alasan kosong ditolak', 'ERR%alasan%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''  '')', pa)));
+  perform pg_temp.cek('G27', 'sales lain tak membatalkan', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(10), format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G27', 'supervisor tak membatalkan', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(1), format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G27', 'BM tak membatalkan lewat fungsi ini', 'ERR%tidak ditemukan%',
+    pg_temp.nilai(pg_temp.u(7), format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G27', 'anon tak boleh memanggil', 'false', has_function_privilege('anon', 'public.batalkan_pesanan(uuid, text)', 'execute')::text);
+  perform pg_temp.cek('G27', 'draft tak bisa dibatalkan', 'ERR%diajukan%',
+    (select pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''x'')',
+       pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft', 34)))));
+  ps := pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'disetujui', 34);
+  perform pg_temp.cek('G27', 'disetujui tak bisa dibatalkan di sini', 'ERR%diajukan%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''x'')', ps)));
+  pt := pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'ditolak', 34);
+  perform pg_temp.cek('G27', 'ditolak tak bisa dibatalkan', 'ERR%diajukan%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''x'')', pt)));
+  sal := (select coalesce(sum(omzet), 0) from penjualan where customer_id = pg_temp.c(53));
+  dip := (select coalesce(sum(dipesan), 0) from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'CTRUSS');
+  perform pg_temp.cek('G27', 'pemilik membatalkan pesanan tahap 0', 'OK%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''Customer berubah pikiran'')', pa)));
+  perform pg_temp.cek('G27', 'status dibatalkan', 'dibatalkan', (select status::text from pesanan where id = pa));
+  perform pg_temp.cek('G27', 'satu baris pembatalan beralasan', '1|disetujui|Customer berubah pikiran',
+    (select count(*)::text || '|' || min(status) || '|' || min(alasan) from pesanan_pembatalan where pesanan_id = pa));
+  perform pg_temp.cek('G27', 'sesudah batal: setujui_pesanan ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', pa)));
+  perform pg_temp.cek('G27', 'sesudah batal: tak bisa diubah (RLS: 0 baris)', 'OK:0',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set catatan = ''x'' where id = %L', pa)));
+  perform pg_temp.cek('G27', 'sesudah batal: batal ulang ditolak', 'ERR%diajukan%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G27', 'omzet dan dipesan tak berubah', 'true',
+    ((select coalesce(sum(omzet), 0) from penjualan where customer_id = pg_temp.c(53)) = sal
+     and (select coalesce(sum(dipesan), 0) from stok_cabang(pg_temp.cab('TS1')) f join produk pr on pr.id = f.produk_id where pr.kode = 'CTRUSS') = dip)::text);
+  -- tahap 1 (BM sudah menyetujui)
+  pa1 := pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 34);
+  perform pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', pa1));
+  perform pg_temp.cek('G27', 'prasyarat: tahap 1 masih diajukan', '1|diajukan',
+    (select tahap_setuju::text || '|' || status::text from pesanan where id = pa1));
+  perform pg_temp.cek('G27', 'item tahap 1 tak bisa diubah', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan_item set qty = 9 where pesanan_id = %L', pa1)));
+  perform pg_temp.cek('G27', 'K-013: pemilik tak membatalkan pesanan tahap 1', 'ERR%menunggu BM%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''Batal'')', pa1)));
+  perform pg_temp.cek('G27', 'tahap 1 tetap diajukan', 'diajukan', (select status::text from pesanan where id = pa1));
+  -- alur resmi tetap jalan
+  pa2 := pg_temp.psn(53, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'siap', 34);
+  perform pg_temp.cek('G27', 'persetujuan 3 tingkat sampai siap tetap jalan', 'siap_angkut',
+    (select case when siap_at is not null then 'siap_angkut' else status::text end from pesanan where id = pa2));
+  perform pg_temp.cek('G27', 'ajukan_pembatalan pesanan disetujui tetap jalan', 'OK%',
+    pg_temp.nilai(pg_temp.u(34), format('select ajukan_pembatalan(%L, ''Batal resmi'')', pa2)));
+  perform pg_temp.cek('G27', 'putuskan_pembatalan tetap jalan', 'OK%',
+    pg_temp.nilai(pg_temp.u(7), format('select putuskan_pembatalan(%L, true)', pa2)));
+  perform pg_temp.cek('G27', 'pesanan siap menjadi dibatalkan lewat jalur resmi', 'dibatalkan',
+    (select status::text from pesanan where id = pa2));
+end $$;
+
+-- ================================================================== G28 provinsi cabang (migrasi 049)
+do $$ begin
+  perform pg_temp.cek('G28', 'kolom provinsi ada', '1',
+    (select count(*)::text from information_schema.columns where table_name = 'cabang' and column_name = 'provinsi' and table_schema = 'public'));
+  perform pg_temp.cek('G28', 'cabang uji tanpa customer berprovinsi tetap null', '0',
+    (select count(provinsi)::text from cabang where kode in ('TS1', 'TS2')));
+  perform pg_temp.cek('G28', 'provinsi kosong ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('update cabang set provinsi = ''  '' where id = %L', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G28', 'Owner mengubah provinsi', 'OK:1',
+    pg_temp.nilai(pg_temp.u(0), format('update cabang set provinsi = ''Jawa Timur'' where id = %L', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G28', 'provinsi tersimpan', 'Jawa Timur', (select provinsi from cabang where id = pg_temp.cab('TS1')));
+  perform pg_temp.cek('G28', 'BM tak mengubah provinsi', 'OK:0',
+    pg_temp.nilai(pg_temp.u(7), format('update cabang set provinsi = ''Bali'' where id = %L', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G28', 'HR tak mengubah provinsi', 'OK:0',
+    pg_temp.nilai(pg_temp.u(14), format('update cabang set provinsi = ''Bali'' where id = %L', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G28', 'RM tak mengubah provinsi', 'OK:0',
+    pg_temp.nilai(pg_temp.u(13), format('update cabang set provinsi = ''Bali'' where id = %L', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G28', 'provinsi tak berubah oleh yang tak berhak', 'Jawa Timur', (select provinsi from cabang where id = pg_temp.cab('TS1')));
+  perform pg_temp.cek('G28', 'sales membaca cabangnya beserta provinsi', 'Jawa Timur',
+    pg_temp.nilai(pg_temp.u(34), format('select provinsi from cabang where id = %L', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G28', 'tiap cabang berprovinsi = nilai unik customernya (atau null bila campur)', '0',
+    (select count(*)::text from cabang c
+      where c.kode not in ('TS1', 'TS2')
+        and c.provinsi is distinct from (select min(trim(x.provinsi)) from customers x
+              where x.cabang_id = c.id and x.provinsi is not null and length(trim(x.provinsi)) > 0
+              having count(distinct lower(trim(x.provinsi))) = 1)));
+end $$;
+
+-- ================================================================== G29 pemutus cuti Inventory dan Kurir (A-017, tanpa migrasi)
+do $$ declare hi date := (now() at time zone 'Asia/Jakarta')::date; sen date; ri uuid; rk uuid; ri2 uuid; begin
+  sen := hi + ((8 - extract(dow from hi)::int) % 7 + case when extract(dow from hi)::int = 1 then 7 else 0 end);
+  perform pg_temp.nilai(pg_temp.u(3), format('select ajukan_cuti(%L, %L, %L, %L)', 'cuti', sen, sen, 'Keperluan'));
+  perform pg_temp.nilai(pg_temp.u(4), format('select ajukan_cuti(%L, %L, %L, %L)', 'cuti', sen + 7, sen + 7, 'Keperluan'));
+  perform pg_temp.nilai(pg_temp.u(5), format('select ajukan_cuti(%L, %L, %L, %L)', 'cuti', sen + 14, sen + 14, 'Keperluan'));
+  ri := (select id from pengajuan_cuti where profile_id = pg_temp.u(3)::uuid);
+  rk := (select id from pengajuan_cuti where profile_id = pg_temp.u(4)::uuid);
+  ri2 := (select id from pengajuan_cuti where profile_id = pg_temp.u(5)::uuid);
+  perform pg_temp.cek('G29', 'prasyarat: tiga pengajuan tercatat', 'true', (ri is not null and rk is not null and ri2 is not null)::text);
+  perform pg_temp.cek('G29', 'Inventory tak memutus cutinya sendiri', 'ERR%',
+    pg_temp.nilai(pg_temp.u(3), format('select putuskan_cuti(%L, true)', ri)));
+  perform pg_temp.cek('G29', 'Kurir tak memutus cutinya sendiri', 'ERR%',
+    pg_temp.nilai(pg_temp.u(4), format('select putuskan_cuti(%L, true)', rk)));
+  perform pg_temp.cek('G29', 'supervisor bukan atasan Inventory tak memutus', 'ERR%',
+    pg_temp.nilai(pg_temp.u(1), format('select putuskan_cuti(%L, true)', ri)));
+  perform pg_temp.cek('G29', 'BM cabang lain tak memutus cuti Inventory TS1', 'ERR%',
+    pg_temp.nilai(pg_temp.u(11), format('select putuskan_cuti(%L, true)', ri)));
+  perform pg_temp.cek('G29', 'BM TS1 tak memutus cuti Inventory TS2', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('select putuskan_cuti(%L, true)', ri2)));
+  perform pg_temp.cek('G29', 'BM memutus cuti Inventory cabangnya', 'OK%',
+    pg_temp.nilai(pg_temp.u(7), format('select putuskan_cuti(%L, true)', ri)));
+  perform pg_temp.cek('G29', 'BM memutus cuti Kurir cabangnya', 'OK%',
+    pg_temp.nilai(pg_temp.u(7), format('select putuskan_cuti(%L, true)', rk)));
+  perform pg_temp.cek('G29', 'keduanya disetujui', '2',
+    (select count(*)::text from pengajuan_cuti where id in (ri, rk) and status = 'disetujui'));
+end $$;
+
+-- ================================================================== G30 tes tambahan scenario-tester
+insert into customers (id, cabang_id, nama, kategori, sales_id, alamat)
+  values (pg_temp.c(90), pg_temp.cab('TS2'), 'Toko B90', 'toko_bangunan', pg_temp.u(10)::uuid, 'Jl. B90'),
+         (pg_temp.c(91), pg_temp.cab('TS1'), 'Toko G30', 'toko_bangunan', pg_temp.u(34)::uuid, 'Jl. G30');
+do $$ declare pd uuid; pa uuid; pb uuid; pe uuid; pn uuid; pt uuid; v text; begin
+  pd := pg_temp.psn(91, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft', 34);
+  pa := pg_temp.psn(91, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 34);
+  -- A. pindah customer lintas cabang pada draft
+  perform pg_temp.cek('G30', 'A sales memindah customer draft ke cabang lain', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set customer_id = %L where id = %L', pg_temp.c(90), pd)));
+  perform pg_temp.cek('G30', 'A2 cabang pesanan draft tetap TS1', 'true',
+    (select (cabang_id = pg_temp.cab('TS1'))::text from pesanan where id = pd));
+  -- B. insert pesanan ke customer cabang lain
+  perform pg_temp.cek('G30', 'B sales insert pesanan ke customer cabang lain', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan (customer_id, sales_id, status) values (%L, %L, ''draft'')', pg_temp.c(90), pg_temp.u(34))));
+  -- C. draft kosong diajukan lewat update langsung
+  pe := pg_temp.nilai(pg_temp.u(34), format('insert into pesanan (customer_id, sales_id, status) values (%L, %L, ''draft'') returning id::text', pg_temp.c(91), pg_temp.u(34)))::uuid;
+  perform pg_temp.cek('G30', 'C draft tanpa item diajukan langsung', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set status = ''diajukan'' where id = %L', pe)));
+  -- D. insert item ke pesanan diajukan
+  perform pg_temp.cek('G30', 'D insert item ke pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan_item (pesanan_id, produk_id, qty, harga) select %L, id, 1, 1 from produk limit 1', pa)));
+  -- E. qty negatif / nol di draft
+  perform pg_temp.cek('G30', 'E item qty negatif di draft', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan_item (pesanan_id, produk_id, qty, harga) select %L, id, -3, 100 from produk limit 1', pd)));
+  perform pg_temp.cek('G30', 'E2 item qty nol di draft', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan_item (pesanan_id, produk_id, qty, harga) select %L, id, 0, 100 from produk limit 1', pd)));
+  -- F. inventory membaca customer / data turunan dari pesanan yang belum disetujui
+  perform pg_temp.cek('G30', 'F inventory tak baca customer hanya berpesanan diajukan', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from customers where id = %L', pg_temp.c(91))));
+  perform pg_temp.cek('G30', 'F2 inventory customers_peta tanpa customer itu', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from customers_peta where id = %L', pg_temp.c(91))));
+  perform pg_temp.cek('G30', 'F3 inventory customer_perlu_kunjungan tanpa customer itu', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from customer_perlu_kunjungan() where customer_id = %L', pg_temp.c(91))));
+  perform pg_temp.cek('G30', 'F4 inventory baca persetujuan pesanan diajukan', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan_persetujuan where pesanan_id = %L', pa)));
+  perform pg_temp.cek('G30', 'F5 inventory baca penjualan customer tak terlihat', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from penjualan where customer_id = %L', pg_temp.c(91))));
+  perform pg_temp.cek('G30', 'F6 inventory baca kunjungan', '0',
+    pg_temp.nilai(pg_temp.u(3), 'select count(*)::text from kunjungan'));
+  perform pg_temp.cek('G30', 'F7 inventory baca pesanan_pembatalan pesanan tak terlihat', '0',
+    pg_temp.nilai(pg_temp.u(3), format('select count(*)::text from pesanan_pembatalan where pesanan_id = %L', pa)));
+  perform pg_temp.cek('G30', 'F8 inventory ubah customer', '%0%',
+    pg_temp.nilai(pg_temp.u(3), format('update customers set nama = ''x'' where cabang_id = %L returning id::text', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G30', 'F9 inventory insert customer', 'ERR%',
+    pg_temp.nilai(pg_temp.u(3), format('insert into customers (cabang_id, nama, kategori) values (%L, ''z'', ''toko_bangunan'')', pg_temp.cab('TS1'))));
+  perform pg_temp.cek('G30', 'F10 inventory cabang lain tak lihat customer TS1', '0',
+    pg_temp.nilai(pg_temp.u(5), format('select count(*)::text from customers where cabang_id = %L', pg_temp.cab('TS1'))));
+  -- G. batalkan_pesanan salah pakai
+  perform pg_temp.cek('G30', 'G inventory membatalkan pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(3), format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G30', 'G2 BM cabang lain membatalkan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(11), format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G30', 'G3 uid asing membatalkan', 'ERR%',
+    pg_temp.nilai('00000000-0000-0000-0000-00000000dead', format('select batalkan_pesanan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G30', 'G4 ajukan_pembatalan pada pesanan diajukan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select ajukan_pembatalan(%L, ''x'')', pa)));
+  perform pg_temp.cek('G30', 'G5 alasan null', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, null)', pa)));
+  -- H. K-013: setelah BM setuju (tahap 1) pemilik tidak boleh membatalkan
+  pt := pg_temp.psn(91, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 34);
+  perform pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', pt));
+  perform pg_temp.cek('G30', 'H tahap_setuju 1 (K-013: tidak tersedia)', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''x'')', pt)));
+  -- I. sales nonaktif
+  pn := pg_temp.psn(91, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'diajukan', 34);
+  update profiles set aktif = false where id = pg_temp.u(34)::uuid;
+  perform pg_temp.cek('G30', 'I sales nonaktif membatalkan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''x'')', pn)));
+  update profiles set aktif = true where id = pg_temp.u(34)::uuid;
+  -- J. batal dua kali, lalu tindakan lanjutan
+  perform pg_temp.cek('G30', 'J batal pertama', 'OK%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''salah'')', pn)));
+  perform pg_temp.cek('G30', 'J2 batal kedua', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select batalkan_pesanan(%L, ''lagi'')', pn)));
+  perform pg_temp.cek('G30', 'J3 satu baris pembatalan', '1',
+    (select count(*)::text from pesanan_pembatalan where pesanan_id = pn));
+  perform pg_temp.cek('G30', 'J4 BM setujui pesanan dibatalkan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(7), format('select setujui_pesanan(%L, true)', pn)));
+  perform pg_temp.cek('G30', 'J5 pesanan dibatalkan tak dapat dihidupkan', 'ERR%',
+    pg_temp.nilai(pg_temp.u(0), format('update pesanan set status = ''diajukan'' where id = %L', pn)));
+  perform pg_temp.cek('G30', 'J6 hapus baris pembatalan oleh sales', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('delete from pesanan_pembatalan where pesanan_id = %L', pn)));
+  perform pg_temp.cek('G30', 'J7 sales menulis pesanan_pembatalan langsung', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan_pembatalan (pesanan_id, diajukan_oleh, alasan, status) values (%L, %L, ''x'', ''disetujui'')', pa, pg_temp.u(34))));
+end $$;
+
+
+-- ================================================================== G31 validasi draft (migrasi 050)
+do $$ declare pe uuid; pd uuid; begin
+  perform pg_temp.cek('G31', 'insert pesanan langsung berstatus diajukan', 'ERR%draft%',
+    pg_temp.nilai(pg_temp.u(34), format('insert into pesanan (customer_id, sales_id, status) values (%L, %L, ''diajukan'')', pg_temp.c(91), pg_temp.u(34))));
+  perform pg_temp.cek('G31', 'simpan_pesanan tanpa item ditolak', 'ERR%',
+    pg_temp.nilai(pg_temp.u(34), format('select simpan_pesanan(null, %L, current_date, null, ''[]''::jsonb, true)::text', pg_temp.c(91))));
+  pd := pg_temp.psn(91, jsonb_build_array(pg_temp.item('CTRUSS', 1)), 'draft', 34);
+  perform pg_temp.cek('G31', 'draft berisi item tetap bisa diajukan', 'OK%',
+    pg_temp.nilai(pg_temp.u(34), format('update pesanan set status = ''diajukan'' where id = %L', pd)));
 end $$;
 
 do $$ declare r record; baris text := ''; gagal int; total int; begin
