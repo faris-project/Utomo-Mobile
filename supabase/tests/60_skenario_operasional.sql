@@ -1418,7 +1418,14 @@ end $$;
 -- Tanggal di tahun depan supaya jatah (per tahun mulai) tidak terpecah di pergantian tahun.
 -- u(9) bisa saja sudah pindah cabang oleh grup sebelumnya, jadi HR dan BM dipilih menurut cabangnya sekarang.
 do $$ declare s9 text := pg_temp.u(9);
-  sen date := date_trunc('week', make_date(extract(year from (now() at time zone 'Asia/Jakarta'))::int + 1, 3, 1))::date + 7;
+  -- Senin pertama (dari Maret tahun depan) yang tiga pekan ke depannya bebas hari libur, supaya
+  -- hari kerja cuti selalu terhitung penuh walau kalender libur nasional berubah.
+  sen date := (select d::date from generate_series(
+      (date_trunc('week', make_date(extract(year from (now() at time zone 'Asia/Jakarta'))::int + 1, 3, 1)) + interval '7 days')::timestamp,
+      (date_trunc('week', make_date(extract(year from (now() at time zone 'Asia/Jakarta'))::int + 1, 3, 1)) + interval '371 days')::timestamp,
+      interval '7 days') d
+    where not exists (select 1 from hari_libur h where h.tanggal between d::date and d::date + 21)
+    order by d limit 1);
   ts1 boolean := (select cabang_id = pg_temp.cab('TS1') from profiles where id = pg_temp.u(9)::uuid);
   hrc text; hrl text; bm text; begin
   hrc := case when ts1 then pg_temp.u(16) else pg_temp.u(17) end;
@@ -1622,7 +1629,7 @@ do $$ declare p1 uuid; g uuid; s1 uuid; begin
     pg_temp.nilai(pg_temp.u(18), 'select count(*)::text from customers'));
   perform pg_temp.cek('G22', 'kebijakan tak bisa diubah langsung', 'ERR%',
     pg_temp.nilai(pg_temp.u(0), 'update kebijakan set nilai = 1 returning nilai::text'));
-  perform pg_temp.cek('G22', 'semua yang login membaca kebijakan', '1',
+  perform pg_temp.cek('G22', 'semua yang login membaca kebijakan', (select count(*)::text from kebijakan),
     pg_temp.nilai(pg_temp.u(2), 'select count(*)::text from kebijakan'));
   perform pg_temp.cek('G22', 'pencatat perubahan kebijakan tersimpan', (pg_temp.u(0)),
     (select diubah_oleh::text from kebijakan where kode = 'kurir_customer_hari'));
