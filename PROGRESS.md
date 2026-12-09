@@ -629,3 +629,4 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Audit lewat Chrome gagal (jendela tidak bisa diubah ukurannya, tangkapan layar timeout). Gantinya: tes widget semua menu tiap peran di 768, 1024, 1280, 1920 px (tanpa overflow) dan render PNG Owner dengan font uji (kotak hitam, jadi lebar teks tidak representatif; tata letak terbaca).
 - Diperbaiki: lembar bawah maks 640 px (`theme.dart`); tab Analisa tidak membentang selebar layar (`analisa_page.dart`).
 - Tes baru: `app/test/responsif_menu_test.dart` (33 tes). Total 317 lulus, analyze bersih.
+- Commit `af0b710`. Deploy web demo: versi `feb48309-a228-458a-961b-08b3f22d8260`, sebelumnya `8f19317f` (sesuai catatan). `main.dart.js` live identik dengan build (md5 `a1768117`). Build tanpa `canvaskit` dan `.map`; `wrangler deploy` kini butuh `--compatibility-date 2026-12-07`. Sebelum deploy: analyze bersih, 318 tes lulus. Belum di-push.
