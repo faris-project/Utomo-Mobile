@@ -613,3 +613,7 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Bug ditemukan: `ambilLokasi()` di `_simpan` (bukti_terima.dart) tanpa batas waktu; izin lokasi Chrome berstatus `prompt` membuat dialog "Menyimpan..." menggantung. Diperbaiki dengan `.timeout(8 detik)` dan tes `lokasi tak pernah menjawab` (gagal tanpa perbaikan, lulus dengan perbaikan). Pemakai lain `ambilLokasi()` tanpa batas waktu: absensi_page, gagal_kirim, customer_detail (belum diubah).
 - Belum teruji: unggah Foto lembar (pemilih berkas native tidak bisa dikendalikan dari otomasi), pratinjau cetak PDF, perangkat Android, RPC `terima_stop` dari app terhadap produksi.
 - `flutter analyze` bersih; flutter test lulus. Belum di-commit, belum di-deploy.
+
+## 2026-12-09 — Deploy web demo (seed pesanan besar di jalan, batas waktu lokasi)
+- Commit `2867857`. Web demo di-deploy ke Cloudflare: versi `d5a3b2dc-38df-4e1f-bbbb-a71725c01a3a`, sebelumnya live `1bd58679` (sesuai catatan, tidak ada deploy tak tercatat). `main.dart.js` live identik dengan build (md5 sama). Build tanpa `canvaskit` dan `.map`.
+- Belum di-push ke GitHub.
