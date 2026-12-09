@@ -592,3 +592,16 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Seed baru: satu pesanan besar (di atas batas materai) bertanda tangan basah, satu pesanan kecil bertanda tangan layar, keduanya terkirim di pengiriman contoh. Tes `bukti_terima_seed_test.dart`.
 - Lembar tanda tangan: `enableDrag: false`, jadi menggores ke bawah tidak menutup lembar.
 - `flutter analyze` bersih, 281 tes lulus. Deploy web demo: versi `1bd58679-c46f-4072-9b92-4cf82e52ddae` (sebelumnya `bd0ad4a7`), `main.dart.js` live identik dengan build.
+
+## 2026-12-09 — Migrasi 054 lulus tes rollback di produksi (belum diterapkan)
+- Satu transaksi di produksi (utomo-mobile): 054 lalu `60_skenario_operasional.sql` (termasuk G34, G35 dan helper `terkirim`), diakhiri ROLLBACK. Hasil: 920 skenario, 0 gagal (sebelumnya 840 untuk 045-053; selisih 80 berasal dari G34 dan G35). Berkas `storage.objects` palsu hanya ada di dalam transaksi.
+- Diperiksa sesudahnya (baca-saja): `bukti_terima` 0 tabel, fungsi `terima_stop` 0, pesanan 0, cabang dan user uji 0, berkas bucket `bukti-kirim` 0, riwayat migrasi tetap 53. Produksi tidak berubah.
+- Cara menjalankan: `supabase db query --remote --yes -f <berkas>` (CLI 3.5.0 meminta `--yes` untuk SQL ke produksi; tanpa psql). Laporan keluar sebagai error 400 `LAPORAN: ...` karena sengaja memakai exception.
+- Belum: penerapan 054 bersama rilis app (menunggu persetujuan pemilik). Tombol cetak asli dan RPC `terima_stop` dari app terhadap database nyata baru teruji setelah 054 terpasang.
+
+## 2026-12-09 — Migrasi 054 diterapkan ke produksi (utomo-mobile)
+- `supabase db push --remote --yes` setelah dry-run: hanya `20261208000054_bukti_terima.sql`, tanpa seed dan roles, tanpa error. Riwayat produksi kini 54 dari 54.
+- Diverifikasi (baca-saja): tabel `bukti_terima` (0 baris), fungsi `terima_stop`, trigger `pengiriman_stop_terkirim_berbukti`. Pesanan 0.
+- Efek: Terkirim hanya bisa lewat `terima_stop` atau jalur yang berbukti sesuai `aturan_terima`; app lama tidak bisa menutup Terkirim. Rilis app yang memakai `terima_stop` harus dipakai.
+- Cara mundur: tidak ada rollback otomatis; lewat migrasi baru.
+- Belum: RPC `terima_stop` dari app terhadap database nyata dan tombol cetak asli belum dicoba; commit catatan ini.
