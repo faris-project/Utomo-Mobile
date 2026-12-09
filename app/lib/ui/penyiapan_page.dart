@@ -121,42 +121,39 @@ class PenyiapanPage extends ConsumerWidget {
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: p.siap
-              ? OutlinedButton(
-                  onPressed: () async {
-                    final alasan = await showDialog<String>(
-                      context: context,
-                      builder: (_) => const DialogTeks(
-                        judul: 'Batalkan siap angkut',
-                        label: 'Alasan (mis. barang rusak)',
-                        aksi: 'Batalkan',
-                      ),
-                    );
-                    if (alasan == null || !context.mounted) return;
-                    await _jalankan(
-                      context,
-                      ref,
-                      () => repo.batalkanSiap(p.id, alasan),
-                      'Dibatalkan. Stok kembali, pesanan perlu disiapkan lagi.',
-                    );
-                  },
-                  child: const Text('Batalkan siap angkut'),
-                )
-              : FilledButton(
-                  onPressed: lengkap
-                      ? () => _jalankan(
-                          context,
-                          ref,
-                          () => repo.konfirmasiSiap(p.id),
-                          'Siap angkut. Stok berkurang.',
-                        )
-                      : null,
-                  child: const Text('Konfirmasi siap angkut'),
-                ),
-        ),
+      bottomNavigationBar: BarAksiBawah(
+        child: p.siap
+            ? OutlinedButton(
+                onPressed: () async {
+                  final alasan = await showDialog<String>(
+                    context: context,
+                    builder: (_) => const DialogTeks(
+                      judul: 'Batalkan siap angkut',
+                      label: 'Alasan (mis. barang rusak)',
+                      aksi: 'Batalkan',
+                    ),
+                  );
+                  if (alasan == null || !context.mounted) return;
+                  await _jalankan(
+                    context,
+                    ref,
+                    () => repo.batalkanSiap(p.id, alasan),
+                    'Dibatalkan. Stok kembali, pesanan perlu disiapkan lagi.',
+                  );
+                },
+                child: const Text('Batalkan siap angkut'),
+              )
+            : FilledButton(
+                onPressed: lengkap
+                    ? () => _jalankan(
+                        context,
+                        ref,
+                        () => repo.konfirmasiSiap(p.id),
+                        'Siap angkut. Stok berkurang.',
+                      )
+                    : null,
+                child: const Text('Konfirmasi siap angkut'),
+              ),
       ),
     );
   }

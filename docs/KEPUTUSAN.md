@@ -190,3 +190,8 @@ Format tiap entri:
 ## Rekap pra-deploy (surat jalan dan bukti terima, 2026-12-08)
 - Jumlah keputusan: 22 (K-001 sampai K-022). Paling layak ditinjau: K-022 (RLS baca bukti, BM mengatur batas materai, tanpa penghapusan bukti), K-020 (menunggu).
 - Menunggu pemilik: terapkan 054 bersama rilis app (setelah tes rollback G34/G35 di produksi), deploy web, commit.
+
+### K-023 · 2026-12-09 · Audit tampilan tablet dan PC
+- Jenis: OTOMATIS (tampilan saja, tanpa logika, RLS, atau migrasi).
+- Pilihan: lembar bawah dibatasi lebar 640 px lewat `bottomSheetTheme.constraints` (tempat bersama); tab dan filter kantor Analisa dibatasi 800 px lewat `KolomTengah`. Tampilan HP tidak berubah.
+- Status: berlaku di lokal.

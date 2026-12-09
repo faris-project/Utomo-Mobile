@@ -45,7 +45,10 @@ class DashboardManajemen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const CatatanDataUji(),
-          const Align(alignment: Alignment.centerLeft, child: FilterCabang()),
+          const Align(
+            alignment: Alignment.centerLeft,
+            child: FilterCabang(inset: 0),
+          ),
           if (_role == UserRole.owner) const KartuPermintaanPulang(),
           if (_role == UserRole.owner)
             KartuPermintaanHr(

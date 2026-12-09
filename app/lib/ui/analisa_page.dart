@@ -20,12 +20,19 @@ class AnalisaPage extends StatelessWidget {
     initialIndex: tabAwal,
     child: const Column(
       children: [
-        Align(alignment: Alignment.centerLeft, child: FilterCabang()),
-        TabBar(
-          tabs: [
-            Tab(text: 'Wilayah'),
-            Tab(text: 'Sales'),
-          ],
+        KolomTengah(
+          lebarMaks: 900,
+          child: Column(
+            children: [
+              Align(alignment: Alignment.centerLeft, child: FilterCabang()),
+              TabBar(
+                tabs: [
+                  Tab(text: 'Wilayah'),
+                  Tab(text: 'Sales'),
+                ],
+              ),
+            ],
+          ),
         ),
         Expanded(child: TabBarView(children: [_Wilayah(), SalesPage()])),
       ],
@@ -83,7 +90,7 @@ class _Isi extends ConsumerWidget {
     final maksOmzet = byOmzet.isEmpty ? 0.0 : byOmzet.first.omzet;
 
     return KolomTengah(
-      lebarMaks: 800,
+      lebarMaks: 900,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [

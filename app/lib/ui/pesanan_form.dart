@@ -289,45 +289,39 @@ class _PesananFormState extends ConsumerState<PesananForm> {
           );
         },
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Total',
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
-                    Text(
-                      rupiahPenuh(_total),
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ],
-                ),
+      bottomNavigationBar: BarAksiBawah(
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Total', style: Theme.of(context).textTheme.labelMedium),
+                  Text(
+                    rupiahPenuh(_total),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
               ),
-              if (_sudahDiajukan)
-                FilledButton(
-                  onPressed: _simpan ? null : () => _kirim(ajukan: false),
-                  child: const Text('Simpan perubahan'),
-                )
-              else ...[
-                OutlinedButton(
-                  onPressed: _simpan ? null : () => _kirim(ajukan: false),
-                  child: const Text('Simpan draft'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: _simpan ? null : () => _kirim(ajukan: true),
-                  child: const Text('Ajukan'),
-                ),
-              ],
+            ),
+            if (_sudahDiajukan)
+              FilledButton(
+                onPressed: _simpan ? null : () => _kirim(ajukan: false),
+                child: const Text('Simpan perubahan'),
+              )
+            else ...[
+              OutlinedButton(
+                onPressed: _simpan ? null : () => _kirim(ajukan: false),
+                child: const Text('Simpan draft'),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                onPressed: _simpan ? null : () => _kirim(ajukan: true),
+                child: const Text('Ajukan'),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

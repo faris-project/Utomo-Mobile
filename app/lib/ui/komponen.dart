@@ -55,7 +55,7 @@ class KartuDaftar extends StatelessWidget {
 
 /// Membatasi lebar isi di layar lebar; di ponsel tidak berpengaruh.
 class KolomTengah extends StatelessWidget {
-  const KolomTengah({super.key, required this.child, this.lebarMaks = 720});
+  const KolomTengah({super.key, required this.child, this.lebarMaks = 900});
   final Widget child;
   final double lebarMaks;
 
@@ -65,6 +65,27 @@ class KolomTengah extends StatelessWidget {
     child: ConstrainedBox(
       constraints: BoxConstraints(maxWidth: lebarMaks),
       child: child,
+    ),
+  );
+}
+
+/// Bilah aksi di bawah halaman: sejajar dengan kolom isi (640 px) di layar lebar supaya tombol
+/// tidak terlempar ke tepi jendela; di ponsel memenuhi lebar seperti biasa.
+class BarAksiBawah extends StatelessWidget {
+  const BarAksiBawah({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: child,
+        ),
+      ),
     ),
   );
 }
@@ -323,7 +344,10 @@ class _DialogTeksState extends State<DialogTeks> {
 /// Pilih kantor untuk Owner dan RM: menyaring Beranda, Customer, Pesanan, dan Analisa. Tidak
 /// tampil bila hanya ada satu kantor atau untuk peran yang terikat satu cabang.
 class FilterCabang extends ConsumerWidget {
-  const FilterCabang({super.key});
+  const FilterCabang({super.key, this.inset = 16});
+
+  /// Jarak kiri-kanan; 0 bila induknya sudah memberi padding sendiri.
+  final double inset;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -336,7 +360,7 @@ class FilterCabang extends ConsumerWidget {
     final pilih = ref.watch(cabangFilterProvider);
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 4),
       child: Row(
         children: [
           Padding(

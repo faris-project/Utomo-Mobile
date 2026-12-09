@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,6 +32,10 @@ class UtomoApp extends ConsumerWidget {
       title: AppConfig.namaPerusahaan,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
+      // Mouse di PC tidak menggeser daftar horizontal (chip saringan) tanpa ini.
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: {...PointerDeviceKind.values},
+      ),
       home: sesi.when(
         loading: () =>
             const Scaffold(body: Center(child: CircularProgressIndicator())),

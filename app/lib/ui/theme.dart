@@ -210,6 +210,8 @@ ThemeData buildTheme() {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
+      // Di layar lebar lembar bawah tidak membentang selebar layar; di ponsel tak berpengaruh.
+      constraints: BoxConstraints(maxWidth: 640),
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       showDragHandle: true,

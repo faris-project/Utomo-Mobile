@@ -397,18 +397,15 @@ class PesananDetail extends ConsumerWidget {
       ),
       bottomNavigationBar: aksi.isEmpty
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    for (var i = 0; i < aksi.length; i++) ...[
-                      if (i > 0) const SizedBox(width: 8),
-                      aksi[i],
-                    ],
+          : BarAksiBawah(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  for (var i = 0; i < aksi.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    aksi[i],
                   ],
-                ),
+                ],
               ),
             ),
     );

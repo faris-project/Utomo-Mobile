@@ -174,7 +174,7 @@ class BerandaPage extends ConsumerWidget {
     }
 
     return KolomTengah(
-      lebarMaks: 800,
+      lebarMaks: 900,
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [

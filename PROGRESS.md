@@ -624,3 +624,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Panduan: `docs/PANDUAN_PENGGUNA.md` (RM, Owner, Kurir: bukti terima) dan artefak publik "Buku Panduan Utomo Mobile" (versi `1796787678-543f`: omzet per cabang, status bukti terima dan 054, catatan keakuratan).
 - Deploy web demo: versi `8f19317f-35c8-4cfd-88b8-746e2d1ebd82`, sebelumnya `d5a3b2dc`. `main.dart.js` live identik dengan build (md5 `d959fb7d`); permintaan pertama sempat menerima salinan lama dari cache tepi.
 - Permintaan berikut: audit dan perbaikan tampilan tablet dan PC (HP sudah baik) lewat agen `pm`.
+
+## 2026-12-09 — Audit tampilan tablet dan PC
+- Audit lewat Chrome gagal (jendela tidak bisa diubah ukurannya, tangkapan layar timeout). Gantinya: tes widget semua menu tiap peran di 768, 1024, 1280, 1920 px (tanpa overflow) dan render PNG Owner dengan font uji (kotak hitam, jadi lebar teks tidak representatif; tata letak terbaca).
+- Diperbaiki: lembar bawah maks 640 px (`theme.dart`); tab Analisa tidak membentang selebar layar (`analisa_page.dart`).
+- Tes baru: `app/test/responsif_menu_test.dart` (33 tes). Total 317 lulus, analyze bersih.
