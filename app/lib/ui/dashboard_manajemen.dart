@@ -78,6 +78,7 @@ class DashboardManajemen extends ConsumerWidget {
                     kiri: KartuTren(tren: r.tren),
                     kanan: KartuAlur(r: r),
                   ),
+                  if (lintasCabang) _OmzetCabang(pesanan: list),
                   if (_role != UserRole.supervisor)
                     KartuRetensi(pindah: () => go('Customer')),
                   _Perhatian(role: _role, r: r),
@@ -571,30 +572,122 @@ class _PerProvinsi extends ConsumerWidget {
   }
 }
 
-/// RM dan Owner: cabang dibandingkan. Cabang pesanan diketahui dari customernya.
+/// Pesanan per nama cabang. Cabang pesanan diketahui dari customernya bila belum tercatat.
+/// Cabang tanpa pesanan tetap ada (daftar kosong) supaya terlihat sepi, bukan hilang.
+Map<String, List<Pesanan>> _pesananPerCabang(
+  WidgetRef ref,
+  List<Pesanan> pesanan,
+) {
+  final customers = ref.watch(customersProvider).value ?? const <Customer>[];
+  final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
+  final namaCabang = {for (final c in cabang) c.id: c.nama};
+  final cabangCustomer = {for (final c in customers) c.id: c.cabangId};
+  final unit = kelompokkan(pesanan, (p) {
+    final id = p.cabangId ?? cabangCustomer[p.customerId];
+    return namaCabang[id] ?? id;
+  }, lainnya: 'Tanpa cabang');
+  for (final c in cabang) {
+    unit.putIfAbsent(c.nama, () => []);
+  }
+  return unit;
+}
+
+/// RM dan Owner: cabang dibandingkan.
 class _PerCabang extends ConsumerWidget {
   const _PerCabang({required this.pesanan});
   final List<Pesanan> pesanan;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final customers = ref.watch(customersProvider).value ?? const <Customer>[];
-    final cabang = ref.watch(cabangProvider).value ?? const <Cabang>[];
-    final namaCabang = {for (final c in cabang) c.id: c.nama};
-    final cabangCustomer = {for (final c in customers) c.id: c.cabangId};
-    final unit = kelompokkan(pesanan, (p) {
-      final id = p.cabangId ?? cabangCustomer[p.customerId];
-      return namaCabang[id] ?? id;
-    }, lainnya: 'Tanpa cabang');
-    // Cabang tanpa pesanan tetap tampil supaya terlihat sepi, bukan hilang.
-    for (final c in cabang) {
-      unit.putIfAbsent(c.nama, () => []);
-    }
     return _Banding(
       judul: 'Perbandingan cabang',
       kosong: 'Belum ada cabang.',
-      unit: unit,
+      unit: _pesananPerCabang(ref, pesanan),
       onTap: () => ref.read(navMenuProvider.notifier).go('Pesanan'),
+    );
+  }
+}
+
+/// RM dan Owner: satu kartu omzet per cabang untuk ditinjau sekilas, diurut dari yang terbesar.
+/// Garis kecilnya enam bulan terakhir; sentuh kartu untuk menyaring Beranda ke cabang itu.
+/// Tidak tampil bila hanya ada satu cabang atau Beranda sudah disaring ke satu cabang.
+class _OmzetCabang extends ConsumerWidget {
+  const _OmzetCabang({required this.pesanan});
+  final List<Pesanan> pesanan;
+
+  static const _bulanGaris = 6;
+  static const _lebarKartu = 260.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unit = _pesananPerCabang(ref, pesanan);
+    if (unit.length < 2 || ref.watch(cabangFilterProvider) != null) {
+      return const SizedBox.shrink();
+    }
+    final idCabang = {
+      for (final c in ref.watch(cabangProvider).value ?? const <Cabang>[])
+        c.nama: c.id,
+    };
+    final now = DateTime.now();
+    final hitung = {
+      for (final e in unit.entries)
+        e.key: RingkasanPesanan.hitung(e.value, now),
+    };
+    final urut = hitung.keys.toList()
+      ..sort(
+        (a, b) => hitung[b]!.omzetBulanIni.compareTo(hitung[a]!.omzetBulanIni),
+      );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Omzet per cabang',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Terkirim bulan ini, garis $_bulanGaris bulan terakhir. Sentuh untuk melihat satu cabang.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, c) {
+              final kolom = (c.maxWidth / _lebarKartu).floor().clamp(1, 4);
+              final lebar = (c.maxWidth - 12 * (kolom - 1)) / kolom;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final nama in urut)
+                    SizedBox(
+                      width: lebar,
+                      child: KartuAngka(
+                        label: nama,
+                        nilai: rupiah(hitung[nama]!.omzetBulanIni),
+                        perubahan: hitung[nama]!.perubahanPersen,
+                        keterangan:
+                            '${hitung[nama]!.terkirimBulanIni} pesanan terkirim',
+                        garis: [
+                          for (final o in hitung[nama]!.tren.skip(
+                            bulanTren - _bulanGaris,
+                          ))
+                            o.omzet,
+                        ],
+                        onTap: idCabang[nama] == null
+                            ? null
+                            : () => ref
+                                  .read(cabangFilterProvider.notifier)
+                                  .pilih(idCabang[nama]),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
     );
   }
 }

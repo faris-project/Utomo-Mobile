@@ -9,6 +9,7 @@ import 'package:utomo_mobile/main.dart';
 import 'package:utomo_mobile/models/models.dart';
 import 'package:utomo_mobile/models/ringkasan.dart';
 import 'package:utomo_mobile/providers.dart';
+import 'package:utomo_mobile/ui/grafik.dart' show KartuAngka;
 
 Pesanan _p(
   String id,
@@ -203,6 +204,50 @@ void main() {
         },
       );
     }
+  }
+
+  for (final tombol in [
+    'Masuk sebagai Owner',
+    'Masuk sebagai Regional Manager (RM)',
+  ]) {
+    testWidgets(
+      '$tombol: Omzet per cabang satu kartu per kantor, sentuh menyaring',
+      (t) async {
+        t.view.physicalSize = const Size(1200, 900);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final repo = DemoRepository(contoh: true, banyakCabang: true);
+        await t.pumpWidget(
+          ProviderScope(
+            overrides: [repositoryProvider.overrideWithValue(repo)],
+            child: const UtomoApp(),
+          ),
+        );
+        await t.pumpAndSettle();
+        await t.tap(find.text(tombol));
+        await t.pumpAndSettle();
+        final scroll = find.byType(Scrollable).first;
+        await t.scrollUntilVisible(
+          find.text('Omzet per cabang'),
+          300,
+          scrollable: scroll,
+        );
+        final kartu = find.ancestor(
+          of: find.text('Cirebon'),
+          matching: find.byType(KartuAngka),
+        );
+        expect(kartu, findsOneWidget, reason: 'satu kartu untuk Cirebon');
+        await t.dragUntilVisible(kartu, scroll, const Offset(0, -100));
+        await t.pumpAndSettle();
+        await t.tap(kartu);
+        await t.pumpAndSettle();
+        expect(
+          find.text('Omzet per cabang'),
+          findsNothing,
+          reason: 'sudah disaring',
+        );
+      },
+    );
   }
 
   testWidgets(

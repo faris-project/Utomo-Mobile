@@ -617,3 +617,10 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 ## 2026-12-09 — Deploy web demo (seed pesanan besar di jalan, batas waktu lokasi)
 - Commit `2867857`. Web demo di-deploy ke Cloudflare: versi `d5a3b2dc-38df-4e1f-bbbb-a71725c01a3a`, sebelumnya live `1bd58679` (sesuai catatan, tidak ada deploy tak tercatat). `main.dart.js` live identik dengan build (md5 sama). Build tanpa `canvaskit` dan `.map`.
 - Belum di-push ke GitHub.
+
+## 2026-12-09 — Omzet per cabang di Beranda RM dan Owner; panduan diperbarui; deploy web demo
+- Beranda RM dan Owner: bagian "Omzet per cabang" (`_OmzetCabang` di `dashboard_manajemen.dart`) tepat di bawah grafik omzet bulanan. Satu `KartuAngka` per cabang: omzet terkirim bulan ini, persen vs periode sama bulan lalu, garis tren 6 bulan, diurut terbesar. Sentuh kartu menyaring Beranda ke cabang itu (`cabangFilterProvider`). Tidak tampil bila hanya satu cabang atau filter kantor aktif. Pengelompokan cabang dipakai bersama `_PerCabang` lewat `_pesananPerCabang`. "Perbandingan cabang" tetap ada.
+- Tes: dua tes widget baru (Owner dan RM, demo multi-cabang). `flutter analyze` bersih, 284 tes lulus. Belum dilihat di Chrome.
+- Panduan: `docs/PANDUAN_PENGGUNA.md` (RM, Owner, Kurir: bukti terima) dan artefak publik "Buku Panduan Utomo Mobile" (versi `1796787678-543f`: omzet per cabang, status bukti terima dan 054, catatan keakuratan).
+- Deploy web demo: versi `8f19317f-35c8-4cfd-88b8-746e2d1ebd82`, sebelumnya `d5a3b2dc`. `main.dart.js` live identik dengan build (md5 `d959fb7d`); permintaan pertama sempat menerima salinan lama dari cache tepi.
+- Permintaan berikut: audit dan perbaikan tampilan tablet dan PC (HP sudah baik) lewat agen `pm`.

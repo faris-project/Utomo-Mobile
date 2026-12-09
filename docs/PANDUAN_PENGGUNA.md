@@ -234,6 +234,7 @@ flowchart LR
 
 - Persetujuan tingkat 2 hanya berlaku untuk pesanan cabang yang ditugaskan kepadamu.
 - Filter kantor dan area di Beranda dan Analisa membantu membandingkan cabang. Provinsi tiap kantor diisi Owner.
+- **Omzet per cabang:** di Beranda, tepat di bawah grafik omzet bulanan, ada satu kartu per cabang tugasanmu: omzet terkirim bulan ini, persen perubahan dari periode sama bulan lalu, dan garis tren enam bulan. Urutan dari omzet terbesar. Sentuh satu kartu untuk menyaring Beranda ke cabang itu; kartu hilang selama filter kantor aktif dan muncul lagi saat filter dikosongkan. Tidak tampil bila hanya ada satu cabang.
 
 ## 7. Owner
 
@@ -250,6 +251,8 @@ flowchart TD
   A --> F["Kelola: produk, user, kebijakan, cabang"]
   A --> G["Analisa: bandingkan cabang dan wilayah"]
 ```
+
+**Omzet per cabang:** sama seperti RM, tetapi untuk semua cabang. Satu kartu per cabang di bawah grafik omzet bulanan, diurut dari terbesar, dengan garis tren enam bulan. Sentuh kartu untuk melihat satu cabang saja. Daftar "Perbandingan cabang" lebih ke bawah tetap ada untuk rincian pesanan masuk, menunggu, dan macet.
 
 ### Menu Kelola milik Owner
 | Kelompok | Entri | Fungsi |
@@ -331,7 +334,11 @@ flowchart TD
 
 ### Mencatat hasil per tujuan
 - **Navigasi:** membuka aplikasi peta ke lokasi customer. WhatsApp ke customer juga tersedia dari tujuan.
-- **Terkirim:** tekan setelah barang diterima.
+- **Terkirim:** tekan setelah barang diterima. Terbuka lembar **Bukti terima**; pesanan tidak menjadi Terkirim sebelum bukti tersimpan. Isinya mengikuti aturan pesanan:
+  - **Tanda tangan layar:** isi nama penerima, minta penerima menggoreskan tanda tangan di kotak, tekan **Simpan dan tutup**. Dipakai bila aturan pesanan mengizinkan.
+  - **Foto lembar basah:** untuk pesanan di atas batas materai atau bila cabang mematikan tanda tangan layar. Penerima menandatangani surat jalan (di atas materai Rp10.000 bila pesanan melewati batas), lalu kamu memotret lembar itu.
+  - Lokasi dicatat bila izin diberikan; bila tidak dijawab, bukti tetap tersimpan setelah beberapa detik.
+  - Setelah tersimpan, tombol **Cetak bukti terima** muncul di tujuan itu. Bukti tidak bisa diubah atau dihapus.
 - **Gagal kirim:** wajib memilih alasan dari daftar (toko tutup, penerima tidak ada, alamat salah atau tidak ketemu, customer menolak, kendala kendaraan atau cuaca), mengambil foto lokasi, dan GPS tercatat otomatis. Tekan **Simpan percobaan**. Gagal kirim sekali ketuk tidak diterima.
 - Kendala internal (kendaraan, cuaca) tidak dihitung sebagai percobaan.
 - **Ajukan pulang:** muncul setelah 3 percobaan terhitung, atau setelah ada catatan kendala internal.
