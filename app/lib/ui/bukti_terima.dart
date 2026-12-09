@@ -208,7 +208,8 @@ class _LembarBuktiTerimaState extends ConsumerState<LembarBuktiTerima> {
       }
       double? lat, lng;
       try {
-        final l = await ambilLokasi();
+        // Batas waktu: prompt izin yang tak dijawab atau GPS lambat tidak boleh menahan bukti.
+        final l = await ambilLokasi().timeout(const Duration(seconds: 8));
         lat = l.posisi.latitude;
         lng = l.posisi.longitude;
       } catch (_) {

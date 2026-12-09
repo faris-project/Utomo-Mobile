@@ -605,3 +605,11 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Efek: Terkirim hanya bisa lewat `terima_stop` atau jalur yang berbukti sesuai `aturan_terima`; app lama tidak bisa menutup Terkirim. Rilis app yang memakai `terima_stop` harus dipakai.
 - Cara mundur: tidak ada rollback otomatis; lewat migrasi baru.
 - Belum: RPC `terima_stop` dari app terhadap database nyata dan tombol cetak asli belum dicoba; commit catatan ini.
+
+## 2026-12-09 — Uji terima_stop di Chrome (mode demo); seed pesanan besar di jalan; perbaikan lokasi menggantung
+- Tes rollback di produksi dengan 054 terpasang: 920 skenario, 0 gagal, tanpa sisa data. Uji dari app dilakukan di mode demo (build web lokal, localhost), bukan di produksi: tidak ada akun kurir sungguhan.
+- Seed demo: pesanan besar ketiga (`besarJalan`, Bondex 80 + Spandex 70, Rp 20,4 jt) ada di pengiriman D yang sedang berangkat, supaya jalur tanda tangan basah bisa dicoba. `logic_test` disesuaikan (Siap angkut 4, pilih pengiriman berangkat yang punya 3 tujuan).
+- Chrome, Kurir: tujuan kecil (layar) diisi nama, digores, Simpan: Terkirim, tampil "Diterima ... tanda tangan layar" dan tombol Cetak bukti terima. Tujuan besar (materai): hanya Foto lembar, Simpan nonaktif tanpa foto. Tujuan dengan pengajuan pulang menunggu: Terkirim nonaktif.
+- Bug ditemukan: `ambilLokasi()` di `_simpan` (bukti_terima.dart) tanpa batas waktu; izin lokasi Chrome berstatus `prompt` membuat dialog "Menyimpan..." menggantung. Diperbaiki dengan `.timeout(8 detik)` dan tes `lokasi tak pernah menjawab` (gagal tanpa perbaikan, lulus dengan perbaikan). Pemakai lain `ambilLokasi()` tanpa batas waktu: absensi_page, gagal_kirim, customer_detail (belum diubah).
+- Belum teruji: unggah Foto lembar (pemilih berkas native tidak bisa dikendalikan dari otomasi), pratinjau cetak PDF, perangkat Android, RPC `terima_stop` dari app terhadap produksi.
+- `flutter analyze` bersih; flutter test lulus. Belum di-commit, belum di-deploy.

@@ -99,6 +99,10 @@ class DemoRepository implements Repository {
     final besar = await psn(0, [
       (0, 250),
     ]); // di atas batas materai: tanda tangan basah
+    final besarJalan = await psn(1, [
+      (2, 80),
+      (1, 70),
+    ]); // sama, tetapi masih di jalan: bisa dicoba menerima
 
     await setuju('bm', [
       menungguRm,
@@ -110,6 +114,7 @@ class DemoRepository implements Repository {
       angkut,
       ...kirim,
       besar,
+      besarJalan,
     ]);
     await setuju('bm', [tolakBm], tolak: 'Harga di bawah batas cabang');
     await setuju('rm', [
@@ -121,6 +126,7 @@ class DemoRepository implements Repository {
       angkut,
       ...kirim,
       besar,
+      besarJalan,
     ]);
     await setuju('owner', [
       perlu,
@@ -129,12 +135,13 @@ class DemoRepository implements Repository {
       angkut,
       ...kirim,
       besar,
+      besarJalan,
     ]);
     await setuju('owner', [
       tolakOwner,
     ], tolak: 'Batas kredit customer terlampaui');
 
-    await siap([angkut, ...kirim, besar]);
+    await siap([angkut, ...kirim, besar, besarJalan]);
     // Pesanan 'perlu', 'sebagian', dan 'stokKurang' sengaja belum dipindai: penyiapan
     // (scan lalu isi jumlah) bisa didemokan dari awal, dan stok C-Truss cukup untuk 150.
 
@@ -142,6 +149,7 @@ class DemoRepository implements Repository {
     await buatPengiriman(kurirId: 'u-miles', pesananIds: [angkut]);
     await buatPengiriman(kurirId: 'u-miles', pesananIds: kirim.sublist(0, 3));
     await buatPengiriman(kurirId: 'u-miles', pesananIds: [kirim[3], besar]);
+    await buatPengiriman(kurirId: 'u-miles', pesananIds: [besarJalan]);
     await login('miles@demo', 'x');
     Map<String, double> muatan(PengirimanStop st) => {
       for (final i in _pesanan.firstWhere((x) => x.id == st.pesananId).items)
@@ -150,7 +158,10 @@ class DemoRepository implements Repository {
     final gs = await pengiriman();
     final b = gs.firstWhere((g) => g.stops.length == 3);
     final c = gs.firstWhere((g) => g.stops.any((st) => st.pesananId == besar));
-    for (final g in [b, c]) {
+    final d = gs.firstWhere(
+      (g) => g.stops.any((st) => st.pesananId == besarJalan),
+    );
+    for (final g in [b, c, d]) {
       for (final st in g.stops) {
         await ambilPesanan(g.id, st.kode!, muatan(st));
       }

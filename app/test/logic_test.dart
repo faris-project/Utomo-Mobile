@@ -1009,9 +1009,9 @@ void main() {
       expect(m['Menunggu RM'], 1);
       expect(m['Menunggu Owner'], 1);
       expect(m['Ditolak'], 2);
-      // 6 siap, 3 sudah terkirim (satu pesanan besar bertanda tangan basah);
-      // 1 gagal kirim masih pulang dan tetap tercatat siap
-      expect(m['Siap angkut'], 3);
+      // 7 siap, 3 sudah terkirim (satu pesanan besar bertanda tangan basah);
+      // 1 gagal kirim masih pulang dan tetap tercatat siap, 1 pesanan besar masih di jalan
+      expect(m['Siap angkut'], 4);
       expect(m['Terkirim'], 3);
       // perlu disiapkan: 3 awal; yang gagal kirim baru direset setelah retur diterima
       expect(m['Perlu disiapkan'], 3);
@@ -1035,7 +1035,7 @@ void main() {
         PengirimanStatus.selesai,
       });
       final jalan = gs.firstWhere(
-        (g) => g.status == PengirimanStatus.berangkat,
+        (g) => g.status == PengirimanStatus.berangkat && g.stops.length == 3,
       );
       expect(
         jalan.stops.map((s) => s.status),

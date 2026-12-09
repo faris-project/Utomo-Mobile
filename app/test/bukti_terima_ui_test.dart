@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:utomo_mobile/data/demo_repository.dart';
+import 'package:utomo_mobile/data/lokasi_aman.dart';
 import 'package:utomo_mobile/models/models.dart';
 import 'package:utomo_mobile/providers.dart';
 import 'package:utomo_mobile/ui/bukti_terima.dart';
@@ -92,6 +94,27 @@ void main() {
     await _pasang(t, LembarBuktiTerima(stop: _stop(null)));
     expect(find.textContaining('belum terkunci'), findsOneWidget);
     expect(_aktif(t), isFalse);
+  });
+
+  testWidgets('lokasi tak pernah menjawab: simpan tidak menggantung', (
+    t,
+  ) async {
+    lokasiUji = () => Completer<LokasiAman>().future;
+    addTearDown(() => lokasiUji = null);
+    await _pasang(t, LembarBuktiTerima(stop: _stop(AturanTerima.bebas)));
+    await t.enterText(find.byType(TextField), 'Pak Budi');
+    await t.drag(find.byType(KanvasTandaTangan), const Offset(80, 30));
+    await t.pump();
+    await t.tap(find.widgetWithText(FilledButton, 'Simpan dan tutup'));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await t.pump(const Duration(seconds: 9));
+    await t.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await t.pump();
+    expect(find.text('Menyimpan...'), findsNothing);
   });
 
   testWidgets('ekspor PNG: kosong null, berisi PNG', (t) async {
