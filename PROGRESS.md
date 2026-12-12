@@ -634,3 +634,8 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 ## 2026-12-12 — Tampilan dinamis dan interaktif (dari Company Mobile)
 - Konsep yang sama dengan Company Mobile diterapkan di branch `tampilan-dinamis` (belum commit, belum merge, belum deploy): tema (transisi FadeForwards, InkSparkle, bayangan kartu tipis, radius 14, snackbar gelap), `Muncul`, `Sentuh`, `KartuHidup` menggantikan `Card` di halaman kerja, rangka muat berkedip, kartu angka utama bergradien, halaman muncul saat pindah menu, formulir login. Aturan di `docs/DESIGN.md`.
 - `flutter analyze` bersih. Tes: 316 lulus, 2 gagal (`hr_test` "Sales mengajukan cuti dari menu akun" dan `logic_test` "supervisor demo tidak memutus cuti kurir"); keduanya juga gagal di `main` tanpa perubahan ini (dicek dengan stash), jadi sudah ada sebelumnya. Belum dilihat di browser.
+
+## 2026-12-12 — Deploy tampilan dinamis
+- Commit `2c16c76` digabung ke `main` (fast-forward) dan di-push; sebelum push `origin/main` sama dengan `main` lokal (`dbdab9e`), tidak ada bentrok. Branch `tampilan-dinamis` dipertahankan di lokal.
+- Deploy web demo: versi `3826d369-037e-4004-af37-30ff23f4e6e5`, sebelumnya `feb48309` (sesuai catatan, tidak ada deploy tak tercatat). `main.dart.js` live identik dengan build (md5 `3b0e4c79`). Build tanpa `canvaskit` dan `.map`.
+- Dua tes lama masih gagal (`hr_test` cuti dari menu akun, `logic_test` supervisor dan cuti kurir); sudah gagal sebelum perubahan ini.
