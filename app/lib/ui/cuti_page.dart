@@ -137,7 +137,7 @@ class _CutiPageState extends ConsumerState<CutiPage> {
     final saldo = ref.watch(saldoCutiProvider).value;
     final milik = rows.where((c) => c.profileId == me.id).toList();
     return [
-      Card(
+      KartuHidup(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -324,7 +324,7 @@ class _Kartu extends ConsumerWidget {
             .firstOrNull
             ?.nama ??
         c.jenis;
-    return Card(
+    return KartuHidup(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -624,7 +624,7 @@ class _Tabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return KartuHidup(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
@@ -691,7 +691,7 @@ class _KartuRekap extends StatelessWidget {
         ],
       ),
     );
-    return Card(
+    return KartuHidup(
       margin: const EdgeInsets.only(bottom: 8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(

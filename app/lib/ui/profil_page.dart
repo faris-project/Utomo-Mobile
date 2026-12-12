@@ -415,7 +415,7 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
           bisaKelola: false,
           sembunyiKosong: true,
         ),
-        Card(
+        KartuHidup(
           child: ListTile(
             leading: const Icon(Icons.lock_outline),
             title: const Text('Ganti sandi'),
@@ -430,7 +430,7 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
           ),
         ),
         const SizedBox(height: 16),
-        Card(
+        KartuHidup(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -474,7 +474,7 @@ class _IsiProfilState extends ConsumerState<_IsiProfil> {
           ),
         ),
         const SizedBox(height: 16),
-        Card(
+        KartuHidup(
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(

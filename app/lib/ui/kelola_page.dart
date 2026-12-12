@@ -271,7 +271,7 @@ class _DaftarGrup extends ConsumerWidget {
                     for (final e in g.entri)
                       SizedBox(
                         width: tile,
-                        child: Card(
+                        child: KartuHidup(
                           margin: EdgeInsets.zero,
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(

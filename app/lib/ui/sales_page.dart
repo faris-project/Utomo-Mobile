@@ -96,7 +96,7 @@ class _SalesPageState extends ConsumerState<SalesPage> {
                 style: t.bodySmall,
               ),
               const SizedBox(height: 8),
-              Card(
+              KartuHidup(
                 clipBehavior: Clip.antiAlias,
                 child: Column(
                   children: [

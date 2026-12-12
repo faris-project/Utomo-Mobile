@@ -107,7 +107,7 @@ class _Isi extends ConsumerWidget {
               style: t.bodyMedium,
             )
           else
-            Card(
+            KartuHidup(
               child: Column(
                 children: [
                   for (var i = 0; i < prioritas.length; i++) ...[
@@ -123,7 +123,7 @@ class _Isi extends ConsumerWidget {
           const SizedBox(height: 24),
           Text('Ringkasan cabang', style: t.titleMedium),
           const SizedBox(height: 8),
-          Card(
+          KartuHidup(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: LayoutBuilder(
@@ -181,7 +181,7 @@ class _Isi extends ConsumerWidget {
             style: t.bodySmall,
           ),
           const SizedBox(height: 8),
-          Card(
+          KartuHidup(
             child: Column(
               children: [
                 for (var i = 0; i < byOmzet.length; i++) ...[

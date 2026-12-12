@@ -155,7 +155,7 @@ class _KaryawanPageState extends ConsumerState<KaryawanPage> {
           pesan: 'Ubah kata pencarian atau pilih kelompok lain.',
         ),
       for (final k in tampil)
-        Card(
+        KartuHidup(
           margin: const EdgeInsets.only(bottom: 8),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -288,7 +288,7 @@ class _DaftarPermintaanHrState extends ConsumerState<DaftarPermintaanHr> {
                 'Permintaan ubah data HR dari karyawan atau HR muncul di sini.',
           ),
         for (final r in rows)
-          Card(
+          KartuHidup(
             margin: const EdgeInsets.only(top: 8),
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -493,7 +493,7 @@ class DetailKaryawan extends ConsumerWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  Card(
+                  KartuHidup(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -545,7 +545,7 @@ class DetailKaryawan extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Card(
+                  KartuHidup(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(

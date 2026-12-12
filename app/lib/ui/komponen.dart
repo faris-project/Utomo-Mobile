@@ -6,6 +6,119 @@ import '../models/models.dart';
 import '../providers.dart';
 import 'theme.dart';
 
+/// Isi muncul dengan memudar dan naik sedikit. `urutan` menunda tiap item (maks 8 langkah)
+/// supaya daftar terbuka berurutan, bukan sekaligus. Tanpa animasi bila pengguna mematikannya.
+class Muncul extends StatelessWidget {
+  const Muncul({super.key, required this.child, this.urutan = 0});
+  final Widget child;
+  final int urutan;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    final tunda = (urutan < 8 ? urutan : 8) * 45;
+    final total = 320 + tunda;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: Duration(milliseconds: total),
+      curve: Interval(tunda / total, 1, curve: Curves.easeOutCubic),
+      builder: (_, v, anak) => Opacity(
+        opacity: v,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - v)),
+          child: anak,
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Umpan balik sentuhan untuk kartu yang bisa diketuk: naik 2 px dengan bayangan saat kursor
+/// di atasnya, mengecil sedikit saat ditekan. Tidak ikut ambil bagian dalam arena gestur,
+/// jadi ketukan tetap ditangani anaknya.
+class Sentuh extends StatefulWidget {
+  const Sentuh({super.key, required this.child, this.aktif = true});
+  final Widget child;
+  final bool aktif;
+
+  @override
+  State<Sentuh> createState() => _SentuhState();
+}
+
+class _SentuhState extends State<Sentuh> {
+  bool _hover = false;
+  bool _tekan = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.aktif) return widget.child;
+    final diam = MediaQuery.disableAnimationsOf(context);
+    final dur = diam ? Duration.zero : const Duration(milliseconds: 160);
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Listener(
+        onPointerDown: (_) => setState(() => _tekan = true),
+        onPointerUp: (_) => setState(() => _tekan = false),
+        onPointerCancel: (_) => setState(() => _tekan = false),
+        child: AnimatedScale(
+          scale: _tekan ? 0.985 : 1,
+          duration: dur,
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: dur,
+            curve: Curves.easeOut,
+            transform: Matrix4.translationValues(
+              0,
+              _hover && !_tekan ? -2 : 0,
+              0,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: _hover
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x261B2A3A),
+                        blurRadius: 18,
+                        offset: Offset(0, 8),
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pengganti `Card` untuk layar kerja: kartu yang sama, tetapi masuk dengan `Muncul` dan,
+/// bila anaknya `InkWell` (kartu bisa diketuk), memberi umpan balik `Sentuh`.
+class KartuHidup extends StatelessWidget {
+  const KartuHidup({
+    super.key,
+    required this.child,
+    this.margin,
+    this.clipBehavior,
+    this.urutan = 0,
+  });
+  final Widget child;
+  final EdgeInsetsGeometry? margin;
+  final Clip? clipBehavior;
+  final int urutan;
+
+  @override
+  Widget build(BuildContext context) => Muncul(
+    urutan: urutan,
+    child: Sentuh(
+      aktif: child is InkWell,
+      child: Card(margin: margin, clipBehavior: clipBehavior, child: child),
+    ),
+  );
+}
+
 /// Titik berwarna + teks netral. Warna hanya di titik supaya teks selalu terbaca.
 class LabelStatus extends StatelessWidget {
   const LabelStatus(this.label, this.warna, {super.key, this.tebal = false});
@@ -207,10 +320,38 @@ class _StatusErrorState extends State<StatusError> {
   }
 }
 
-/// Rangka daftar saat memuat: diam, tanpa animasi.
-class RangkaDaftar extends StatelessWidget {
+/// Rangka daftar saat memuat: kedipan lembut supaya terasa sedang bekerja. Diam bila
+/// pengguna mematikan animasi.
+class RangkaDaftar extends StatefulWidget {
   const RangkaDaftar({super.key, this.baris = 6});
   final int baris;
+
+  @override
+  State<RangkaDaftar> createState() => _RangkaDaftarState();
+}
+
+class _RangkaDaftarState extends State<RangkaDaftar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _kedip = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _kedip.stop();
+    } else if (!_kedip.isAnimating) {
+      _kedip.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _kedip.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -222,28 +363,34 @@ class RangkaDaftar extends StatelessWidget {
         height: tinggi,
         decoration: BoxDecoration(
           color: warna,
-          borderRadius: BorderRadius.circular(4),
+          borderRadius: BorderRadius.circular(6),
         ),
       ),
     );
     return Semantics(
       label: 'Memuat',
-      child: ListView(
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        children: [
-          for (var i = 0; i < baris; i++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Column(
-                children: [
-                  bar(0.55, 14),
-                  const SizedBox(height: 8),
-                  bar(0.8, 12),
-                ],
+      child: FadeTransition(
+        opacity: Tween<double>(
+          begin: 0.45,
+          end: 1,
+        ).animate(CurvedAnimation(parent: _kedip, curve: Curves.easeInOut)),
+        child: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          children: [
+            for (var i = 0; i < widget.baris; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  children: [
+                    bar(0.55, 14),
+                    const SizedBox(height: 8),
+                    bar(0.8, 12),
+                  ],
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -459,39 +606,42 @@ class KartuBaris extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      judul,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.titleSmall,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      sub,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.bodySmall,
-                    ),
-                  ],
+    return Sentuh(
+      aktif: onTap != null,
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        judul,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        sub,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 8), trailing!],
-            ],
+                if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+              ],
+            ),
           ),
         ),
       ),
@@ -523,7 +673,7 @@ class DaftarKartu extends StatelessWidget {
       itemBuilder: (c, i) {
         if (header != null && i == 0) return header!;
         if (i - awal >= itemCount) return footer!;
-        return itemBuilder(c, i - awal);
+        return Muncul(urutan: i - awal, child: itemBuilder(c, i - awal));
       },
     );
   }
@@ -549,35 +699,38 @@ class StripAngka extends StatelessWidget {
         for (final (i, a) in angka.indexed) ...[
           if (i > 0) const SizedBox(width: 8),
           Expanded(
-            child: Card(
-              margin: EdgeInsets.zero,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      a.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: t.bodySmall,
-                    ),
-                    const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        a.nilai,
-                        style: t.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: a.warna,
+            child: Muncul(
+              urutan: i,
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        a.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: t.bodySmall,
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          a.nilai,
+                          style: t.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: a.warna,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

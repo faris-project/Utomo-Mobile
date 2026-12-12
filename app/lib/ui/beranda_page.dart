@@ -260,7 +260,7 @@ class DaftarBeranda extends StatelessWidget {
   final List<Widget> baris;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => KartuHidup(
     clipBehavior: Clip.antiAlias,
     child: Column(
       children: [

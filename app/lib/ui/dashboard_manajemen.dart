@@ -191,6 +191,7 @@ class KpiRingkasan extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final putus = r.persenDisetujui;
     final omzet = KartuAngka(
+      urutan: 0,
       label: 'Omzet terkirim bulan ini',
       nilai: rupiah(r.omzetBulanIni),
       perubahan: r.perubahanPersen,
@@ -203,6 +204,7 @@ class KpiRingkasan extends ConsumerWidget {
       onTap: () => ref.read(navMenuProvider.notifier).go('Pesanan'),
     );
     final masuk = KartuAngka(
+      urutan: 1,
       label: 'Pesanan masuk bulan ini',
       nilai: '${r.disetujuiBulanIni}',
       keterangan:
@@ -211,6 +213,7 @@ class KpiRingkasan extends ConsumerWidget {
       onTap: () => bukaDaftarPesanan(context, PesananStatus.disetujui),
     );
     final menunggu = KartuAngka(
+      urutan: 2,
       label: 'Menunggu persetujuan',
       nilai: '${r.totalMenunggu}',
       keterangan: r.macet.isEmpty

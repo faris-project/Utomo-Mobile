@@ -48,7 +48,7 @@ class KartuSuratPeringatan extends ConsumerWidget {
     if (sembunyiKosong && (data.value?.isEmpty ?? true)) {
       return const SizedBox.shrink();
     }
-    return Card(
+    return KartuHidup(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(

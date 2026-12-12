@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../config.dart';
 import '../models/models.dart';
 import '../providers.dart';
+import 'komponen.dart' show KartuHidup, Muncul;
 import 'theme.dart';
 
 /// Kata kunci email demo yang dikenali DemoRepository.login untuk tiap peran.
@@ -56,87 +57,93 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           padding: const EdgeInsets.all(24),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
-            child: Form(
-              key: _form,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Image.asset(
-                    'assets/logo/logo_lengkap.png',
-                    height: 120,
-                    semanticLabel: AppConfig.namaPerusahaan,
-                    filterQuality: FilterQuality.medium,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Customer, kunjungan, dan pesanan cabang',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  if (AppConfig.useSupabase) ...[
-                    const SizedBox(height: 28),
-                    TextFormField(
-                      controller: _email,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Username atau email',
-                      ),
-                      validator: (v) => (v == null || v.trim().isEmpty)
-                          ? 'Username atau email wajib diisi'
-                          : null,
+            child: Muncul(
+              child: Form(
+                key: _form,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Image.asset(
+                      'assets/logo/logo_lengkap.png',
+                      height: 120,
+                      semanticLabel: AppConfig.namaPerusahaan,
+                      filterQuality: FilterQuality.medium,
                     ),
                     const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _password,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password'),
-                      validator: (v) => (v == null || v.isEmpty)
-                          ? 'Password wajib diisi'
-                          : null,
-                      onFieldSubmitted: (_) => _submit(),
-                    ),
-                    if (error != null) ...[
-                      const SizedBox(height: 12),
-                      Text(
-                        error,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: loading ? null : _submit,
-                      child: loading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Masuk'),
-                    ),
-                  ],
-                  if (!AppConfig.useSupabase) ...[
-                    const SizedBox(height: 28),
                     Text(
-                      'Mode uji coba: pilih peran untuk masuk. Data tiruan, tidak terhubung ke server.',
+                      'Customer, kunjungan, dan pesanan cabang',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
+                      style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 12),
-                    for (final r in UserRole.values) ...[
-                      _KartuPeran(
-                        peran: r,
-                        aktif: !loading,
-                        onTap: () => ref
-                            .read(sessionProvider.notifier)
-                            .login('${_akunDemo[r]}@demo', 'demo'),
+                    if (AppConfig.useSupabase) ...[
+                      const SizedBox(height: 28),
+                      TextFormField(
+                        controller: _email,
+                        autocorrect: false,
+                        decoration: const InputDecoration(
+                          labelText: 'Username atau email',
+                        ),
+                        validator: (v) => (v == null || v.trim().isEmpty)
+                            ? 'Username atau email wajib diisi'
+                            : null,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _password,
+                        obscureText: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Password',
+                        ),
+                        validator: (v) => (v == null || v.isEmpty)
+                            ? 'Password wajib diisi'
+                            : null,
+                        onFieldSubmitted: (_) => _submit(),
+                      ),
+                      if (error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          error,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: loading ? null : _submit,
+                        child: loading
+                            ? const SizedBox(
+                                height: 20,
+                                width: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text('Masuk'),
+                      ),
+                    ],
+                    if (!AppConfig.useSupabase) ...[
+                      const SizedBox(height: 28),
+                      Text(
+                        'Mode uji coba: pilih peran untuk masuk. Data tiruan, tidak terhubung ke server.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      for (final r in UserRole.values) ...[
+                        _KartuPeran(
+                          peran: r,
+                          aktif: !loading,
+                          onTap: () => ref
+                              .read(sessionProvider.notifier)
+                              .login('${_akunDemo[r]}@demo', 'demo'),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                     ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -177,7 +184,7 @@ class _KartuPeran extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => KartuHidup(
     clipBehavior: Clip.antiAlias,
     child: InkWell(
       onTap: aktif ? onTap : null,

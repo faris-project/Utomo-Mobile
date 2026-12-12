@@ -251,7 +251,7 @@ class _StokPageState extends ConsumerState<StokPage> {
               for (final s in tampil)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: Card(
+                  child: KartuHidup(
                     margin: EdgeInsets.zero,
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
@@ -633,7 +633,7 @@ class LabelPage extends ConsumerWidget {
             childAspectRatio: 0.85,
             children: [
               for (final p in produk)
-                Card(
+                KartuHidup(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Column(

@@ -630,3 +630,7 @@ Keputusan: RM = peran `manajemen` yang sudah ada di enum (tanpa cabang, lihat se
 - Diperbaiki: lembar bawah maks 640 px (`theme.dart`); tab Analisa tidak membentang selebar layar (`analisa_page.dart`).
 - Tes baru: `app/test/responsif_menu_test.dart` (33 tes). Total 317 lulus, analyze bersih.
 - Commit `af0b710`. Deploy web demo: versi `feb48309-a228-458a-961b-08b3f22d8260`, sebelumnya `8f19317f` (sesuai catatan). `main.dart.js` live identik dengan build (md5 `a1768117`). Build tanpa `canvaskit` dan `.map`; `wrangler deploy` kini butuh `--compatibility-date 2026-12-07`. Sebelum deploy: analyze bersih, 318 tes lulus. Belum di-push.
+
+## 2026-12-12 — Tampilan dinamis dan interaktif (dari Company Mobile)
+- Konsep yang sama dengan Company Mobile diterapkan di branch `tampilan-dinamis` (belum commit, belum merge, belum deploy): tema (transisi FadeForwards, InkSparkle, bayangan kartu tipis, radius 14, snackbar gelap), `Muncul`, `Sentuh`, `KartuHidup` menggantikan `Card` di halaman kerja, rangka muat berkedip, kartu angka utama bergradien, halaman muncul saat pindah menu, formulir login. Aturan di `docs/DESIGN.md`.
+- `flutter analyze` bersih. Tes: 316 lulus, 2 gagal (`hr_test` "Sales mengajukan cuti dari menu akun" dan `logic_test` "supervisor demo tidak memutus cuti kurir"); keduanya juga gagal di `main` tanpa perubahan ini (dicek dengan stash), jadi sudah ada sebelumnya. Belum dilihat di browser.

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/ringkasan.dart';
 import 'format.dart';
+import 'komponen.dart' show Muncul, Sentuh;
 import 'theme.dart';
 
 /// Warna grafik: satu rona abu-biru yang menggelap mengikuti nilai atau tahap. Merah merek
@@ -18,7 +19,9 @@ class KartuGrafik extends StatelessWidget {
     required this.child,
     this.keterangan,
     this.onTap,
+    this.urutan = 0,
   });
+  final int urutan;
   final String judul;
   final String? keterangan;
   final VoidCallback? onTap;
@@ -27,33 +30,36 @@ class KartuGrafik extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            InkWell(
-              onTap: onTap,
-              child: Row(
-                children: [
-                  Expanded(child: Text(judul, style: t.titleMedium)),
-                  if (onTap != null)
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 20,
-                      color: warnaNetral,
-                    ),
-                ],
+    return Muncul(
+      urutan: urutan,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: onTap,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(judul, style: t.titleMedium)),
+                    if (onTap != null)
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: warnaNetral,
+                      ),
+                  ],
+                ),
               ),
-            ),
-            if (keterangan != null) ...[
-              const SizedBox(height: 2),
-              Text(keterangan!, style: t.bodySmall),
+              if (keterangan != null) ...[
+                const SizedBox(height: 2),
+                Text(keterangan!, style: t.bodySmall),
+              ],
+              const SizedBox(height: 12),
+              child,
             ],
-            const SizedBox(height: 12),
-            child,
-          ],
+          ),
         ),
       ),
     );
@@ -71,7 +77,9 @@ class KartuAngka extends StatelessWidget {
     this.garis,
     this.onTap,
     this.utama = false,
+    this.urutan = 0,
   });
+  final int urutan;
   final String label;
   final String nilai;
 
@@ -95,81 +103,105 @@ class KartuAngka extends StatelessWidget {
     final teksKecil = t.bodySmall?.copyWith(
       color: utama ? const Color(0xFFB9BEC6) : null,
     );
-    return Card(
+    final kartu = Card(
       color: utama ? permukaanGelap : null,
       shape: utama
           ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))
           : null,
       clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: teksKecil),
-              SizedBox(height: utama ? 8 : 4),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        nilai,
-                        style: t.headlineSmall?.copyWith(
-                          fontSize: utama ? 34 : 28,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.5,
-                          color: teksNilai,
-                        ),
-                      ),
+      child: Ink(
+        decoration: utama
+            ? BoxDecoration(
+                // Satu-satunya gradien: menandai angka terpenting layar, dari gelap ke
+                // sentuhan warna merek di sudut kanan atas.
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [
+                    Color.alphaBlend(
+                      merek.withValues(alpha: 0.38),
+                      permukaanGelap,
                     ),
-                  ),
-                  if (garis != null && garis!.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8, bottom: 4),
-                      child: SizedBox(
-                        width: 72,
-                        height: 28,
-                        child: ExcludeSemantics(
-                          child: CustomPaint(
-                            painter: _GarisKecil(garis!, terang: utama),
+                    permukaanGelap,
+                  ],
+                  stops: const [0, 0.65],
+                ),
+              )
+            : null,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: teksKecil),
+                SizedBox(height: utama ? 8 : 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          nilai,
+                          style: t.headlineSmall?.copyWith(
+                            fontSize: utama ? 34 : 28,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.5,
+                            color: teksNilai,
                           ),
                         ),
                       ),
                     ),
-                ],
-              ),
-              if (perubahan != null) ...[
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Icon(
-                      naik ? Icons.arrow_upward : Icons.arrow_downward,
-                      size: 14,
-                      color: warna,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        '${persen(perubahan!.abs())} dari periode sama bulan lalu',
-                        style: teksKecil?.copyWith(color: warna),
+                    if (garis != null && garis!.length > 1)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8, bottom: 4),
+                        child: SizedBox(
+                          width: 72,
+                          height: 28,
+                          child: ExcludeSemantics(
+                            child: CustomPaint(
+                              painter: _GarisKecil(garis!, terang: utama),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
                   ],
                 ),
+                if (perubahan != null) ...[
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        naik ? Icons.arrow_upward : Icons.arrow_downward,
+                        size: 14,
+                        color: warna,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          '${persen(perubahan!.abs())} dari periode sama bulan lalu',
+                          style: teksKecil?.copyWith(color: warna),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                if (keterangan != null) ...[
+                  const SizedBox(height: 4),
+                  Text(keterangan!, style: teksKecil),
+                ],
               ],
-              if (keterangan != null) ...[
-                const SizedBox(height: 4),
-                Text(keterangan!, style: teksKecil),
-              ],
-            ],
+            ),
           ),
         ),
       ),
+    );
+    return Muncul(
+      urutan: urutan,
+      child: Sentuh(aktif: onTap != null, child: kartu),
     );
   }
 }

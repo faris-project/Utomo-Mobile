@@ -243,7 +243,7 @@ class _CustomerBaruDiantar extends ConsumerWidget {
     final fmt = DateFormat('d MMM, HH:mm', 'id_ID');
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Card(
+      child: KartuHidup(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -302,7 +302,7 @@ class _BarisPengiriman extends StatelessWidget {
     final kirim = g.stops.where((s) => s.status == StopStatus.terkirim).length;
     final gagal = g.stops.where((s) => s.status == StopStatus.gagal).length;
     final sisa = n - kirim - gagal;
-    return Card(
+    return KartuHidup(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -962,7 +962,7 @@ class PengirimanDetail extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: Card(
+              child: KartuHidup(
                 margin: EdgeInsets.zero,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -1071,7 +1071,7 @@ class PengirimanDetail extends ConsumerWidget {
             for (final s in g.stops) ...[
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                child: Card(
+                child: KartuHidup(
                   margin: EdgeInsets.zero,
                   child: Padding(
                     padding: const EdgeInsets.all(14),

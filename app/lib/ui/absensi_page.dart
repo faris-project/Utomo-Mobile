@@ -60,7 +60,7 @@ class _AbsensiCardState extends ConsumerState<AbsensiCard> {
     final t = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: 24),
-      child: Card(
+      child: KartuHidup(
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: data.when(

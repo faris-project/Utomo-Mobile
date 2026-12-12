@@ -26,7 +26,7 @@ const merekMuda = Color(0xFFFDECEE);
 /// Kartu angka utama: gelap hangat, supaya satu angka terpenting terbaca lebih dulu.
 const permukaanGelap = Color(0xFF17181C);
 
-const _radius = 12.0;
+const _radius = 14.0;
 final _bentuk = RoundedRectangleBorder(
   borderRadius: BorderRadius.circular(_radius),
 );
@@ -51,6 +51,17 @@ ThemeData buildTheme() {
   final t = base.textTheme;
   return base.copyWith(
     scaffoldBackgroundColor: latarHalaman,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+      },
+    ),
+    splashFactory: InkSparkle.splashFactory,
     visualDensity: VisualDensity.adaptivePlatformDensity,
     textTheme: t.copyWith(
       headlineSmall: t.headlineSmall?.copyWith(
@@ -128,15 +139,18 @@ ThemeData buildTheme() {
       ),
       unselectedLabelTextStyle: TextStyle(fontSize: 12, color: warnaNetral),
     ),
-    tabBarTheme: const TabBarThemeData(
+    tabBarTheme: TabBarThemeData(
       labelColor: teksUtama,
       unselectedLabelColor: warnaNetral,
       indicatorColor: merek,
+      indicatorSize: TabBarIndicatorSize.label,
       dividerColor: _garis,
+      overlayColor: WidgetStatePropertyAll(merek.withValues(alpha: 0.06)),
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
-      elevation: 0,
+      elevation: 0.5,
+      shadowColor: const Color(0x1F1B2A3A),
       margin: EdgeInsets.zero,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
@@ -230,6 +244,21 @@ ThemeData buildTheme() {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       shape: _bentuk,
+      backgroundColor: permukaanGelap,
+      contentTextStyle: const TextStyle(color: Colors.white, fontSize: 14),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: merek,
+      linearMinHeight: 4,
+      borderRadius: BorderRadius.circular(2),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? Colors.white : null,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? merek : null,
+      ),
     ),
   );
 }

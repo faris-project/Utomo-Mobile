@@ -15,6 +15,7 @@ import 'profil_page.dart';
 import 'pengiriman_page.dart';
 import 'pesanan_list.dart';
 import 'stok_page.dart';
+import 'komponen.dart' show Muncul;
 import 'theme.dart';
 
 /// Menu yang sedang aktif, dikenali dari labelnya supaya halaman lain bisa pindah menu tanpa tahu urutan.
@@ -219,7 +220,11 @@ class HomeShell extends ConsumerWidget {
       ],
     );
 
-    final body = KeyedSubtree(key: ValueKey(aktif), child: menus[index].page());
+    // Halaman baru muncul memudar saat pindah menu; satu anak saja, tanpa AnimatedSwitcher.
+    final body = KeyedSubtree(
+      key: ValueKey(aktif),
+      child: Muncul(child: menus[index].page()),
+    );
 
     if (lebar) {
       return Scaffold(

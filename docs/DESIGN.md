@@ -4,7 +4,19 @@ Dirangkum dari `app/lib/ui/theme.dart` dan grafik di `app/lib/ui/grafik.dart`. B
 
 ## Prinsip
 
-Aplikasi kerja harian untuk sales, inventory, kurir, dan manajer. Isinya angka dan antrean, jadi tampilannya bersih, padat informasi, dan tenang: putih, garis tipis, satu warna merek. Tidak ada gradien, bayangan tebal, atau dekorasi yang tidak membawa informasi.
+Aplikasi kerja harian untuk sales, inventory, kurir, dan manajer. Isinya angka dan antrean, jadi tampilannya bersih, padat informasi, dan tenang: putih, garis tipis, satu warna merek. Tidak ada gradien (kecuali kartu angka utama), bayangan tebal, atau dekorasi yang tidak membawa informasi.
+
+## Gerak dan interaksi (diperbarui 2026-12-12)
+
+Arah baru: tetap bersih dan padat informasi, tetapi terasa hidup. Semua gerak berhenti bila `MediaQuery.disableAnimations` aktif.
+
+- `Muncul` (`komponen.dart`): isi memudar dan naik 14 px dalam 320 ms. Item daftar dan kartu Beranda masuk berurutan (tunda 45 ms per item, maksimal 8 langkah). Dipakai pada pergantian menu, `DaftarKartu`, `StripAngka`, `KartuGrafik`, `KartuAngka`, dan formulir login.
+- `Sentuh` (`komponen.dart`): kartu yang bisa diketuk naik 2 px dengan bayangan saat kursor di atasnya, mengecil ke 98,5% saat ditekan. Dipakai pada `KartuBaris` dan `KartuAngka` yang punya `onTap`.
+- Peralihan halaman: `FadeForwardsPageTransitionsBuilder` di semua platform (`theme.dart`). Ripple memakai `InkSparkle`.
+- Rangka muat (`RangkaDaftar`) berkedip lembut selama memuat; bukan animasi tak berujung karena berhenti saat data datang.
+- Satu-satunya gradien: kartu angka utama (`KartuAngka(utama: true)`), gelap dengan sentuhan warna merek 38% di sudut kanan atas, untuk menandai angka terpenting layar. Tidak ada gradien di tempat lain.
+- Kartu punya bayangan diam sangat tipis (elevasi 0,5); bayangan jelas hanya muncul saat sorot kursor. Radius kontrol 14, kartu 16.
+- Snackbar gelap, indikator tab selebar label.
 
 ## Warna
 

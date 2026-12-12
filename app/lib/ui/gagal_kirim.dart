@@ -326,7 +326,7 @@ class KartuPermintaanPulang extends ConsumerWidget {
     ];
     if (daftar.isEmpty) return const SizedBox.shrink();
     final t = Theme.of(context).textTheme;
-    return Card(
+    return KartuHidup(
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
